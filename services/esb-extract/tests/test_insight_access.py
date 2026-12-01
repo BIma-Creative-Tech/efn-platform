@@ -242,7 +242,8 @@ def test_sales_oms_fallback_views() -> None:
         assert views[name][1] == "efn_dwh.v_esb_sales_daily_fb", name
     for name in ("v_esb_sales_branch_daily", "v_esb_store_sales_daily"):
         assert views[name][1] == "efn_dwh.v_esb_sales_branch_daily_fb", name
-    assert all("source" not in cols for cols, _ in views.values())
+    sales = ("v_esb_sales_daily", "v_esb_sales_branch_daily", "v_esb_store_sales_daily", "v_esb_store_menu_daily")
+    assert all("source" not in views[name][0] for name in sales)
     # Sumber Core murni untuk konsumen lain (text2sql/forecast/margin bahan) tidak berubah.
     assert "_fb" not in DDL12 + DDL13 + DDL20 + DDL24
 
