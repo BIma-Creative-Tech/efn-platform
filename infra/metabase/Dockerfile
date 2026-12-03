@@ -18,7 +18,9 @@ FROM metabase/metabase:v0.58.41@sha256:fa9f428c457e3818c1e94e33267729570e5ce6406
 # paket dari baris ini bila base sudah memuat versi perbaikan (v0.58.38 sudah memuat curl 8.23.0).
 # G41 (PR #90, Trivy): + musl/musl-utils 1.2.6-r3 (CVE-2026-107891).
 # G51 (PR #134, Trivy): + libfontenc 1.1.10-r0 (CVE-2026-109908).
-RUN apk add --no-cache --upgrade libexpat brotli-libs curl libcurl musl musl-utils libfontenc
+# 4 Des 2026 (Trivy): + busybox/busybox-binsh/ssl_client 1.37.0-r32 (CVE-2026-140044), libcrypto3/libssl3/openssl 3.5.10
+# (CVE-2026-107494, CVE-2026-124709).
+RUN apk add --no-cache --upgrade libexpat brotli-libs curl libcurl musl musl-utils libfontenc busybox busybox-binsh ssl_client libcrypto3 libssl3 openssl
 
 # G16b (efn-devsecops-engineer): enkripsi at rest detail koneksi di DB aplikasi `metabase`. Wrapper membaca Docker
 # secret metabase_encryption_key -> MB_ENCRYPTION_SECRET_KEY (fail-closed) lalu exec /app/run_metabase.sh resmi
