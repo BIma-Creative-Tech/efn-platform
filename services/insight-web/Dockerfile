@@ -34,7 +34,7 @@ ENV NODE_ENV=production PORT=3002 HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1
 # Runtime hanya butuh `node`: npm/npx/corepack/yarn dihapus (CVE dependensi bawaan, pola G16).
 # musl/musl-utils/zlib dinaikkan eksplisit (pola G41, Trivy); hapus saat digest base berikutnya memuatnya.
 # hadolint ignore=DL3018
-RUN apk add --no-cache --upgrade musl musl-utils zlib \
+RUN apk add --no-cache --upgrade musl musl-utils zlib busybox busybox-binsh ssl_client libcrypto3 libssl3 \
     && addgroup -S app && adduser -S app -G app \
     && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
               /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v*
