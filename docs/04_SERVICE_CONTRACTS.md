@@ -7852,6 +7852,42 @@ cabang bila view memuat `branch_code`, pola §28.15) lewat `insight-esb-policy.s
 (`ESB_POLICY_VIEWS`, `ESB_POLICY_EXPECTED` naik sesuai jumlah view). `metabase_reader`, text2sql, forecast: **tidak**
 diberi akses di G69. `raw_doc` OMS tidak pernah di-grant ke pembaca mana pun.
 
+### 33.5a Cadangan pembayaran OMS (`init/27-esb-payment-oms-fallback.sql`, 26 Nov 2026)
+
+`/report/sales-payment-summary` ESB Core bisa HTTP 500 permanen untuk hari tertentu (PB 17/18/22/25 Nov 2026: timeout
+server ESB ±33 dtk, `branchID` diabaikan sehingga tidak bisa dipecah). View `efn_dwh.v_esb_payment_daily_fb` =
+`v_esb_payment_daily` (Core, `source='core'`) + untuk (brand, hari) **tanpa** baris Core dan **sebelum** hari berjalan
+WIB: Σ `fact_esb_oms_bill_payment` per cabang × tipe × metode dari struk `is_final = 1` ber-checkpoint (`source='oms'`).
+Core menang otomatis begitu berhasil ditarik. `mdr` baris OMS = **estimasi** (tarif Σmdr/Σamount Core per brand × PT × metode,
+60 hari terakhir; 0 bila tak ada), `net = amount − mdr`. Uji 21 Nov PB: tipe/metode/jumlah/nominal OMS = Core persis;
+OMS tidak memuat baris `OTHER COST` (FOC/WASTE).
+Pembaca: hanya `efn_insight_definer` (wrapper `efn_insight.v_esb_payment_daily` + kolom `source`, dan
+`v_esb_store_payment_daily` tanpa mdr/net). `efn_dwh.v_esb_payment_daily` (Metabase, `mig_rw`) tetap Core murni.
+Definer mendapat `SELECT` pada `fact_esb_oms_bill_payment` (tipe/metode/jumlah saja; kartu/rekening dibuang sebelum
+mart, §33.6); tabel ini tidak pernah dibungkus view `efn_insight`. Insight `/payments` menampilkan catatan hari OMS.
+
+#### 33.5b Cadangan penjualan dari OMS (30 Nov 2026, `init/28-esb-sales-oms-fallback.sql`; ADR-040 Proposed)
+
+Pemicu: akun ESB Im Donut (`imd`) mendapat HTTP 403 di `/report/sales-menu-cogs(-detail)`, sehingga entitas `sales`
+Core tidak pernah masuk dan halaman penjualan Insight IMD kosong, padahal OMS IMD berjalan.
+
+- Aturan: untuk (brand, hari) **tanpa** baris di `agg_esb_sales_branch_daily` (Core), Insight memakai baris OMS (struk
+  `is_final = 1`, baris `is_cancelled = 0`, irisan `oms_sales` terakhir). Hari berjalan (WIB) tidak memakai cadangan.
+  Begitu Core masuk dan `refresh-aggregates` berjalan, baris OMS untuk hari itu hilang sendiri (Core menang).
+- Pemetaan: `gross` = Σ `price × qty`; `discount` = `discount_total` struk, dialokasikan proporsional ke baris;
+  `trx_count` = struk unik; `net` = `gross − discount`. Diuji pada PB 19–28 Nov 2026: transaksi, gross, dan diskon
+  sama dengan Core (selisih pembulatan ≤ Rp 0,11/hari). `qty` OMS sedikit lebih kecil karena baris FOC/WASTE Core
+  tidak ada di OMS.
+- **HPP tidak tersedia di OMS:** `cogs` baris cadangan = `NULL` (bukan 0), sehingga margin dan HPP% brand-hari
+  cadangan tampil kosong, bukan 100 %.
+- Kategori menu diambil dari `dim_esb_menu`. Bila kode menu OMS tidak ada di master, dipakai kategori yang dibawa
+  struk OMS.
+- View: `efn_dwh.v_esb_oms_sales_line_fb` (grain baris), `v_esb_sales_daily_fb`, `v_esb_sales_branch_daily_fb`
+  (kolom = tabel agregat + `source` = `core` | `oms`), dan `v_esb_menu_mix_fb`. Wrapper `efn_insight.v_esb_sales_daily`,
+  `v_esb_sales_branch_daily`, `v_esb_store_sales_daily`, `v_esb_store_menu_daily`, dan `v_esb_menu_mix` membaca view
+  ini dengan kolom yang tidak berubah. Tabel `agg_esb_*` dan view `efn_dwh.v_esb_sales_*` (text2sql, forecast,
+  migrasi, Metabase, margin bahan G67) tetap bersumber Core murni.
+
 ### 33.6 PDP / PCI
 Dibuang **sebelum** `efn_esb.raw_doc` dan mart, di semua tingkat sarang (`salesPayments[]`, `salesMenus[]`,
 `packages[]`, `extras[]`):
