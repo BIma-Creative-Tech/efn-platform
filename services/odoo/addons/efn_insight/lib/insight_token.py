@@ -43,7 +43,8 @@ TTL_SECONDS = 60
 MAX_NAME = 64
 MIN_KEY_HEX = 64
 # Kode brand mart ESB (G41, docs/04 §25). IMD/CUP = company Odoo sejak G43 (efn_setup_company 19.0.1.9.0).
-ESB_CODES = frozenset({"PB", "WTZ", "BCF", "BCR", "IMD", "CUP"})
+# G70 (K-G70-1): OK = PT Oriental Kopi (placeholder, efn_setup_company 19.0.1.10.0).
+ESB_CODES = frozenset({"PB", "WTZ", "BCF", "BCR", "IMD", "CUP", "OK"})
 ROLES = frozenset({"user", "all_brands"})
 PAYLOAD_KEYS = frozenset({"aud", "cids", "codes", "exp", "iat", "iss", "jti", "name", "roles", "sub", "v"})
 
@@ -59,7 +60,8 @@ PERSONAS = frozenset({"category", "dc", "exec", "marketing", "store"})
 # Persona tingkat PT: mendapat wids 0 (baris tanpa outlet) + semua warehouse aktif PT SM.
 ORG_PERSONAS = frozenset({"category", "dc", "exec", "marketing"})
 PAYLOAD_KEYS_V2 = PAYLOAD_KEYS | {"cats", "wids"}
-MAX_CODES_V2 = 7
+# G70: 7 -> 12 (ESB_CODES ∪ SM_CODES = 8 kode setelah OK; sisa ruang untuk PT berikut). Identik claims.ts.
+MAX_CODES_V2 = 12
 MAX_WIDS = 200
 MAX_CATS = 50
 MAX_ID = 2**32 - 1  # UInt32 ClickHouse
@@ -72,11 +74,12 @@ PREFIX_V3 = "eit3"
 VERSION_V3 = 3
 FNB_PERSONAS = frozenset({"exec", "marketing", "store"})
 # Akun ESB (= KNOWN_BRANDS esb-extract). Bacha melayani dua PT (BCF + BCR).
-ESB_BRANDS = frozenset({"bacha", "cup", "imd", "pb", "wtz"})
+ESB_BRANDS = frozenset({"bacha", "cup", "imd", "ok", "pb", "wtz"})
 BRAND_COMPANY_CODES = {
     "bacha": frozenset({"BCF", "BCR"}),
     "cup": frozenset({"CUP"}),
     "imd": frozenset({"IMD"}),
+    "ok": frozenset({"OK"}),
     "pb": frozenset({"PB"}),
     "wtz": frozenset({"WTZ"}),
 }
@@ -87,7 +90,7 @@ PP_ROLES = frozenset({"pp_planner", "pp_warehouse"})
 MAX_ROLES_V3 = 8
 PAYLOAD_KEYS_V3 = PAYLOAD_KEYS_V2 | {"brs"}
 _TOKEN_V3_RE = re.compile(r"eit3\.[A-Za-z0-9_-]{16,3000}\.[A-Za-z0-9_-]{43}")
-_BRS_RE = re.compile(r"(bacha|cup|imd|pb|wtz):[1-9][0-9]{0,9}")
+_BRS_RE = re.compile(r"(bacha|cup|imd|ok|pb|wtz):[1-9][0-9]{0,9}")
 # L-245 butir 1: persona yang membuat `store` dibuang bila dipegang tanpa `exec`.
 _STORE_CONFLICT_PERSONAS = frozenset({"category", "dc", "marketing"})
 # docs/04 §26.3: kategori Unicode yang dihapus dari `name`.

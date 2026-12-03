@@ -3710,3 +3710,73 @@ Kontrak `docs/04` §30.17.11, ADR-051 §8 (A1, Proposed), fit-gap `efn-odoo-func
 - Wajib ditambahkan lead (di luar lingkup): `efn_core/tests/test_rpc_surface.py` `RPC_ALLOWLIST` untuk
   `efn_esb_provision` + `action_efn_activate` (tanpa itu test SEC-58 gagal); `efn_esb_identity` di
   `EFN_TEST_MODULES` `.github/workflows/ci.yml`.
+
+---
+
+# G70 — Kode PT `OK` (Oriental Kopi) di lapisan Odoo, E1–E17 (4 Des 2026, worktree `efn-platform-g70`) — BELUM DIJALANKAN
+
+Kontrak `docs/agent-reports/g70-contract.md` §B (K-G70-1); daftar E1–E17 dari `efn-odoo-functional.md` §G70.4.
+Tidak di-commit. `secrets/` tidak disentuh.
+
+## Modul & file
+- `efn_core` 19.0.1.10.0 → **19.0.1.11.0** (E1–E4): `models/res_company.py` (`("OK", "OK - PT Oriental Kopi (F&B, PB1)")`
+  setelah CUP; `"OK": "fnb"`), `__manifest__.py`, `tests/test_res_company.py` (expected + Selection 11 kode + uji UNIQUE
+  `OK`), `README.md`.
+- `efn_insight` 19.0.3.1.0 → **19.0.3.2.0** (E5–E12): `lib/insight_token.py` (`ESB_CODES` + OK, `MAX_CODES_V2` 7→12,
+  `ESB_BRANDS` + ok, `BRAND_COMPANY_CODES["ok"]`, `_BRS_RE` + ok), `models/efn_insight_esb_branch.py`
+  (`("ok", "Oriental Kopi (OK)")` antara imd dan pb), `__manifest__.py`, `README.md`; test: `test_insight_token.py`,
+  `test_insight_sso.py` (daftar all_brands 7 kode), `test_insight_token_v2.py::test_g70_codes_with_ok`,
+  `test_insight_token_v3.py::test_g70_ok_brand_branches`, `test_insight_g52.py::test_g70_ok_branch_company_match`.
+- `efn_esb_identity` (E13): **tanpa perubahan kode dan tanpa bump versi** — README baris `esb_account` + `ok`; test
+  `test_13a_oriental_kopi_account`. Alasan tanpa bump: Selection diimpor dari `efn_insight`; `-u efn_insight` di Odoo
+  ikut meng-upgrade modul yang bergantung padanya (`button_upgrade` menarik dependen terpasang), jadi metadata
+  `ir.model.fields.selection` `esb_account` ikut diperbarui. Validasi runtime memakai konstanta Python, bukan metadata.
+- `efn_legacy_history` 19.0.1.1.0 → **19.0.1.1.1** (E14–E16): `esb_import/importer.py` (`"ok": frozenset({"OK"})`,
+  `Options.saldo_blocked` default `IMD,CUP,OK` — keputusan: Oriental Kopi hanya Insight), `__manifest__.py`, `README.md`,
+  `tests/test_esb_import.py` (target `ok`, default saldo_blocked, histori OK ditolak SALDO_BLOCKED).
+- E17 `scripts/migration/tests/test_company_codes_layers.py`: `G43_CODES`/`EXPECTED`/`ESB_COMPANIES` + OK (10/11),
+  saldo_blocked + OK, cek default importer Odoo = default skrip, `business["OK"]`, `defaults["ok"]`, `per_brand["ok"]`.
+  Lapisan non-Odoo yang diperiksa test ini **tidak** saya ubah.
+- Tidak menyentuh `vectors_g52.json`: vektor bersama byte-exact (payload_b64/sig_b64) butuh runtime untuk dihitung dan
+  `test_vector_file_shape` + insight-web memaku set D..G. Cakupan OK diuji lewat test round-trip Python di atas.
+
+## MAX_PAYLOAD_B64 (3000) dengan 12 kode — cukup
+- `OK` menambah `,"OK"` = 5 byte JSON → ≤ 7 karakter base64url per token. Daftar 8 kode sah
+  `["BCF","BCR","CUP","IMD","OK","PB","SMD","WTZ"]` = 46 byte (sebelumnya 7 kode = 41 byte).
+- Andaikan 12 kode 3 huruf: 73 byte JSON (~98 karakter b64), +32 byte (~43 b64) dibanding batas lama.
+- Rujukan test ukuran yang ada: vektor C + 200 wids kecil + 50 cats ≈ 1.044 byte JSON ≈ 1.392 b64; dengan 8 kode ≈ 1.443.
+  `MAX_PAYLOAD_B64` tetap penjaga runtime (`scope_too_large`); tidak perlu diubah. Ukuran cookie `eis*` di insight-web
+  tidak saya hitung (di luar Odoo).
+
+## Ketidakcocokan dengan insight-web (untuk efn-lead)
+1. **eit1 all_brands**: Odoo `_insight_scope` mengirim `sorted(ESB_CODES)` = **7 kode** untuk grup all_brands, dan
+   `build_payload`/`verify_token` eit1 tidak membatasi jumlah. insight-web `claims.ts` kini `MAX_CODES_V1 = 6` dan
+   test `eit2-token.test.ts:78` mengharapkan 7 kode v1 ditolak → pada rollback `EFN_INSIGHT_TOKEN_VERSION=1`,
+   user all_brands **gagal SSO** (`bad_claims`). Default v3/v2 tidak terdampak. Opsi: (a) naikkan v1 ke 7 di
+   insight-web; (b) Odoo membuang `OK` dari eit1 (ESB_CODES_V1 tanpa OK). Saya tidak memilih (keputusan kontrak).
+2. Selain itu konsisten: `ESB_CODES` (7), `MAX_CODES_V2 = 12`, `ESB_BRANDS`, `BRS_ITEM_RE` sama persis dengan
+   `claims.ts`.
+
+## Verifikasi — TIDAK ADA YANG DIJALANKAN
+Sesi ini hanya punya alat baca/tulis/cari file (tanpa shell/Docker), jadi XML well-formed, `py_compile`, `ruff check`,
+`ruff format --check`, dan test Odoo **belum dijalankan** — baik untuk perubahan saya maupun `efn_setup_company`
+milik efn-odoo-functional. Yang dilakukan: tinjauan manual (panjang baris ≤ 120 dihitung, urutan import tidak berubah,
+xmlid `company_ok`/`tax_*_ok` dirujuk setelah didefinisikan, migrasi 19.0.1.10.0 hanya menyentuh OK).
+Perintah untuk efn-lead (container, dari root worktree):
+- `python -c "import xml.dom.minidom,glob;[xml.dom.minidom.parse(f) for f in glob.glob('services/odoo/addons/efn_setup_company/data/*.xml')]"`
+- `python -m py_compile` atas semua .py yang berubah (daftar file di atas + `efn_setup_company/migrations/19.0.1.10.0/post-migrate.py`, `efn_setup_company/tests/test_g70_company.py`)
+- `ruff check services/odoo/addons/{efn_core,efn_insight,efn_esb_identity,efn_legacy_history,efn_setup_company} && ruff format --check <sama>` (config `services/odoo/ruff.toml`); `ruff check scripts/migration/tests/test_company_codes_layers.py`
+- `odoo -d g70test -i efn_core,efn_setup_company,efn_insight,efn_esb_identity,efn_legacy_history --test-enable --test-tags efn --stop-after-init`
+- `pytest scripts/migration/tests/test_company_codes_layers.py` (merah sampai lapisan non-Odoo memuat OK).
+
+## Belum / untuk efn-lead
+- Lapisan non-Odoo agar E17 hijau: esb-extract `ALLOWED_COMPANY_CODES` + `DEFAULT_COMPANY["ok"]`, etl `COMPANY_CODES`,
+  api-gateway `loyalty.service.ts`/`metrics.service.ts`, PG (test masih membaca `18-platform-g43.sql` + `19-platform-g44.sql`;
+  bila OK masuk lewat migrasi baru, path di test perlu diarahkan ke file itu), `deploy-validate.sh`, CH `08-g20`,
+  `efn_mig/mapping.COMPANY_CODES`.
+- **Gerbang saldo OK di jalur nyata**: `scripts/migration/odoo_import_esb.py:195` default env `EFN_MIG_SALDO_BLOCKED`
+  masih `IMD,CUP` dan `infra/compose/docker-compose.esb.yml:214` juga `IMD,CUP` → default `Options` di importer Odoo
+  ditimpa, sehingga OK **tidak** terblokir saat dijalankan lewat skrip. Wajib diganti `IMD,CUP,OK` (+ docs/04 §27,
+  runbook migrasi).
+- Docstring `efn_insight/controllers/main.py:10,113` masih menyebut "6 kode" (tidak diubah; kosmetik).
+- [B] refresh Selection `esb_account` saat upgrade hanya `-u efn_insight` (asumsi perilaku dependen Odoo, belum diuji).

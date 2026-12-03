@@ -1,6 +1,6 @@
 """G20 18-6 (Q-F18-1): pembulatan pajak per dokumen (round_globally) di semua PT; docs/08 §11.1.
 G20 W-32/E-43 (docs/04 §12.1, L-48): 6 entitas root dengan kode GL/PB/BCR/BCF; G24 (§16.1, L-91): + WTZ (7 entitas);
-G43: + IMD, CUP (9 entitas, data PT placeholder Q-ESB5)."""
+G43: + IMD, CUP (9 entitas, data PT placeholder Q-ESB5); G70: + OK (10 entitas, placeholder Q-OK1)."""
 
 from odoo.tests import TransactionCase, tagged
 
@@ -13,6 +13,7 @@ COMPANIES = (
     "company_wtz",
     "company_imd",  # G43
     "company_cup",  # G43
+    "company_ok",  # G70
     "company_farm",
 )
 
@@ -36,6 +37,7 @@ class TestTaxRounding(TransactionCase):
             "company_wtz": ("PT Wetzel's Pretzels", "WTZ", "fnb"),  # G24 §16.1 (L-91)
             "company_imd": ("PT Im Donut", "IMD", "fnb"),  # G43 (placeholder, Q-ESB5)
             "company_cup": ("PT Curry Up", "CUP", "fnb"),  # G43 (placeholder, Q-ESB5)
+            "company_ok": ("PT Oriental Kopi", "OK", "fnb"),  # G70 (placeholder, Q-OK1)
             "company_farm": ("FARM", "FARM", "farm"),
         }
         for xmlid, (name_prefix, code, business_type) in expected.items():

@@ -11,12 +11,12 @@
  * Konstanta di bawah IDENTIK dengan Odoo `insight_token.py` (§28.13.3). Menambah PT supermarket = revisi kontrak +
  * konstanta di dua sisi + test, bukan konfigurasi.
  */
-export const ESB_CODES = ['BCF', 'BCR', 'CUP', 'IMD', 'PB', 'WTZ'] as const;
+export const ESB_CODES = ['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'WTZ'] as const;
 export type EsbCode = (typeof ESB_CODES)[number];
 export const SM_CODES = ['SMD'] as const;
 export type SmCode = (typeof SM_CODES)[number];
 export type Code = EsbCode | SmCode;
-/** Urut ASCII (BCF,BCR,CUP,IMD,PB,SMD,WTZ) = urutan wajib `codes` di token. */
+/** Urut ASCII (BCF,BCR,CUP,IMD,OK,PB,SMD,WTZ) = urutan wajib `codes` di token. */
 export const ALL_CODES: readonly Code[] = [...ESB_CODES, ...SM_CODES].sort();
 export const PERSONAS = ['category', 'dc', 'exec', 'marketing', 'store'] as const;
 export type Persona = (typeof PERSONAS)[number];
@@ -75,9 +75,12 @@ export function parseCids(v: unknown): number[] | null {
   return strictlyAscending(a) ? a : null;
 }
 
-/** codes: string ⊆ ESB_CODES, unik, urut naik, 1..6 butir. */
+/** Batas codes v1 = 7 (G70: `ESB_CODES` kini 7 butir; Odoo v1 mengirim semua ESB_CODES untuk all_brands, jadi rollback v1 tetap sah). */
+export const MAX_CODES_V1 = 7; // G70: = jumlah ESB_CODES (Odoo v1 tidak membatasi; rollback v1 all_brands tetap sah)
+
+/** codes: string ⊆ ESB_CODES, unik, urut naik, 1..7 butir (MAX_CODES_V1). */
 export function parseCodes(v: unknown): EsbCode[] | null {
-  if (!Array.isArray(v) || v.length < 1 || v.length > ESB_CODES.length) return null;
+  if (!Array.isArray(v) || v.length < 1 || v.length > MAX_CODES_V1) return null;
   if (!v.every((x) => typeof x === 'string' && CODE_SET.has(x))) return null;
   const a = v as EsbCode[];
   return strictlyAscending(a) ? a : null;
@@ -102,9 +105,10 @@ export function cidsMatchRole(cids: readonly number[], roles: readonly Role[]): 
 
 // ---------------------------------------------------------------- v2 (eit2/eis2, docs/04 §28.13.4)
 
-/** codes v2: string ⊆ ESB_CODES ∪ SM_CODES, unik, urut naik, 1..7 butir. */
+/** codes v2: string ⊆ ESB_CODES ∪ SM_CODES, unik, urut naik, 1..12 butir (G70: 7 -> 12 agar kode `OK` muat). */
+export const MAX_CODES_V2 = 12;
 export function parseCodesV2(v: unknown): Code[] | null {
-  if (!Array.isArray(v) || v.length < 1 || v.length > 7) return null;
+  if (!Array.isArray(v) || v.length < 1 || v.length > MAX_CODES_V2) return null;
   if (!v.every((x) => typeof x === 'string' && ALL_CODE_SET.has(x))) return null;
   const a = v as Code[];
   return strictlyAscending(a) ? a : null;
@@ -187,10 +191,10 @@ export function scopeConsistent(c: {
 /** Persona yang punya halaman F&B (§28.15.4). IDENTIK dengan Odoo `insight_token.py`. */
 export const FNB_PERSONAS = ['exec', 'marketing', 'store'] as const;
 /** Akun ESB yang sah di klaim `brs` (= KNOWN_BRANDS esb-extract). */
-export const ESB_BRANDS = ['bacha', 'cup', 'imd', 'pb', 'wtz'] as const;
+export const ESB_BRANDS = ['bacha', 'cup', 'imd', 'ok', 'pb', 'wtz'] as const;
 export const MAX_BRS = 50;
 /** `<esb_brand>:<branch_id>`; branch_id 1..4294967295 (batas atas diperiksa terpisah). */
-export const BRS_ITEM_RE = /^(bacha|cup|imd|pb|wtz):[1-9][0-9]{0,9}$/;
+export const BRS_ITEM_RE = /^(bacha|cup|imd|ok|pb|wtz):[1-9][0-9]{0,9}$/;
 
 /** brs: string unik, urut naik ASCII, 0..50 butir, tiap butir cocok BRS_ITEM_RE dan branch_id <= 4294967295. */
 export function parseBrs(v: unknown): string[] | null {

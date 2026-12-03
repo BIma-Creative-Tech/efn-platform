@@ -45,7 +45,7 @@ INNER JOIN
 INNER JOIN
 (
     SELECT warehouse_id, company_id, code, name, company_code FROM efn_dwh.dim_fc_warehouse FINAL
-    WHERE company_code IN ('PB', 'WTZ', 'BCF', 'BCR', 'IMD', 'CUP')
+    WHERE company_code IN ('PB', 'WTZ', 'BCF', 'BCR', 'IMD', 'CUP', 'OK')
 ) AS w ON w.warehouse_id = f.warehouse_id AND w.company_id = f.company_id
 LEFT JOIN
 (

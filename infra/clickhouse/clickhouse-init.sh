@@ -448,7 +448,7 @@ CIDS="has(arrayMap(x -> toUInt32OrZero(x), splitByChar(',', getSetting('SQL_efn_
 CODES="has(splitByChar(',', getSetting('SQL_efn_codes')), company_code)"
 # SEC-190 (G42): format setting cakupan WAJIB kanonik sebelum tanda tangan dihitung. SHA256(kunci|cids|codes) rentan
 # length-extension (codes = "PB<padding>,WTZ" dengan sig turunan); regex ini menolak byte padding/biner apa pun.
-# Kode PT 2..8 huruf besar (text2sql: EFN/FARM; insight: PB/WTZ/BCF/BCR/IMD/CUP), cids angka dipisah koma (boleh kosong).
+# Kode PT 2..8 huruf besar (text2sql: EFN/FARM; insight: PB/WTZ/BCF/BCR/IMD/CUP/OK), cids angka dipisah koma (boleh kosong).
 FMT="match(getSetting('SQL_efn_codes'), '^[A-Z]{2,8}(,[A-Z]{2,8})*\$') AND match(getSetting('SQL_efn_cids'), '^([0-9]{1,10}(,[0-9]{1,10})*)?\$')"
 for v in v_sales_daily v_outlet_daily v_waste_daily v_mo_yield_daily; do
   echo "CREATE ROW POLICY OR REPLACE efn_t2s_scope ON efn_t2s.${v} USING ${FMT} AND ${CIDS} AND ${SIG} TO text2sql_reader;"
@@ -462,7 +462,7 @@ unset SIG
 # (semua ber-company_code). Kunci = secret insight_scope_key (hex, BEDA dari text2sql_scope_key -> tanda tangan satu
 # service tidak berlaku di service lain). View ESB: insight-web mengirim SQL_efn_cids / SQL_efn_codes / SQL_efn_brs /
 # SQL_efn_sig3 = SHA256(kunci|cids|codes|brs) (G52 menggantikan SQL_efn_sig v1 untuk insight; text2sql tidak berubah).
-# Predikat company_code (kode ESB: PB/WTZ/BCF/BCR/IMD/CUP; IMD/CUP = company Odoo sejak G43, tetapi scope tetap per kode
+# Predikat company_code (kode ESB: PB/WTZ/BCF/BCR/IMD/CUP/OK (G70); IMD/CUP = company Odoo sejak G43, tetapi scope tetap per kode
 # ESB) + tanda tangan + kelas PT (brs wajib kosong) atau BR (cabang "<brand>:<branch_id>" ∈ brs); cids tetap ikut
 # ditandatangani. `company_code != ''` = defense in depth (C4 §26.13: splitByChar(',', '') = [''] akan mencocokkan baris
 # tanpa PT bila codes kosong ber-sig sah). WAJIB seperti text2sql_scope_key: secret hilang/tidak valid = init gagal.
@@ -475,12 +475,13 @@ esac
 [ "${#INSIGHT_KEY}" -ge 64 ] || { echo "clickhouse-init: insight_scope_key terlalu pendek (min 64 hex)" >&2; exit 1; }
 [ "$INSIGHT_KEY" != "$SCOPE_KEY" ] || { echo "clickhouse-init: insight_scope_key tidak boleh sama dengan text2sql_scope_key" >&2; exit 1; }
 unset SCOPE_KEY
-# G52 (§28.15.7) + G53 + YoY 24 Nov 2026 + G67 margin bahan (§31.4, +3) + G68 (§32.7, +5) + G69 OMS (§33.5, +7): 32 policy
-# ESB (21 kelas PT + 11 kelas BR). Daftar view + predikat = access/insight-esb-policy.sh (satu
+# G52 (§28.15.7) + G53 + YoY 24 Nov 2026 + G67 margin bahan (§31.4, +3) + G68 (§32.7, +5) + G69 OMS (§33.5, +7) +
+# G70 anomali OMS (§34, +6 BR): 38 policy ESB (21 kelas PT + 17 kelas BR). Daftar view + predikat =
+# access/insight-esb-policy.sh (satu
 # sumber, juga dimuat harness E1-E9); jumlah dikunci di sini dan di test_insight_access.py (diubah bersama). Semua view
 # efn_insight diverifikasi punya policy ke system.row_policies di bawah.
 # shellcheck disable=SC2034  # dibaca file yang di-source di bawah
-ESB_POLICY_EXPECTED=32
+ESB_POLICY_EXPECTED=38
 # shellcheck source=/dev/null  # file di-mount saat runtime (/init/access)
 . /init/access/insight-esb-policy.sh
 unset ESB_POLICY_EXPECTED

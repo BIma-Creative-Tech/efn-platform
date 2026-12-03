@@ -132,6 +132,16 @@ GRANT SELECT ON efn_dwh.fact_esb_oms_bill TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.fact_esb_oms_bill_line TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.fact_esb_oms_branch_daily TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.dim_esb_oms_menu_fin TO efn_insight_definer;
+-- G70 anomali penjualan OMS (init/29-g70-esb-oms-anomaly.sql, kontrak G70 §A.5): 6 view + pembantu + dimensi kategori
+-- retail (sumber lain sudah di-grant di atas untuk G69: fakta OMS, recon, dim_esb_branch, checkpoint).
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_bill TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_date_shift TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_retail_sc TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_summary_gap TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_payment_gap TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_bill_seq_gap TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anomaly_daily TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.dim_esb_oms_retail_category TO efn_insight_definer;
 
 CREATE DATABASE IF NOT EXISTS efn_insight;
 
@@ -321,3 +331,36 @@ FROM efn_dwh.v_esb_oms_recon_daily;
 CREATE OR REPLACE VIEW efn_insight.v_esb_oms_freshness DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT brand, company_code, branch_id, branch_code, max_sales_ts_out_today, last_finished_at
 FROM efn_dwh.v_esb_oms_freshness;
+
+-- G70 anomali penjualan (kontrak G70 §A.5, init/29-g70-esb-oms-anomaly.sql). Semua kelas BR (eksekutif/Finance = semua
+-- cabang PT dalam scope; kepala toko = cabangnya). summary_gap TANPA kolom pembayaran Core (beda dengan recon_daily PT).
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_date_shift DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, sales_num, bill_num, esb_sales_date,
+       business_date, sales_ts_in, sales_ts_out, visit_purpose_name, grand_total, payment_total
+FROM efn_dwh.v_esb_oms_anom_date_shift;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_retail_sc DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, sales_num, bill_num, sales_ts_in,
+       visit_purpose_name, line_no, line_kind, menu_code, menu_name, menu_category_name, menu_category_detail_name, qty,
+       price, total, vat_value, other_tax_pct, other_tax_on_vat, vat_pct, sc_value, sc_estimated, hidden_tax, tax_on_sc,
+       over_total
+FROM efn_dwh.v_esb_oms_anom_retail_sc;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_summary_gap DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, bills_oms, bills_summary, diff_bills,
+       grand_total_oms, grand_total_summary, diff_grand_total
+FROM efn_dwh.v_esb_oms_anom_summary_gap;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_payment_gap DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, group_sales_num, parent_found, bills,
+       grand_total_sum, payment_total_sum, gap
+FROM efn_dwh.v_esb_oms_anom_payment_gap;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_bill_seq_gap DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, seq_date, min_seq, max_seq, bills_seen,
+       missing_count, missing_seqs, nonstandard_bills
+FROM efn_dwh.v_esb_oms_anom_bill_seq_gap;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anomaly_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, day, kind, severity, items, amount
+FROM efn_dwh.v_esb_oms_anomaly_daily;

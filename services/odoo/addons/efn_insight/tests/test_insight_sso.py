@@ -370,15 +370,16 @@ class TestInsightSso(HttpCase):
     def test_all_brands(self):
         self.assertTrue(self.user_all.has_group("efn_insight.group_insight_user"))  # implied
         payload = self._verify(self._token(self._open("efn_ins_all")))
-        self.assertEqual(payload["codes"], ["BCF", "BCR", "CUP", "IMD", "PB", "WTZ"])
+        self.assertEqual(payload["codes"], ["BCF", "BCR", "CUP", "IMD", "OK", "PB", "WTZ"])
         self.assertEqual(payload["roles"], ["all_brands"])
         self.assertEqual(payload["cids"], sorted([self.pb.id, self.bcf.id, self.wtz.id]))
 
     def test_all_brands_archived_company_not_in_cids_but_codes_fixed(self):
-        # docs/04 §26.2: `codes` grup semua brand tetap enam (tidak diturunkan dari cids); cids hanya company aktif.
+        # docs/04 §26.2: `codes` grup semua brand tetap = ESB_CODES (G70: tujuh, + OK; tidak diturunkan dari cids);
+        # cids hanya company aktif.
         self.wtz.active = False
         payload = self._verify(self._token(self._open("efn_ins_all")))
-        self.assertEqual(payload["codes"], ["BCF", "BCR", "CUP", "IMD", "PB", "WTZ"])
+        self.assertEqual(payload["codes"], ["BCF", "BCR", "CUP", "IMD", "OK", "PB", "WTZ"])
         self.assertEqual(payload["cids"], sorted([self.pb.id, self.bcf.id]))
 
     def test_user_scope_includes_inactive_switcher_company_but_not_foreign(self):

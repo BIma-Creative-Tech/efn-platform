@@ -19,10 +19,11 @@ from efn_esb.tls import TlsConfigError, ca_file, is_production, plaintext_allowe
 _TRUE = {"1", "true", "yes", "on"}
 ESB_HOST = "services.esb.co.id"
 DEFAULT_BASE_URL = f"https://{ESB_HOST}/core"
-KNOWN_BRANDS = ("pb", "wtz", "bacha", "imd", "cup")
-DEFAULT_COMPANY = {"pb": "PB", "wtz": "WTZ", "bacha": "BCF", "imd": "IMD", "cup": "CUP"}
-# Kode PT docs/04 §12.1 + IMD/CUP (dicadangkan G43, L-108).
-ALLOWED_COMPANY_CODES = frozenset({"EFN", "GL", "PB", "BCR", "BCF", "WTZ", "FARM", "IMD", "CUP"})
+KNOWN_BRANDS = ("pb", "wtz", "bacha", "imd", "cup", "ok")
+# G70 (K-G70-1): brand `ok` = Oriental Kopi, PT `OK` (nama PT placeholder sampai nama resmi ada). Tanpa CK default.
+DEFAULT_COMPANY = {"pb": "PB", "wtz": "WTZ", "bacha": "BCF", "imd": "IMD", "cup": "CUP", "ok": "OK"}
+# Kode PT docs/04 §12.1 + IMD/CUP (dicadangkan G43, L-108) + OK (G70).
+ALLOWED_COMPANY_CODES = frozenset({"EFN", "GL", "PB", "BCR", "BCF", "WTZ", "FARM", "IMD", "CUP", "OK"})
 ENTITIES = (
     "branch", "master", "sales", "fin_sold", "payment", "production", "delivery", "transfer", "stock", "purchase_line",
     "profit_loss", "item_journal", "transfer_request", "delivery_ref",
@@ -401,6 +402,35 @@ def parse_hours(text: str, env_name: str = "ESB_OMS_INTRADAY_HOURS") -> tuple[in
     return low, high
 
 
+# G70 (kontrak G70 §A.2): kategori menu "retail" per brand (barang kena PPN, tanpa SC/PB1) untuk anomali
+# `v_esb_oms_anom_retail_sc`. Format `ok:MERCHANDISE|PACKAGING,pb:...`. Nama kategori dibandingkan persis (huruf besar)
+# dengan upper(trim(menu_category_name)) di view.
+DEFAULT_OMS_RETAIL_CATEGORIES = "ok:MERCHANDISE|PACKAGING"
+_CATEGORY_RE = re.compile(r"^[A-Z0-9 &/._-]{1,64}$")
+
+
+def parse_retail_categories(text: str) -> dict[str, tuple[str, ...]]:
+    """`ok:MERCHANDISE|PACKAGING,pb:RETAIL` -> {"ok": ("MERCHANDISE", "PACKAGING"), "pb": ("RETAIL",)}.
+    Validasi ketat (fail closed): brand wajib di KNOWN_BRANDS, brand tidak boleh berulang, nama kategori
+    `[A-Z0-9 &/._-]{1,64}` (spasi tepi dibuang, huruf kecil ditolak)."""
+    env_name = "ESB_OMS_RETAIL_CATEGORIES"
+    out: dict[str, tuple[str, ...]] = {}
+    for item in _items(text):
+        brand, sep, names = item.partition(":")
+        brand = brand.strip().lower()
+        if not sep:
+            raise RuntimeError(f"{env_name}: format wajib brand:KATEGORI|KATEGORI")
+        if brand not in KNOWN_BRANDS:
+            raise RuntimeError(f"{env_name}: brand tidak dikenal; pilihan {', '.join(KNOWN_BRANDS)}")
+        if brand in out:
+            raise RuntimeError(f"{env_name}: brand {brand} berulang")
+        categories = [name.strip() for name in names.split("|")]
+        if not categories or any(not _CATEGORY_RE.fullmatch(name) for name in categories):
+            raise RuntimeError(f"{env_name}: nama kategori wajib [A-Z0-9 &/._-]{{1,64}}")
+        out[brand] = tuple(dict.fromkeys(categories))
+    return out
+
+
 @dataclass(frozen=True)
 class OmsSettings:
     """G69 ESB OMS (docs/04 §33.3). Kredensial = `EsbSettings.brands` (secret Core yang sama, tanpa secret baru)."""
@@ -415,6 +445,9 @@ class OmsSettings:
     max_calls_per_run: int = 5000
     backfill_max_calls: int = 60_000
     max_pages: int = 500
+    retail_categories: Mapping[str, tuple[str, ...]] = field(
+        default_factory=lambda: parse_retail_categories(DEFAULT_OMS_RETAIL_CATEGORIES)
+    )
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Self:
@@ -440,6 +473,9 @@ class OmsSettings:
             max_calls_per_run=_int_range(e, "ESB_OMS_MAX_CALLS_PER_RUN", 5000, 1, 1_000_000),
             backfill_max_calls=_int_range(e, "ESB_OMS_BACKFILL_MAX_CALLS", 60_000, 1, 1_000_000),
             max_pages=_int_range(e, "ESB_OMS_MAX_PAGES", _int_range(e, "ESB_MAX_PAGES", 500, 1, 5000), 1, 5000),
+            retail_categories=parse_retail_categories(
+                _str(e, "ESB_OMS_RETAIL_CATEGORIES", DEFAULT_OMS_RETAIL_CATEGORIES)
+            ),
         )
         if enabled:
             if not esb_enabled(e):

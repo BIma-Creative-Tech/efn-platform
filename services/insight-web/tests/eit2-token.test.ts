@@ -4,6 +4,7 @@
  */
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { ALL_CODES, ESB_CODES, MAX_CODES_V2, parseCodes, parseCodesV2 } from '@/lib/claims';
 import { scopeSettingsSm } from '@/lib/scope';
 import { createSessionValue, verifySessionValue } from '@/lib/session';
 import { verifyAnySsoToken, verifySsoToken, verifySsoTokenV2, SSO_TOKEN_RE_V2 } from '@/lib/token';
@@ -67,6 +68,26 @@ describe('vektor eit2 A/B/C', () => {
   });
 });
 
+describe('kode PT OK dan batas codes v2 (G70)', () => {
+  it('OK sah di ESB_CODES, urut ASCII, batas codes v2 = 12 dan v1 = 7 (semua ESB_CODES)', () => {
+    expect(ESB_CODES).toContain('OK');
+    expect([...ALL_CODES]).toEqual(['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'SMD', 'WTZ']);
+    expect(MAX_CODES_V2).toBe(12);
+    expect(parseCodes(['OK'])).toEqual(['OK']);
+    expect(parseCodes(['BCF', 'BCR', 'CUP', 'IMD', 'PB', 'WTZ'])).toHaveLength(6);
+    expect(parseCodes(['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'WTZ'])).toHaveLength(7); // all_brands v1 (rollback) tetap sah
+    expect(parseCodes(['PB', 'OK'])).toBeNull(); // tidak urut ASCII
+    expect(parseCodes(['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'SMD', 'WTZ'])).toBeNull(); // v1 tanpa SMD
+    expect(parseCodesV2([...ALL_CODES])).toEqual([...ALL_CODES]); // 8 kode > 7 lama
+  });
+
+  it('token eit2 dengan 8 kode (termasuk OK dan SMD) diterima; urutan salah ditolak', () => {
+    const all = ['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'SMD', 'WTZ'];
+    expect(verifySsoTokenV2(makeTokenV2({ codes: all }), KEY, NOW, never).ok).toBe(true);
+    expect(verifySsoTokenV2(makeTokenV2({ codes: ['PB', 'OK', 'SMD'] }), KEY, NOW, never)).toEqual(bad('bad_claims'));
+  });
+});
+
 describe('aturan konsistensi dan bentuk klaim eit2', () => {
   it.each([
     ['persona tanpa kode SM', { codes: ['PB'], cids: [3] }],
@@ -83,7 +104,7 @@ describe('aturan konsistensi dan bentuk klaim eit2', () => {
     ['cats > 50 butir', { roles: ['category', 'user'], wids: [0, 22], cats: Array.from({ length: 51 }, (_, i) => i + 1) }],
     ['cats berisi 0', { roles: ['category', 'user'], wids: [0, 22], cats: [0, 4] }],
     ['codes asing', { codes: ['XXX'] }],
-    ['codes > 7 butir', { codes: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] }],
+    ['codes > 12 butir', { codes: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'] }],
     ['cids kosong untuk user dengan persona', { cids: [] }],
   ])('%s -> bad_claims', (_n, o) => {
     expect(verifySsoTokenV2(makeTokenV2(o), KEY, NOW, never)).toEqual(bad('bad_claims'));

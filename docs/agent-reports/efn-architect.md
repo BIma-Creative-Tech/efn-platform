@@ -1592,3 +1592,69 @@ batas halaman = `partial` tanpa checkpoint; H-1/H-7 dijadwalkan setelah `ESB_SAL
 - Kunci menu ↔ BOM untuk `v_esb_oms_fin_hourly` (`menu_code` ↔ `bom_code` atau nama ternormalisasi).
 - Semantik `total` vs `discount_value` baris menu; `salesDateOut` kosong pada struk terbuka.
 - Angka beban (dari satu probe; rata-rata halaman intraday diasumsikan ±4).
+
+# G70 — Oriental Kopi + Insight Anomali Penjualan: ADR-040 §6d, ADR-041 §3.8, kontrak §34 (2026-12-04)
+
+## Ringkasan (untuk manajemen)
+Oriental Kopi (`ok`, PT placeholder `OK`) jadi brand keenam di data ESB lewat jalur normal Core + OMS (login Core sudah
+terverifikasi 4 Des). Insight mendapat halaman Anomali Penjualan untuk PB, IMD, dan OK. Biaya ±10–15 hari-engineer,
+Rp0 lisensi; flag mati default. Batas kode PT di token Insight naik 7 → 12 supaya akun Holding tetap bisa masuk.
+
+## File diubah (worktree `efn-platform-g70`, tanpa kode, tanpa commit)
+- `docs/decisions/ADR-040-integrasi-esb-core-datamart.md`: §6d baru + baris Tanggal
+- `docs/decisions/ADR-041-insight-web-sso-odoo.md`: §3.8 baru (hitungan ukuran cookie) + baris Tanggal
+- `docs/decisions/README.md`: baris pembaruan 4 Des
+- `docs/04_SERVICE_CONTRACTS.md`: §34 baru; baris OK di §12.1, §25.1; §25.2 (`ESB_BRANDS`, `ESB_USER_OK`,
+  `ESB_PASSWORD_OK_FILE`, `ESB_COMPANY_OK`, `ESB_OMS_RETAIL_CATEGORIES`); rujukan ke §34 dari §33.3/§33.5/§33.7/§33.8.
+  Baris versi di kepala file belum diubah (milik lead).
+
+## Ukuran cookie (ADR-041 §3.8)
+Nama + nilai terburuk 3.060 byte (`__Host-eis=` 11 + `eis3.` + payload 3000 + `.` + sig 43), dibanding batas browser
+4.096; `Set-Cookie` lengkap 3.114. Batas yang mengikat = payload ≤ 3000 (Odoo `MAX_PAYLOAD_B64`, regex insight-web), bukan
+jumlah kode. 12 kode hipotetis × 8 huruf = 133 byte JSON. Menaikkan batas tidak menaikkan ukuran terburuk.
+
+## Temuan untuk efn-lead (kontrak lead tidak bisa jalan persis seperti tertulis / perlu keputusan)
+- **T-0 (blokir, row policy):** regex `SQL_efn_brs` di `infra/clickhouse/access/insight-esb-policy.sh:71` (dan test
+  `test_insight_fnb_access.py:172`) hanya `bacha|cup|imd|pb|wtz`. Tanpa `ok`, setiap sesi kepala toko yang memegang
+  cabang `ok` gagal predikat di **semua** view ESB (gagal tertutup, tapi data hilang). Juga hard-coded di insight-web
+  `lib/filters.ts:66,69`, `lib/fnb-store.ts:8`, `lib/g68-vm.ts:114`, Odoo `_BRS_RE`. Kontrak butir A/B tidak
+  menyebutnya → sudah saya masukkan di §34.1 baris "Regex brand".
+- **T-reparse (blokir):** kontrak A.4 "tulis ulang mart dengan `_version` baru" saja akan **menyembunyikan** slice:
+  semua view G69 memfilter `(brand, branch_code, sales_date, _version) IN extract_checkpoint`. Reparse wajib menulis
+  checkpoint `oms_sales` baru (terakhir). Sudah ditulis di §34.2 dan ADR-040 §6d.3 butir 4.
+- **T-1:** rumus `tax_on_sc` mengabaikan `other_tax_on_vat`. Bila `otherTaxOnVat=0` berarti SC tidak masuk dasar
+  pajak, `tax_on_sc` seharusnya 0. Usul: `tax_on_sc = 0` bila `other_tax_on_vat = 0`; perlu cek di data efn-reports.
+- **T-2:** `hidden_tax = total − price×qty − SC − vat_value` mengasumsikan `discount_value` per baris = 0 dan baris
+  ber-nilai SC. Untuk baris berdiskon menu atau `other_tax_value` NULL, PPN tersembunyi bisa salah terdeteksi.
+- **T-3:** `v_esb_oms_recon_daily` LEFT JOIN dari ringkasan; tanpa `join_use_nulls`, cabang yang slice `sales-head`-nya
+  gagal/belum ditarik muncul dengan `bills_oms = 0` → `summary_gap` palsu. §34.4 membatasi ke cabang-hari ber-checkpoint
+  `oms_sales`. Cabang yang ada di OMS tapi tidak di ringkasan tidak terdeteksi (catatan saja).
+- **T-4:** hari berjalan ditarik ulang tiap 15 menit (ringkasan dan struk di waktu berbeda) → selisih sementara.
+  §34.4 mengecualikan hari ini dari semua view anomali.
+- **T-5:** `payment_gap` berasumsi `paymentTotal` = jumlah diterapkan, bukan uang tunai diterima. Kalau ternyata
+  termasuk kembalian, setiap struk tunai jadi anomali. Wajib dicek sebelum flag dinyalakan.
+- **T-6:** dimensi kategori retail berbentuk ReplacingMergeTree `(brand, menu_category_name)`: kategori yang dihapus
+  dari env tidak pernah hilang. §34.2 mewajibkan view membaca `_version` terbaru per brand + baris penanda `''` untuk
+  brand OMS tanpa kategori; pembanding `upper(trim())`.
+- **T-7:** tidak ada persona "Finance" di token (PERSONAS = category, dc, exec, marketing, store). §34.6 mengikuti pola
+  `/waste`: semua sesi eis3 ber-kode ESB boleh (`brs=[]` → PT penuh). Akibatnya persona marketing-saja juga melihat.
+  Kalau tidak diinginkan, batasi ke tanpa persona ∪ exec ∪ store.
+- **T-8:** `parseCodes` v1 di insight-web memakai `ESB_CODES.length` → v1 ikut menerima `OK` dan maks 7 kode. Formatnya
+  tidak berubah; dicatat di ADR-041 §3.8. `claims.ts` di worktree **sudah** berisi `OK` + `MAX_CODES_V2 = 12`, tapi
+  Odoo `insight_token.py` masih 7 dan tanpa `OK` (wajib rilis bersamaan).
+- **T-9:** `ESB_POLICY_EXPECTED=32` terkunci di 4 file test (`test_insight_access.py`, `test_g68_ddl.py`,
+  `test_margin.py`, `test_oms.py`), jadi 38.
+- Minor: nama `oms-reparse` vs mode G68 `retransform --entity` (bisa diseragamkan; kontrak memakai `oms-reparse`).
+  `docs/01` §5.12 (Q-OMS4..7) dan PDP inventory §2.8.16 belum diperbarui (di luar lingkup tugas ini).
+
+## Keputusan yang butuh tanda tangan klien
+Q-OMS4 (nama legal/NPWP/pajak PT OK), Q-OMS5 (batas hari bisnis 04:00), Q-OMS6 (penindak lanjut anomali),
+Q-OMS7 (perbaikan SC retail di ESB); Q-ESB1/Q-OMS2/Q-OMS3 kini mencakup `ok`. ADR-040 §6d dan ADR-041 §3.8 = Proposed.
+
+## Belum terverifikasi
+- Arti `otherTax`/`otherTaxValue`/`otherTaxOnVat` dan `paymentTotal` (dari tarikan data, bukan spec vendor).
+- Apakah `filterSalesDate*` OMS menyaring berdasarkan `salesDate` atau `salesDateIn` (menentukan apakah
+  `esb_sales_date` = hari slice).
+- Pola `billNum` untuk PB/IMD; nilai `statusID` (masih pakai penanda teks).
+- Bahwa `raw_doc` slice lama memuat `otherTax*`/`salesDate`: disimpulkan dari kode `strip_oms`/`is_pii_key` (tidak ada
+  kunci yang cocok denylist), belum dicek di data.

@@ -525,13 +525,15 @@ class TestEsbImport(TransactionCase):
         self.assertEqual(self._run(bundle, app_env="staging", confirm_brand=BRAND).exit_code, imp.EXIT_OK)
 
     def test_imd_cup_blocked_for_history_but_target_map_is_complete(self):
-        """IMD/CUP: target impor brand benar; histori/cutover ditolak (EFN_MIG_SALDO_BLOCKED, Q-ESB5) sebelum DB
-        ditulis, juga bila company-nya ada di Odoo."""
+        """IMD/CUP/OK: target impor brand benar; histori/cutover ditolak (EFN_MIG_SALDO_BLOCKED, Q-ESB5; G70 Q-OK2:
+        Oriental Kopi hanya Insight) sebelum DB ditulis, juga bila company-nya ada di Odoo."""
         self.assertEqual(imp.default_targets("imd"), frozenset({"IMD"}))
         self.assertEqual(imp.default_targets("cup"), frozenset({"CUP"}))
+        self.assertEqual(imp.default_targets("ok"), frozenset({"OK"}))
         self.assertEqual(imp.default_targets("bacha"), frozenset({"BCF", "BCR"}))
         self.assertEqual(imp.default_targets("tidak-ada"), frozenset())
-        for code in ("IMD", "CUP"):
+        self.assertEqual(imp.Options(companies=frozenset()).saldo_blocked, frozenset({"IMD", "CUP", "OK"}))
+        for code in ("IMD", "CUP", "OK"):
             self._company(code)
             segment = {"company_code": code, "month": MONTH, "part": 1, "parts": 1}
             bundle = self._history_bundle(companies=(code,), segment=segment)

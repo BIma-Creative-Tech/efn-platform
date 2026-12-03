@@ -63,7 +63,7 @@ class MigSettings:
     legacy_days: int = 400
     sales_line_months: int = 24
     segment_max_rows: int = 500_000
-    saldo_blocked: frozenset[str] = frozenset({"IMD", "CUP"})
+    saldo_blocked: frozenset[str] = frozenset({"IMD", "CUP", "OK"})
     workdir: Path = Path("/work")
     out_dir: Path = Path("/out")
     git_sha: str = "unknown"
@@ -71,7 +71,7 @@ class MigSettings:
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Self:
         e: Mapping[str, str] = os.environ if env is None else env
-        raw_blocked = _get(e, "EFN_MIG_SALDO_BLOCKED", "IMD,CUP")
+        raw_blocked = _get(e, "EFN_MIG_SALDO_BLOCKED", "IMD,CUP,OK")
         blocked = frozenset(c.strip().upper() for c in raw_blocked.split(",") if c.strip())
         return cls(
             production=is_production(e),

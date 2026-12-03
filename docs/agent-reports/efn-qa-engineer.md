@@ -1406,3 +1406,36 @@ Disarankan ditambah:
 
 ## G69.6 Sisa risiko
 Semua view belum dibaca terhadap data nyata (arti `subtotal` vs `discount_total`, `statusName`, `branchCode` OMS = `branch_code` Core, bentuk `packages[]/extras[]`); beban 15 menit belum diizinkan vendor (Q-OMS2); `vitest`/`ruff`/`pytest` tidak saya jalankan; tes baru `oms-edge.test.ts` belum dijalankan (cek lint non-null assertion/`as string`).
+
+---
+
+# G70 — QA lintas-lapisan (Oriental Kopi `ok`/`OK` + Anomali Penjualan), 4 Des 2026
+
+> Tidak ada yang dijalankan (tanpa runtime); semua dari membaca kode. Perbaikan di bawah belum diuji ulang oleh saya: jalankan ulang vitest insight-web + pytest segment-worker + migration.
+
+## G70.1 Temuan
+
+| # | Sev | Lokasi | Temuan | Status |
+|---|---|---|---|---|
+| 1 | Tinggi | `services/segment-worker/efn_segment/contract.py:44` vs `services/api-gateway/src/loyalty/loyalty.service.ts:22` | `COMPANY_CODES` segment-worker tanpa `OK` (10 kode), BFF/ETL/PG/deploy 11 kode. `tests/test_members_fixture.py:140-142` membandingkan keduanya -> merah; run segmen untuk PT OK ditolak. Lapisan ini tidak ada di `test_company_codes_layers.py` | DIPERBAIKI (+`OK`), + pagar di layers test |
+| 2 | Tinggi (tak terverifikasi runtime) | `services/insight-web/lib/queries.ts` `anom_branch_day`, `anom_bill_seq_gap` (`toString(day) AS day` + `WHERE day BETWEEN {from:Date}`), `anom_date_shift` (`toString(business_date) AS business_date` + `WHERE business_date BETWEEN`), `anom_summary_gap`/`anom_payment_gap` (`toString(sales_date) AS sales_date`) | Di ClickHouse alias SELECT menang atas kolom di WHERE: filter jadi String vs Date (error tipe atau perbandingan leksikal, tanpa pemakaian indeks). Pola ini tidak ada di query lama. Harness/view tidak menangkapnya karena hanya menguji view, bukan SQL halaman | DIPERBAIKI: alias `day_str`, `sales_date_str`, `business_date_str`, `esb_sales_date_str`; `lib/loaders.ts` ikut; test penjaga baru. Mohon uji sekali terhadap CH nyata |
+| 3 | Sedang | `services/insight-web/tests/g70-logic.test.ts:120` | Menegaskan `esb_sales_date BETWEEN` padahal query (setelah perbaikan lead) memakai `sales_date BETWEEN` -> test merah | DIPERBAIKI |
+| 4 | Rendah | `services/insight-web/lib/claims.ts:81` (komentar "1..6"), `services/insight-web/README.md:97` ("v1 tetap 6"), `services/odoo/addons/efn_insight/README.md:10-11` ("token ditolak, menunggu keputusan") | Dokumen/komentar basi: `MAX_CODES_V1` sudah 7 = jumlah `ESB_CODES`; Odoo v1 (`insight_token.py:170`) hanya mensyaratkan subset ESB_CODES tanpa batas -> konsisten | DIPERBAIKI (teks) |
+| 5 | Info | `services/prodplan/efn_prodplan/config.py:30-32`, `infra/postgres/init/23-prodplan-g66.sql` CHECK `esb_brand`/`company_code`, `scripts/migration/esb_to_odoo.py:47` | Tidak memuat `ok`. Wajar (prodplan/migrasi bukan lingkup OK; saldo OK diblokir), tetapi belum tertulis di dokumen G70 | Dilaporkan |
+
+## G70.2 Hasil pemeriksaan tanpa temuan
+1. Kode `OK` ada di: esb-extract `ALLOWED_COMPANY_CODES`/`KNOWN_BRANDS`/`DEFAULT_COMPANY`, ETL `entities.py`, Odoo `efn_core` (`EFN_BRAND_CODES`, business type), `efn_insight` (`ESB_CODES`, `ESB_BRANDS`, `BRAND_COMPANY_CODES`, `_BRS_RE`, Selection), BFF `COMPANY_CODES` + metrics, PG `19-platform-g44.sql:46`, CH `08-g20`, `22-g53`, `insight-esb-policy.sh:77` (regex brs), deploy `EFN_COMPANY_CODES`, compose esb (`EFN_MIG_SALDO_BLOCKED`), insight-web (`ESB_CODES`, `ESB_BRANDS`, `BRS_ITEM_RE`, `filters.ts`, `fnb-store.ts`, `g68-vm.ts`, `brands.ts`).
+2. `MAX_CODES_V2 = 12` identik (`insight_token.py:64`, `claims.ts:109`); 8 kode ESB ∪ SM muat; v1 7 = ESB_CODES (`claims.ts:79`).
+3. Semua kolom query anomali ada di wrapper `efn_insight.*` (`insight-access.sql:337-366`) dan view sumber (`29-g70-esb-oms-anomaly.sql`); alias retail_sc/payment_gap/summary_gap cocok dengan `table-defs`/loader. GRANT definer untuk 7 view + dimensi kategori lengkap (`insight-access.sql:137-144`).
+4. `ESB_POLICY_VIEWS` = 38 baris (21 PT + 17 BR) = `ESB_POLICY_EXPECTED=38` (`clickhouse-init.sh:484`); 6 view anomali kelas BR (sesuai kontrak, sesi kepala toko boleh).
+5. `INSIGHT_G70_ENABLED`: compose `docker-compose.yml:1854` (default false), `deploy.sh:419`, `deploy-validate.sh` (daftar env, daftar bool, validator ketat tiga tempat, sama dengan G68), `config.ts:123` (hanya string `true`), `proxy.ts:101-103`, `export/[name]/route.ts:47`, `sm-personas.ts:167`.
+
+## G70.3 Test ditambah/diubah
+- `services/insight-web/tests/g70-logic.test.ts`: penjaga "alias SELECT tidak menimpa kolom tanggal WHERE" (per query), perbaikan asersi retail_sc.
+- `scripts/migration/tests/test_company_codes_layers.py`: + `segment-worker COMPANY_CODES == EXPECTED`.
+
+## G70.4 Celah test yang belum ditambah / sisa risiko
+1. Tidak ada tes yang menjalankan SQL halaman (`QUERIES.anom_*`) terhadap ClickHouse: harness g70 hanya view. Disarankan satu pass `clickhouse-client --param_*` per query di harness.
+2. `view v_esb_oms_anom_bill_seq_gap` memakai `range(...)` hingga 100000 elemen per grup: beban memori pada cabang-hari dengan gap besar belum diukur.
+3. `anom_summary_gap.diff` dihitung di loader (bills_oms - bills_summary) bukan dari kolom `diff_*` view; konsisten selama definisi sama.
+4. UAT G70 (Given/When/Then) belum ditulis oleh saya; tidak diminta pada pass ini.

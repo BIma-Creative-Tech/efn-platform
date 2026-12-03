@@ -15,6 +15,7 @@ export const MARKER_GLYPH: Readonly<Record<string, string>> = {
   arrow: '△',
   pin: '✖',
   roundRect: '▪',
+  emptyCircle: '○',
 };
 
 export interface LegendItem {

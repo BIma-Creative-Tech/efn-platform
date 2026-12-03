@@ -34,6 +34,7 @@
   --c5: #c4470b;
   --c6: #2b8cc4;
   --c7: #6b7a77;
+  --c8: #7a4fb0;
   --seq-1: #e6f2ef;
   --seq-2: #b4dcd5;
   --seq-3: #6fbcb1;
@@ -83,6 +84,7 @@
   --c5: #d55e00;
   --c6: #8fbfef;
   --c7: #9fb3af;
+  --c8: #b79cf0;
   --seq-1: #12433c;
   --seq-2: #1d6b62;
   --seq-3: #2a9a8c;
@@ -124,6 +126,7 @@
     --c5: #d55e00;
     --c6: #8fbfef;
     --c7: #9fb3af;
+    --c8: #b79cf0;
     --seq-1: #12433c;
     --seq-2: #1d6b62;
     --seq-3: #2a9a8c;
@@ -527,6 +530,7 @@ body[data-busy] main {
 .dot-c4 { background: var(--c4); }
 .dot-c5 { background: var(--c5); }
 .dot-c6 { background: var(--c6); }
+.dot-c8 { background: var(--c8); }
 .dot-good { background: var(--good); }
 .dot-warn { background: var(--warn); }
 .dot-bad { background: var(--bad); }
@@ -1675,6 +1679,7 @@ body[data-busy] main {
 .sw-c5 { color: var(--c5); }
 .sw-c6 { color: var(--c6); }
 .sw-c7 { color: var(--c7); }
+.sw-c8 { color: var(--c8); }
 .sw-accent { color: var(--accent); }
 .sw-muted { color: var(--text-muted); }
 .sw-good { color: var(--good); }

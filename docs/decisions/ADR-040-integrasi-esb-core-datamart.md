@@ -6,7 +6,8 @@
   (Accepted); keputusan ADR-040 sendiri tetap Proposed · amandemen 2026-11-25 §6b (G68, entitas P&L/jurnal item/
   transfer request, Proposed; semula ditulis G67, dinomori ulang saat merge #165 "Margin bahan" = G67, yang tidak
   menambah amandemen ADR ini) · revisi 2026-11-25: §6c amandemen ESB OMS POST-baca (G69), rujukan singkat di
-  §3.1 butir 3 dan §7
+  §3.1 butir 3 dan §7 · amandemen 2026-12-04 §6d (G70: brand keenam `ok` Oriental Kopi + kolom OMS untuk anomali
+  penjualan, Proposed)
 - **Pemutus:** pemilik proyek (lingkup & cutover), IT klien (user API ESB, beban server), Finance (cutover & saldo awal
   G43), Legal/DPO (kepemilikan data & PDP)
 - **Referensi review:** R-O02 (migrasi data sistem lama), R-O01 (master data), R-L01 (PDP), R-O03 (beban ETL),
@@ -316,6 +317,83 @@ pendeteksi halaman berulang bila halaman terakhir tepat 20 baris).
   `docs/04` §33.9 dan `docs/01` §5.12.
 - Ditinjau ulang bersama §7, ditambah: Q-OMS2 ditolak (beralih ke opsi D), ESB mengubah paginasi/skema OMS, atau
   brand kedua ditambahkan ke `ESB_OMS_BRANDS`.
+
+## 6d. Amandemen 4 Des 2026 — brand Oriental Kopi (`ok`) dan data OMS untuk anomali penjualan (G70, Proposed)
+
+> **Ringkasan manajemen.** Oriental Kopi masuk sebagai brand keenam di gudang data ESB, dengan PT sementara
+> "PT Oriental Kopi (placeholder)" berkode `OK` sampai nama resmi diberikan. Data struk OMS yang sudah ditarik dilengkapi
+> empat kolom pajak/service charge per baris dan tanggal bisnis ESB, agar Insight bisa menandai anomali penjualan (struk
+> tercatat di tanggal lain, service charge pada barang retail, selisih ringkasan, selisih pembayaran, lubang nomor
+> struk) untuk PB, Im Donut, dan Oriental Kopi. Tetap **hanya membaca** dari ESB, tanpa data member/kartu. Biaya
+> ±10–15 hari-engineer seluruh G70 (bagian ADR ini ±4–6 hari), Rp0 lisensi; fitur mati default, deploy efn-prod hanya
+> dengan persetujuan eksplisit pemilik proyek.
+
+### 6d.1 Konteks
+- Keputusan pemilik proyek 4 Des 2026 (kontrak lead `docs/agent-reports/g70-contract.md` K-G70-1..4): brand baru Oriental
+  Kopi, kunci brand `ok`, kode PT `OK`, nama PT placeholder; halaman anomali penjualan untuk semua brand ber-data OMS.
+- Login JWT ESB Core akun Oriental Kopi **terverifikasi** oleh pemilik proyek 4 Des 2026 (probe baca-saja: login +
+  `/branch/list/user` berhasil; hanya status yang dicatat di repo). OMS Basic auth sudah terverifikasi sebelumnya.
+  Brand `ok` memakai jalur normal Core + OMS.
+- **Pertentangan dengan rumusan yang berlaku:**
+
+| Sumber | Bunyi | Pertentangan |
+|---|---|---|
+| Ringkasan manajemen ADR ini, §1.1, `docs/04` §25.1/§25.2 | "kelima brand (Paris Baguette, Wetzel's, Bacha, Im Donut, Curry Up)"; `ESB_BRANDS` "subset `pb,wtz,bacha,imd,cup`" | Brand keenam `ok`. |
+| `docs/04` §33.5 | `fact_esb_oms_bill_line` tanpa kolom service charge per baris; `fact_esb_oms_bill.sales_date` = hari slice | Anomali butuh `otherTax*`/`vat` per baris dan `salesDate` ESB per struk. |
+| `docs/04` §12.1/§27.1 | Daftar entitas tetap (Selection `efn_core` dikunci test kontrak) | Kode `OK` baru di semua lapisan (Odoo, BFF, ETL, Postgres CHECK, ClickHouse, token Insight). |
+| ADR-041 §3.4 / `docs/04` §28.13.4 | `codes` token v2/v3 maks 7 | Dengan `OK` ada 8 kode (7 ESB + `SMD`); user Holding tidak bisa membuka Insight → amandemen ADR-041 §3.8. |
+
+### 6d.2 Opsi yang dipertimbangkan
+| # | Opsi | Kelebihan | Kekurangan | Biaya / waktu |
+|---|---|---|---|---|
+| **A** | **Brand `ok` normal (Core + OMS)**, PT placeholder `OK` di semua lapisan; kolom OMS baru lewat `ALTER … ADD COLUMN`, isi ulang histori dari `raw_doc` (`oms-reparse`) | Satu pola untuk semua brand; Insight Core (penjualan harian, flow) ikut tersedia; histori OMS lama dilengkapi tanpa panggilan API; login Core `ok` sudah terverifikasi (4 Des 2026) | Kode PT baru menyentuh ±12 lapisan sekaligus | **±10–15 hari-engineer** total G70 (data-AI 4–6, Odoo/kode PT 2–3, frontend 3–4, QA ≤ 2), Rp0 lisensi |
+| C | Tanpa kode PT baru: data `ok` di bawah PT lain | Tanpa perubahan Odoo/token | Mencampur dua PT di satu `company_code` (laporan, row policy, migrasi kelak salah); bertentangan K-G70-1 | ±1 hari lebih murah, **ditolak** |
+| D | Kolom baru dihitung di view dari `raw_doc` (tanpa ALTER) | Tanpa ubah skema fakta | `raw_doc` tidak pernah di-grant ke pembaca (§33.5); parsing JSON di view mahal | Lebih murah ±1 hari, **ditolak** (melanggar batas akses) |
+
+### 6d.3 Keputusan (direkomendasikan: opsi A)
+1. **Brand `ok`** masuk `KNOWN_BRANDS` esb-extract, `DEFAULT_COMPANY ok→OK`, `ALLOWED_COMPANY_CODES` + `OK`; tanpa cabang CK
+   default (`ESB_CK_BRANCHES` tidak berubah). Env turunan standar `ESB_USER_OK` (non-rahasia, **nama user tidak ditulis di
+   repo**, SEC-180), `ESB_PASSWORD_OK_FILE=/run/secrets/esb_core_password_ok`, `ESB_COMPANY_OK=OK`. Kredensial yang sama
+   untuk Core (login) dan OMS (Basic), pola §6c.3 butir 3. Akun brand berstatus **admin** → R-S17 dan Q-ESB1 berlaku juga
+   untuk `ok`.
+2. **PT placeholder `OK`** ("PT Oriental Kopi (placeholder)", F&B, tanpa NPWP) di semua lapisan `docs/04` §12.1, pola
+   IMD/CUP §27.1. Nama legal, NPWP, status pajak final = **Q-OMS4**.
+3. **Kolom OMS baru** (`infra/clickhouse/init/29-g70-esb-oms-anomaly.sql`, `ALTER TABLE … ADD COLUMN IF NOT EXISTS`,
+   idempoten): `fact_esb_oms_bill.esb_sales_date Nullable(Date)`; `fact_esb_oms_bill_line.other_tax_pct Decimal(9,4)`,
+   `other_tax_value Nullable(Decimal(18,2))`, `other_tax_on_vat UInt8`, `vat_pct Decimal(9,4)`. Transform mengisi kolom
+   baru; urutan `line_no` (`docs/04` §33.4) **tidak** berubah. Kunci sumber `otherTax`, `otherTaxValue`, `otherTaxOnVat`,
+   `vat`, `salesDate` tidak tersentuh denylist PDP §33.6/L-110 (diperiksa terhadap `oms_transform.strip_oms` dan
+   `normalize.is_pii_key` 4 Des 2026), sehingga sudah ada di `raw_doc` slice lama.
+4. **`oms-reparse`**: `python -m efn_esb oms-reparse --brand B --from D --to D` membaca `efn_esb.raw_doc`
+   (`endpoint='oms_sales_head'`) dan menulis ulang mart struk/baris/pembayaran slice itu **tanpa panggilan API dan tanpa
+   login**, dengan `_version` baru **dan checkpoint `oms_sales` baru** (urutan mart → checkpoint; tanpa checkpoint baru
+   view menyembunyikan slice, karena view hanya membaca versi yang ber-checkpoint). Hari ini (WIB) ditolak. Cakupan =
+   TTL `raw_doc` (36 bulan); hari tanpa raw → `oms-backfill`. Pola sama dengan `retransform` G68 (§6b).
+5. **Kategori retail per brand** = konfigurasi, bukan kode: env `ESB_OMS_RETAIL_CATEGORIES` (default
+   `ok:MERCHANDISE|PACKAGING`) ditulis ke `efn_dwh.dim_esb_oms_retail_category` tiap siklus master. Dasar: barang kemasan
+   & tas Oriental Kopi dikenai PPN, bukan PB1, tanpa SC (dikonfirmasi pemilik proyek).
+6. **Anomali = view turunan** (`docs/04` §34): tidak ada tulis balik ke ESB, tidak ada tabel anomali yang disimpan, tidak
+   ada akses baru untuk Metabase/text2sql/forecast. Wrapper `efn_insight` kelas BR (kepala toko hanya cabangnya).
+7. Mode "OMS-saja" (brand tanpa login Core) tidak diperlukan: login Core `ok` terverifikasi 4 Des 2026.
+
+### 6d.4 Konsekuensi
+- **Positif:** satu halaman anomali untuk semua brand ber-OMS; kolom pajak per baris juga berguna untuk rekonsiliasi
+  pajak kelak; histori OMS lama dilengkapi tanpa beban ke ESB.
+- **Negatif / diterima:** kode PT baru = perubahan serentak banyak lapisan (risiko lupa satu lapisan; dimitigasi
+  `scripts/migration/tests/test_company_codes_layers.py`); daftar brand ter-hardcode di beberapa regex (row policy `brs`,
+  filter insight-web) wajib ikut (temuan G70 di laporan architect); konstanta PPN efektif 11 % dan batas hari bisnis
+  04:00 WIB ada di view (berubah = rilis view, bukan konfigurasi); beban OMS bertambah satu brand (Q-OMS2 mencakup `ok`).
+
+### 6d.5 Risiko & pertanyaan
+- Risiko: **R-S17** (akun admin `ok`), **R-O10** (beban OMS bertambah), **R-O09** (arti `otherTax*`/`salesDate` dari
+  probe, bukan spec), **R-T06** (anomali palsu disalahartikan sebagai kecurangan — label "indikasi", bukan vonis),
+  **R-L01** (tanpa data pribadi baru).
+- Pertanyaan klien (rinci `docs/04` §34.12): **Q-OMS4** nama legal/NPWP/status pajak PT Oriental Kopi, **Q-OMS5** batas
+  hari bisnis 04:00 WIB per brand, **Q-OMS6** siapa yang menindaklanjuti anomali (Finance/area manager) dan apakah kepala
+  toko boleh melihat anomali cabangnya, **Q-OMS7** perbaikan konfigurasi SC barang retail di ESB oleh klien; Q-ESB1,
+  Q-OMS2, Q-OMS3 kini mencakup `ok`.
+- **Ditinjau ulang** bersama §7, ditambah: tarif PPN berubah, klien menjawab Q-OMS5,
+  atau Oriental Kopi cutover ke Odoo.
 
 ## 7. Kapan ditinjau ulang
 - Q-ESB1 atau Q-ESB7 dijawab (mengubah status ekstraksi production); untuk OMS juga Q-OMS2 (§6c.7).

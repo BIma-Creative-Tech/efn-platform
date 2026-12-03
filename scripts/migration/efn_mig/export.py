@@ -103,7 +103,7 @@ class RunParams:
     sales_line_months: int
     git_sha: str = "unknown"
     segment_max_rows: int = 500_000
-    blocked: frozenset[str] = frozenset({"IMD", "CUP"})
+    blocked: frozenset[str] = frozenset({"IMD", "CUP", "OK"})
     options: m.ExportOptions = field(default_factory=m.ExportOptions)  # default ketat (fail closed)
     purchase_statuses: tuple[str, ...] = m.PURCHASE_PRICE_STATUSES  # --purchase-statuses (Q-ESB28)
     purchase_discount_mode: str = "nominal"  # --purchase-discount-mode (Q-G65-2)

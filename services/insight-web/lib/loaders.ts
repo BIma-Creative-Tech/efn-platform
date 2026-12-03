@@ -3,6 +3,7 @@
  * menjatuhkan halaman), dan pemuat tabel yang dipakai BERSAMA oleh halaman dan ekspor CSV.
  */
 import 'server-only';
+import { KIND_LABEL, SEVERITY_LABEL, severityOf } from './anomaly-vm';
 import { brandName } from './brands';
 import type { ParamBag } from './ch-params';
 import { chQuery, ChError, type ChPool } from './clickhouse';
@@ -151,7 +152,16 @@ export const TABLE_QUERIES: Record<TableName, QueryName> = {
   'dq-no-sales': 'dq_store_no_sales',
   'dq-non-ea': 'dq_non_ea',
   'dq-last-run': 'dq_last_run',
+  'anom-branch-day': 'anom_branch_day',
+  'anom-date-shift': 'anom_date_shift',
+  'anom-retail-sc': 'anom_retail_sc',
+  'anom-summary-gap': 'anom_summary_gap',
+  'anom-payment-gap': 'anom_payment_gap',
+  'anom-bill-seq-gap': 'anom_bill_seq_gap',
 };
+
+/** Baris mentah query G70 (kolom beragam per query; dibaca defensif lewat String()/num()). */
+type AnomRow = Record<string, unknown>;
 
 interface DqRow {
   brand: string;
@@ -445,6 +455,89 @@ export const TABLE_LOADERS: Record<TableName, Loader> = {
   'dq-last-run': async (ctx) => {
     const rows = await run<DqRow>('dq_last_run', ctx);
     return rows.map((r) => ({ brand_name: brandName(r.brand), item: r.item, errors: num(r.value_max) }));
+  },
+
+  // G70 (§34): Anomali Penjualan. Baris detail dibatasi 5000, ringkasan cabang-hari 3000 (LIMIT di katalog).
+  'anom-branch-day': async (ctx) => {
+    const rows = await run<AnomRow>('anom_branch_day', ctx);
+    return rows.map((r) => {
+      const sev = severityOf(String(r.kind), r.severity);
+      return {
+        day: String(r.day_str),
+        branch_name: String(r.branch_name ?? ''),
+        company_code: String(r.company_code ?? ''),
+        kind_label: KIND_LABEL(String(r.kind)),
+        severity_label: SEVERITY_LABEL[sev],
+        items: num(r.items),
+        amount: num(r.amount),
+      };
+    });
+  },
+  'anom-date-shift': async (ctx) => {
+    const rows = await run<AnomRow>('anom_date_shift', ctx);
+    return rows.map((r) => ({
+      business_date: String(r.business_date_str),
+      esb_sales_date: String(r.esb_sales_date_str),
+      branch_name: String(r.branch_name ?? ''),
+      bill_num: String(r.bill_num ?? ''),
+      visit_purpose_name: String(r.visit_purpose_name ?? ''),
+      ts_in: String(r.ts_in ?? ''),
+      ts_out: String(r.ts_out ?? ''),
+      grand_total: num(r.grand_total),
+      payment_total: num(r.payment_total),
+    }));
+  },
+  'anom-retail-sc': async (ctx) => {
+    const rows = await run<AnomRow>('anom_retail_sc', ctx);
+    return rows.map((r) => ({
+      esb_sales_date: String(r.esb_sales_date),
+      branch_name: String(r.branch_name ?? ''),
+      bill_num: String(r.bill_num ?? ''),
+      menu_name: String(r.menu_name ?? ''),
+      menu_category_name: String(r.menu_category_name ?? ''),
+      qty: num(r.qty),
+      price: num(r.price),
+      other_tax_pct: num(r.other_tax_pct),
+      sc_value: num(r.sc_value),
+      // sc_estimated = 1: sumber tidak mengirim nilai SC, dihitung dari harga x qty x persen.
+      sc_basis: num(r.sc_estimated) === 1 ? 'Perkiraan' : 'Nilai ESB',
+      tax_on_sc: num(r.tax_on_sc),
+      over_total: num(r.over_total),
+    }));
+  },
+  'anom-summary-gap': async (ctx) => {
+    const rows = await run<AnomRow>('anom_summary_gap', ctx);
+    return rows.map((r) => ({
+      sales_date: String(r.sales_date_str),
+      branch_name: String(r.branch_name ?? ''),
+      bills_oms: num(r.bills_oms),
+      bills_summary: num(r.bills_summary),
+      bills_diff: num(r.bills_oms) - num(r.bills_summary),
+      grand_total_oms: num(r.grand_total_oms),
+      grand_total_summary: num(r.grand_total_summary),
+      total_diff: num(r.grand_total_oms) - num(r.grand_total_summary),
+    }));
+  },
+  'anom-payment-gap': async (ctx) => {
+    const rows = await run<AnomRow>('anom_payment_gap', ctx);
+    return rows.map((r) => ({
+      sales_date: String(r.sales_date_str),
+      branch_name: String(r.branch_name ?? ''),
+      parent_sales_num: String(r.parent_sales_num ?? ''),
+      bills_n: num(r.bills_n),
+      grand_total: num(r.grand_total),
+      payment_total: num(r.payment_total),
+      gap: num(r.grand_total) - num(r.payment_total),
+    }));
+  },
+  'anom-bill-seq-gap': async (ctx) => {
+    const rows = await run<AnomRow>('anom_bill_seq_gap', ctx);
+    return rows.map((r) => ({
+      day: String(r.day_str),
+      branch_name: String(r.branch_name ?? ''),
+      company_code: String(r.company_code ?? ''),
+      items: num(r.items),
+    }));
   },
 };
 

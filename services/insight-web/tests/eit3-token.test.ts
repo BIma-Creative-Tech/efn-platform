@@ -116,6 +116,8 @@ describe('bentuk klaim dan aturan T1..T8', () => {
     expect(parseBrs(['pb:0'])).toBeNull();
     expect(parseBrs(['pb:1', 'pb:1'])).toBeNull();
     expect(parseBrs(['bacha:2', 'pb:1'])).toEqual(['bacha:2', 'pb:1']);
+    expect(parseBrs(['imd:3', 'ok:5', 'pb:1'])).toEqual(['imd:3', 'ok:5', 'pb:1']); // G70: brand ok
+    expect(parseBrs(['pb:1', 'ok:5'])).toBeNull(); // ok < pb (ASCII)
     expect(parseBrs('pb:1')).toBeNull();
     expect(parseBrs([7])).toBeNull();
     expect(parseBrs([])).toEqual([]);

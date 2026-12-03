@@ -26,8 +26,8 @@ G20_SQL = ROOT.parents[1] / "infra" / "clickhouse" / "init" / "08-g20-entities.s
 
 
 def test_ten_entities_and_legacy_codes_removed() -> None:
-    # G20 §12.1 + G24 §16.1 (WTZ) + G43 (IMD, CUP) + G44 (SMD)
-    assert COMPANY_CODES == {"EFN", "GL", "PB", "BCR", "BCF", "WTZ", "IMD", "CUP", "FARM", "SMD"}
+    # G20 §12.1 + G24 §16.1 (WTZ) + G43 (IMD, CUP) + G44 (SMD) + G70 (OK)
+    assert COMPANY_CODES == {"EFN", "GL", "PB", "BCR", "BCF", "WTZ", "IMD", "CUP", "OK", "FARM", "SMD"}
     assert set(BUSINESS_TYPES) == COMPANY_CODES
     assert set(BUSINESS_TYPES.values()) == {"holding", "retail", "fnb", "farm"}
     assert {"RTL", "FNB"}.isdisjoint(COMPANY_CODES)
@@ -42,6 +42,7 @@ def test_ten_entities_and_legacy_codes_removed() -> None:
         ("BCF", "fnb"),
         ("WTZ", "fnb"),
         ("IMD", "fnb"),
+        ("OK", "fnb"),
         ("CUP", "fnb"),
         ("EFN", "holding"),
         ("FARM", "farm"),
@@ -88,12 +89,13 @@ def _expected_relation(a: str, b: str) -> str:
 
 def test_ic_relation_all_90_directed_pairs() -> None:
     pairs = list(itertools.permutations(sorted(COMPANY_CODES), 2))
-    assert len(pairs) == 90  # 10 entitas (G43: + IMD, CUP; G44: + SMD) x 9 arah
+    assert len(pairs) == 110  # 11 entitas (G43: + IMD, CUP; G44: + SMD; G70: + OK) x 10 arah
     for a, b in pairs:
         assert ic_relation(a, b) == ic_relation(b, a) == _expected_relation(a, b), (a, b)
     tp = {frozenset(p) for p in pairs if ic_relation(*p) in (IC_TP_HOLDING, IC_TP_BACHA)}
-    # TP cost-plus hanya 9 pasangan Holding<->PT + 1 pasangan Bacha (18-3).
-    assert len(tp) == 10
+    # TP cost-plus hanya 10 pasangan Holding<->PT (G70: + OK) + 1 pasangan Bacha.
+    assert len(tp) == 11
+    assert frozenset({"OK", "EFN"}) in tp and frozenset({"OK", "PB"}) not in tp
     assert frozenset({"IMD", "EFN"}) in tp and frozenset({"CUP", "EFN"}) in tp
     assert frozenset({"SMD", "EFN"}) in tp and frozenset({"SMD", "GL"}) not in tp
     assert frozenset({"IMD", "PB"}) not in tp and frozenset({"CUP", "WTZ"}) not in tp

@@ -1,6 +1,15 @@
-# efn_insight — Dashboard Insight (SSO akun Odoo, G42 + G47 + G52 + G66)
+# efn_insight — Dashboard Insight (SSO akun Odoo, G42 + G47 + G52 + G66 + G70)
 
-**Versi:** 19.0.3.1.0 · **Lisensi:** LGPL-3 · **Depends:** `efn_core` (CE saja, tanpa modul pihak ketiga — ADR-031)
+**Versi:** 19.0.3.2.0 · **Lisensi:** LGPL-3 · **Depends:** `efn_core` (CE saja, tanpa modul pihak ketiga — ADR-031)
+
+## G70 (19.0.3.2.0): kode PT `OK` / akun ESB `ok` (Oriental Kopi)
+Kontrak `docs/agent-reports/g70-contract.md` §B (K-G70-1; final di `docs/04` §34 + amandemen ADR-040/041).
+`ESB_CODES` + `OK`, `ESB_BRANDS` + `ok`, `BRAND_COMPANY_CODES["ok"] = {"OK"}`, `_BRS_RE` + `ok`, Selection
+`efn.insight.esb.branch.esb_brand` + `("ok", "Oriental Kopi (OK)")`; `MAX_CODES_V2` 7 → 12 (identik insight-web
+`lib/claims.ts`). Tanpa migrasi data, tanpa format token baru. Grup `all_brands` kini menerima 7 kode ESB.
+**Rollback v1:** eit1 (`EFN_INSIGHT_TOKEN_VERSION=1`) untuk grup `all_brands` memuat 7 kode; insight-web
+`MAX_CODES_V1` dinaikkan 6 → 7 (= jumlah `ESB_CODES`) sehingga token tetap sah (diuji `eit2-token.test.ts`). Ukuran payload: `OK` menambah ≤ 5 byte JSON (≤ 7 karakter base64url) per token; jauh di
+bawah `MAX_PAYLOAD_B64 = 3000` (penjaga runtime `scope_too_large` tetap).
 
 ## G66 (19.0.3.1.0): peran production planning di token `eit3`
 Kontrak `docs/04_SERVICE_CONTRACTS.md` §30.7 (L-251), **ADR-051** (Proposed, production planning di atas ESB) dan

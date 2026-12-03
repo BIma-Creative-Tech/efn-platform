@@ -16,6 +16,7 @@ ESB_BRAND_SELECTION = [
     ("bacha", "Bacha (BCF/BCR)"),
     ("cup", "CUP"),
     ("imd", "IMD"),
+    ("ok", "Oriental Kopi (OK)"),  # G70 (K-G70-1)
     ("pb", "Paris Baguette (PB)"),
     ("wtz", "WTZ"),
 ]
