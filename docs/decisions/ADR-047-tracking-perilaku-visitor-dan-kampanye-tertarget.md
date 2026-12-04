@@ -204,7 +204,7 @@ berlaku = parser BFF + fixture `efn_campaign/tests/fixtures/campaign_payload_v1.
 ## 6b. Amandemen 23 Nov 2026 — log kunjungan anonim (V-01)
 Status ADR tetap **Proposed**. Keputusan pemilik proyek 23 Nov 2026: *"kunjungan visitor tidak masuk PDP; ada log
 visitor dan masuk ke Insight; demo di SMD dan PB"*. Amandemen ini mencatat keputusan tersebut dan batas teknisnya; tidak
-membuka ulang keputusan. Kontrak rinci: `docs/04` §28.6, §28.6a, §28.7, §28.8a, §28.10, L-250..L-255.
+membuka ulang keputusan. Kontrak rinci: `docs/04` §28.6, §28.6a, §28.7, §28.8a, §28.10, L-286..L-291.
 
 **Opsi yang berlaku:** untuk **log kunjungan saja** dipakai **opsi B parsial** (§2.1: device ID untuk semua pengunjung
 tanpa consent). Opsi A tetap berlaku untuk **penautan ke akun, profil per member, segmen, dan kampanye** (consent

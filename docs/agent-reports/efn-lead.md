@@ -75,7 +75,7 @@ company_code `v_esb_movement_daily` = PT cabang asal (alternatif dua baris asal/
 ## V-01 log kunjungan visitor anonim (23 Nov 2026)
 
 - Keputusan pemilik proyek: kunjungan web+app dicatat tanpa banner (anonim), tampil di Insight; demo SMD + PB; kanal online
-  PB diaktifkan di efn-prod lokal; Insight diisi data kunjungan DEMO. Amandemen ADR-047 §6b, docs/04 v21.4 (L-250..L-255).
+  PB diaktifkan di efn-prod lokal; Insight diisi data kunjungan DEMO. Amandemen ADR-047 §6b, docs/04 v21.4 (L-286..L-291).
 - Branch `feat/visitor-log` (worktree `efn-platform-visitor`) + efn-mobile `feat/visitor-tracking` (apps/superapp). Belum
   di-push/PR.
 - Verifikasi: jest BFF 1153 (fixture lintas service hijau dgn repo lengkap), vitest web 630, vitest insight 911, pytest ETL

@@ -1451,7 +1451,7 @@ production sampai DPO meninjaunya (Q-SM48). Tambahan biaya ±1,5–2 minggu-engi
   - §28.7: payload `behavior.event` ditambah `subject_kind: "anon"` dan `consented`;
   - §28.8a: `features.visit_log`;
   - §28.10: baris flag `BEHAVIOR_ANON_VISIT_ENABLED` + catatan gate;
-  - §28.12: L-250..L-255 dan Q-SM48.
+  - §28.12: L-286..L-291 dan Q-SM48.
 - `docs/decisions/README.md`: catatan amandemen di baris indeks 047.
 - `docs/compliance/PDP_DATA_INVENTORY.md`:
   - entri versi v20;
@@ -1461,7 +1461,7 @@ production sampai DPO meninjaunya (Q-SM48). Tambahan biaya ±1,5–2 minggu-engi
 - `CLAUDE.md` tidak diubah. Baris K18-01 ("tracking OFF prod") masih benar.
 
 ## Penomoran
-Penomoran mengikuti `main` di worktree ini: L-250..L-255 (L tertinggi sebelumnya L-249) dan Q-SM48 (Q-SM46/47 sudah
+Penomoran mengikuti `main` di worktree ini: L-286..L-291 (L tertinggi sebelumnya L-249) dan Q-SM48 (Q-SM46/47 sudah
 dipakai G51). Kalau branch lain yang paralel memakai nomor yang sama, lead perlu menomori ulang saat merge.
 
 ## Keputusan yang butuh tanda tangan klien
