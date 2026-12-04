@@ -22,8 +22,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
+from efn_esb import material
 from efn_esb.aggregates import TRIGGER_ENTITIES, RefreshResult, RefreshStore, error_label, refresh_all
-from efn_esb.config import DAILY_ENTITIES, DELIVERY_REF_ENTITY, PL_ENTITY, EsbSettings, MarginSettings
+from efn_esb.config import DAILY_ENTITIES, DELIVERY_REF_ENTITY, PL_ENTITY, EsbSettings, MarginSettings, MaterialSettings
 from efn_esb.extract import BrandRuntime, SliceResult, run_slice
 from efn_esb.heartbeat import heartbeat_line
 from efn_esb.http import CallBudgetExceeded, EsbAuthError
@@ -534,6 +535,38 @@ class MarginSchedule:
             record(store, result)
             return result
         return refresh_margin(store, brand, self.margin.months, today)
+
+
+class MaterialSchedule:
+    """G71 (docs/04 §35.2, L-291): refresh "Bahan & produksi CK" HARIAN di loop `run`. Per brand di ESB_MATERIAL_BRANDS
+    yang jatuh tempo (material.is_due: jam WIB >= ESB_MATERIAL_HOUR_WIB, ok terakhir > 20 jam): hitung + tulis
+    (material.refresh_material). Tanpa panggilan ESB (hanya ClickHouse), jadi tidak bergantung pada AuthBreaker. Paling
+    banyak satu percobaan per brand per hari WIB (di memori). Tidak pernah melempar: gagal = log + aggregate_refresh
+    `error`, ekstraksi harian tidak terpengaruh."""
+
+    def __init__(self, settings: MaterialSettings) -> None:
+        self.settings = settings
+        self.attempted: dict[str, date] = {}
+
+    def run_due(self, store: Any, now: datetime, stop: threading.Event) -> list[RefreshResult]:
+        results: list[RefreshResult] = []
+        for brand in self.settings.brands:
+            if stop.is_set():
+                break
+            try:
+                previous = material.last_ok(store, brand)
+            except Exception as exc:  # ClickHouse tidak terjangkau: coba lagi siklus berikutnya
+                log.error("material=%s cek jadwal gagal error=%s", brand, error_label(exc))
+                continue
+            if not material.is_due(now, self.settings.hour_wib, previous, self.attempted.get(brand)):
+                continue
+            today = wib_today(now)
+            self.attempted[brand] = today
+            try:
+                results.append(material.refresh_material(store, brand, self.settings, today))
+            except Exception as exc:  # pertahanan berlapis: loop ekstraksi tidak boleh berhenti karena material
+                log.error("material=%s refresh gagal error=%s", brand, error_label(exc))
+        return results
 
 
 def run_backfill(

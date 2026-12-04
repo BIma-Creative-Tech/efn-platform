@@ -613,7 +613,8 @@ def test_views_show_latest_version_per_brand_without_version_column() -> None:
 
 def test_esb_writer_select_insert_only_on_margin_tables() -> None:
     code = re.sub(r"--[^\n]*", "", ESB_ACCESS)
-    lines = [line for line in code.splitlines() if "mart_esb_" in line]
+    # G71 menambah tabel mart_esb_mat_* / mart_esb_ck_product (diuji di test_material.py) -> saring tabel G67 saja.
+    lines = [line for line in code.splitlines() if any(f"efn_dwh.{table} " in line for table in MART_TABLES)]
     assert lines == [f"GRANT SELECT, INSERT ON efn_dwh.{table} TO esb_writer;" for table in MART_TABLES]
 
 
@@ -633,7 +634,8 @@ def test_insight_wrappers_definer_grants_and_pt_policy() -> None:
     block = POLICY_SH.split('ESB_POLICY_VIEWS="\n', 1)[1].split('\n"\n', 1)[0]
     policy = dict(line.split() for line in block.splitlines() if line.strip())
     assert all(policy[table.replace("mart_esb_", "v_esb_")] == "PT" for table in MART_TABLES)
-    assert "\nESB_POLICY_EXPECTED=32\n" in INIT_SH  # 20 setelah #165, + 5 view G68 (§32.7), + 7 view G69 OMS (§33.5)
+    # 20 setelah #165, + 5 view G68 (§32.7), + 7 view G69 OMS (§33.5), + 4 view G71 (§35.4)
+    assert "\nESB_POLICY_EXPECTED=36\n" in INIT_SH
 
 
 def test_margin_objects_not_granted_to_other_roles() -> None:
@@ -650,6 +652,6 @@ def test_margin_objects_not_granted_to_other_roles() -> None:
 def test_init_fail_closed_guard_covers_margin_tables() -> None:
     start = INIT_SH.index("MARGIN_TABLES=")
     assert all(f"'{table}'" in INIT_SH[start:] for table in MART_TABLES)
-    assert "arrayJoin([${AGG_ALL},${MARGIN_TABLES}])" in INIT_SH
+    assert "arrayJoin([${AGG_ALL},${MARGIN_TABLES},${MATERIAL_TABLES}])" in INIT_SH  # G71 ikut pagar yang sama
     assert "agg_esb_*|mart_esb_*) ;;" in INIT_SH
     assert INIT_SH.index("MARGIN_TABLES=") > INIT_SH.index("system.row_policies WHERE database = 'efn_insight'")

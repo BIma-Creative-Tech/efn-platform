@@ -116,7 +116,9 @@ def test_esb_writer_grants_match_tables_exactly() -> None:
     margin24 = set(re.findall(r"CREATE TABLE IF NOT EXISTS (efn_\w+\.\w+)", DDL_MARGIN))  # G67, versi-insert
     ddl26 = (ROOT / "infra" / "clickhouse" / "init" / "26-g69-esb-oms.sql").read_text(encoding="utf-8")
     oms26 = set(re.findall(r"CREATE TABLE IF NOT EXISTS (efn_\w+\.\w+)", ddl26))  # G69 ESB OMS
-    expected = (ddl_tables() | g43 | g65 | g68 | control20 | margin24 | oms26) - {"efn_dwh.map_esb_odoo"}
+    ddl30 = (ROOT / "infra" / "clickhouse" / "init" / "30-g71-esb-material.sql").read_text(encoding="utf-8")
+    material30 = set(re.findall(r"CREATE TABLE IF NOT EXISTS (efn_\w+\.\w+)", ddl30))  # G71, versi-insert
+    expected = (ddl_tables() | g43 | g65 | g68 | control20 | margin24 | oms26 | material30) - {"efn_dwh.map_esb_odoo"}
     assert granted("esb_writer", "SELECT, INSERT") == expected
     assert "REVOKE ALL ON efn_dwh.map_esb_odoo FROM esb_writer;" in ACCESS
     writer_lines = [line for line in ACCESS.splitlines() if "TO esb_writer" in line]
@@ -188,10 +190,11 @@ def test_esb_writer_aggregate_grants_exact() -> None:
     assert revoked == aggs | builds
     assert not re.search(r"ON efn_\w+\.\*[^;]*TO esb_writer", ACCESS_CODE)
     assert not re.search(r"\b(CREATE|DROP) (DATABASE|VIEW|DICTIONARY)\b", ACCESS_CODE)
-    # Sumber refresh: SELECT 3 view (INVOKER -> tabel dasarnya sudah SELECT, diuji di bawah).
+    # Sumber refresh: SELECT 3 view (INVOKER -> tabel dasarnya sudah SELECT, diuji di bawah) + G71: view waste G68
+    # (sumber refresh-material, tabel dasarnya juga sudah SELECT; diuji di test_material.py).
     assert set(re.findall(r"GRANT SELECT ON (efn_dwh\.v_\w+) TO esb_writer;", ACCESS_CODE)) == {
         f"efn_dwh.{a.source}" for a in AGGREGATES
-    }
+    } | {"efn_dwh.v_esb_item_journal_line"}
     readable = granted("esb_writer", "SELECT, INSERT")
     view = DDL + (ROOT / "infra" / "clickhouse" / "init" / "13-g42-insight.sql").read_text(encoding="utf-8")
     for agg in AGGREGATES:

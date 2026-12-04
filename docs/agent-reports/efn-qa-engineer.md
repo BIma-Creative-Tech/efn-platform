@@ -1,3 +1,47 @@
+# Laporan efn-qa-engineer — QA G71 "Bahan & produksi CK" (4 Des 2026)
+
+> **Tidak ada yang dijalankan** (tanpa runtime; verifikasi dengan membaca kode). Perubahan test belum dieksekusi: jalankan `pytest services/esb-extract` + ruff, dan vitest/lint insight-web sebelum merge.
+
+## G71.1 Konsistensi kontrak (§35.3 = DDL = `*_COLUMNS` = wrapper `efn_insight` = `queries.ts` = `bahan.ts`)
+
+Cocok (kolom dan urutan, keempat tabel): `docs/04` §35.3 = `infra/clickhouse/init/30-g71-esb-material.sql:25-137` = `material.py:79-160` (DAILY/ITEM/PRODUCT/ISSUE_COLUMNS) = view `efn_dwh.v_esb_*` (`30-…sql:141-178`) = wrapper `infra/clickhouse/access/insight-access.sql:271-290`. `queries.ts:147-151` (`MAT_ITEM_COLS`, `MAT_CK_COLS`, `MAT_ISSUE_COLS`) + query `mat_*` (`queries.ts:1505-1616`) hanya memakai kolom yang ada di wrapper; kolom Rupiah hanya di query `_val`; pemeta `bahan.ts` (`toDailyRow/toItem/toCkProduct/toIssue`) membaca nama alias query yang sama (`name_text`, `qty_sum`, `value_sum`, `month_start`). `ESB_POLICY_EXPECTED=36` (`clickhouse-init.sh:484`) = 32+4; env `ESB_MATERIAL_*` (`docker-compose.esb.yml:113-116`) dan `INSIGHT_MATERIAL_ENABLED` (`docker-compose.yml:1854`) = README/runbook.
+
+**Mismatch ditemukan dan diperbaiki (semua sisi insight-web):**
+
+| # | Penulis (esb-extract) | Pembaca (insight-web) | Perbaikan |
+|---|---|---|---|
+| M1 | `lead_time()` menulis `lead_src = 'po_median'` (`material.py:629`) | `LEAD_SRC_LABEL` kunci `po` (`lib/bahan.ts:140` lama) -> "Median PO" tidak pernah muncul, UI menampilkan `po_median` mentah | kunci diganti `po_median` |
+| M2 | `ratio_src` 6 nilai: `bom_ratio`, `assumed_1`, `batch_scaled_by_mass`, `excluded_batch_unknown`, `no_bom`, `bad_ratio` (`material.py:189-194`) | `RATIO_SRC_LABEL` hanya 2 nilai (`bahan.ts:143` lama) -> 4 nilai tampil mentah (termasuk produk yang dikeluarkan dari explosion) | 4 label ditambahkan |
+| M3 | isu `bom_excluded` ditulis untuk `no_bom`, `bad_ratio`, `excluded_batch_unknown` (`material.py:823-824`) | label "BOM dikeluarkan (isi batch tak diketahui)" (`bahan.ts:127`) menyesatkan | label -> "Dikeluarkan dari explosion (tanpa BOM / rasio tak valid / isi batch tak diketahui)" (+ test) |
+| M4 | UI `ratioByUom` memasukkan status `none` ke total rasio (sesuai §35.5: hanya `outlier`/`uom_mismatch` dikeluarkan) | runbook §6c query verifikasi mengecualikan `none` juga dan menjumlah lintas satuan (`esb-extract.md:439-441` lama) -> angka verifikasi tak sama dengan halaman | query runbook disamakan (per satuan, tanpa `outlier`/`uom_mismatch`) |
+| M5 | `material.py` docstring langkah 7: "kumulatif termasuk bahan itu <= 80 %" | kode + §35.2 (perubahan lead a): porsi SEBELUM item, `<` | docstring diperbarui |
+
+Enum lain dicek cocok: `status` (8 nilai, `classify_ratio`/`delivery_status` vs `STATUS_ORDER`/`MAT_STATUS_LABEL`), `kind` (10 nilai: 5 literal + 5 dari `STATUS_ISSUE` vs `ISSUE_ORDER`/`MAT_ISSUE_LABEL`), `abc` A/B/C, `xyz` X/Y/Z (`ABC_CLASSES`/`XYZ_CLASSES`).
+
+## G71.2 Test yang ditambah
+
+- `services/esb-extract/tests/test_material.py`: `test_enum_values_match_insight_web_labels` (kontrak dua sisi: `SRC_*`, `lead_src`, status, kind = kunci label di `lib/bahan.ts`; semua `_issue(...)` literal ada di daftar), `test_bad_ratio_product_is_excluded_and_reported` (jalur gagal `bad_ratio`: tanpa kebutuhan bahan, `ratio_src`, isu `bom_excluded`).
+- `services/insight-web/tests/bahan.test.ts`: label `ratio_src`/`lead_src` = nilai persis esb-extract dan tidak jatuh ke teks mentah; label `bom_excluded` diperbarui.
+- Cakupan §35.7 sudah lengkap di kedua sisi (periksa: rasio asumsi, BATCH massa/dikeluarkan + per produk lintas CK, outlier, antara vs beli, status, ABC/XYZ batas, SS/ROP/LT, dow_avg, multi_company, fitur mati, kolom DDL, grant, policy +4; akses exec/PP/lain/flag mati, Rupiah non-exec, query terparameter, pivot).
+
+## G71.3 Dokumentasi
+
+`services/esb-extract/README.md` (BATCH per produk, enum `ratio_src`/`lead_src`, ABC), `docs/runbooks/esb-extract.md` §6c (perilaku BATCH/ABC, enum, query verifikasi), `services/insight-web/README.md` (label enum), `docs/04` §35.2 langkah 3 (per produk) dan §35.3 (daftar enum). Env/jadwal/pesan error runbook sudah cocok dengan `config.py`/compose.
+
+## G71.4 UAT
+
+`docs/qa/G71_UAT.md` — skenario planner CK, kepala gudang, exec, flag mati, data kosong/kedaluwarsa, refresh gagal, multi-PT, normalisasi BATCH, outlier, rasio validasi. Tanpa data klien.
+
+## G71.5 Sisa risiko (dilaporkan saja)
+
+- Semua test baru/diedit belum dijalankan (parser `_ts_keys` di test Python membaca `lib/bahan.ts` dengan regex: pecah bila format objek label berubah, mis. label berisi `: ` di awal baris atau `};` di dalam string).
+- `ratio_src` per baris produk memakai satuan produksi dominan; produk yang sama bisa bersatuan BATCH di satu CK dan EA di CK lain, ditampilkan per cabang (sah, tetapi `uom` kolom bisa berbeda antar cabang).
+- Kunci `ratio_src` pada produk BATCH hanya `batch_scaled_by_mass`/`excluded_batch_unknown`; `compatible()` menyamakan GR/ML dengan qty BATCH hanya bila skala massa. Produk BATCH yang dikirim dalam EA sengaja out_ratio 0 -> otomatis `prod_imbalance` (benar, tetapi bisa tampak berisik; keputusan lead).
+- Tanggal refresh belum tampil di halaman (aggregate_refresh tidak di-grant ke `efn_insight`); UAT D3/D4 memakai tanggal data harian terbaru sebagai petunjuk.
+- Tidak diuji terhadap ClickHouse/ESB nyata oleh QA (lead sudah dry-run read-only dan clickhouse-local); peran PP dengan token Odoo nyata belum diuji.
+
+---
+
 # Laporan efn-qa-engineer — Integrasi lintas-service Fase 0
 
 Tanggal: 2026-10-05. Cakupan diperluas oleh koordinator: memperbaiki ketidakcocokan integrasi di file mana pun, mengikuti `docs/04_SERVICE_CONTRACTS.md`, tanpa desain ulang. Folder `docs/reviews/` tidak disentuh.

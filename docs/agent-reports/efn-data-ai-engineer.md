@@ -2430,3 +2430,60 @@ SEC-OMS-02 ditutup (whitelist `salesPayments[]` + denylist substring rekursif), 
 `OMS_PROD_UNLOCKED=False` + `tls.is_production`, tanpa env baru), SEC-OMS-03 diterima (README). Status per temuan di
 `docs/reviews/SECURITY_REVIEW_2026-11-25_g69-esb-oms.md`. Belum: `docs/compliance/PDP_DATA_INVENTORY.md` baris 622 masih
 menyebut `tableName` bukan data pribadi (di luar lingkup; perlu diselaraskan pemiliknya).
+
+## Gelombang 71 — "Bahan & produksi CK", sisi data (4 Des 2026)
+
+Kontrak: `docs/04_SERVICE_CONTRACTS.md` §35 (tidak diubah). Pola G67 (`24-margin-bahan.sql` + `margin.py`). Worktree
+`efn-platform-bahan`, branch `feat/insight-bahan`. ADR-040/041 (Proposed), tanpa ADR baru.
+
+### File
+- Baru: `infra/clickhouse/init/30-g71-esb-material.sql` (4 tabel MergeTree versi-insert `mart_esb_mat_daily`,
+  `mart_esb_mat_item`, `mart_esb_ck_product`, `mart_esb_mat_issue` + 4 view `efn_dwh.v_esb_*`; encrypted, TTL 14 hari).
+- Baru: `services/esb-extract/efn_esb/material.py` (langkah 1–10 §35.2; logika murni terpisah dari I/O),
+  `services/esb-extract/tests/test_material.py`.
+- Ubah: `efn_esb/config.py` (`MaterialSettings`), `efn_esb/runner.py` (`MaterialSchedule`), `efn_esb/__main__.py`
+  (`refresh-material [--brand]`, jadwal di `run`), `infra/compose/docker-compose.esb.yml` (4 env),
+  `infra/clickhouse/access/esb-access.sql`, `insight-access.sql` (4 wrapper DEFINER), `insight-esb-policy.sh` (+4 PT),
+  `infra/clickhouse/clickhouse-init.sh` (`ESB_POLICY_EXPECTED=36`, guard MergeTree+encrypted untuk 4 tabel baru).
+- Test lama yang disesuaikan (hitungan policy 32 → 36, daftar view/tabel): `test_margin.py`, `test_insight_access.py`,
+  `test_insight_fnb_access.py`, `test_ddl.py`, `test_g68_ddl.py`, `test_oms.py`.
+- Dok: `services/esb-extract/README.md` (G71 + env + belum diverifikasi), `docs/runbooks/esb-extract.md` §6c.
+
+### Asumsi skema
+- `fact_esb_production` (branch_id, day, product_code, uom, qty_ea = batch × rasio), `fact_esb_delivery` (asal, tujuan,
+  `is_fin`, uom), `fact_esb_purchase_line` (status_id, tanggal PO/terima), `fact_esb_stock_opening` (checkpoint
+  `scope_key = toString(branch_id)`) dibaca FINAL + filter checkpoint `(brand, day, _version) IN extract_checkpoint`.
+- `efn_esb.bom_ratio` (product_code → bom_id, ratio) FINAL; `dim_esb_bom` / `dim_esb_bom_line` versi snapshot terakhir;
+  qty baris = `qty × convertion_qty` bila `convertion_qty > 0`.
+- Waste dari `efn_dwh.v_esb_item_journal_line` ⋈ `dim_esb_product_id` (`usage_class = 'waste'`, `is_counted = 1`).
+- Cabang CK = `ESB_CK_BRANCHES` (bukan kolom `is_ck`); satu PT per brand (lebih dari satu → `multi_company`).
+
+### Keputusan teknis
+1. **Jangkar versi view = tabel item** (ditulis terakhir; urutan issue → ck_product → daily → item). Keempat view
+   berpindah versi bersamaan, dan versi tanpa isu menampilkan daftar isu kosong (bukan isu versi lama). Lebih kuat
+   dari G67 (jangkar per tabel).
+2. Grant `SELECT` view INVOKER `efn_dwh.v_esb_item_journal_line` ke esb_writer (waste). Tabel dasarnya sudah terbaca
+   esb_writer → tidak menambah jangkauan data; assert `test_g68_ddl`/`test_ddl` disesuaikan secara eksplisit.
+3. Kunci material = (kode, satuan BOM). Kiriman hanya dari cabang **bukan** CK (CKWH 38 → CK 4 tidak dihitung ganda);
+   status `none` bila tidak ada kiriman satuan mana pun, `uom_mismatch` bila hanya satuan lain.
+4. Outlier produksi: median atas hari ber-produksi di jendela harian (min. 5 hari), diterapkan ke semua hari yang
+   dimuat; hari outlier dikeluarkan dari `produced` dan explode, dicatat `prod_outlier`.
+5. `ck_product.uom` = satuan dominan; GR/ML dianggap kompatibel bila produk di-scale dari BATCH ke massa.
+6. Lead time = median berbobot (jumlah PO) selisih PO→terima, status 3/4/8/25, 182 hari; tanpa data → 3 hari
+   (`lead_src = 'default'`, selain itu `po_median`). SS = 1,65 × (σ mingguan / √7) × √lead; ROP = rata-rata harian ×
+   lead + SS; σ = simpangan baku populasi.
+7. Stok = snapshot `stock_opening` ber-checkpoint terbaru ≤ hari ini, satuan sama, di CK + cabang asal kiriman.
+8. `ESB_MATERIAL_DAYS` minimum 28 (kontrak tidak menyebut batas bawah); brand tanpa CK → gagal start.
+9. Tidak ada bahan hasil explode → `error=no_material` tanpa tulisan (versi lama tetap tampil).
+
+### Catatan kontrak (tidak menyimpang, perlu dibaca lead)
+- ABC dibaca literal "kumulatif termasuk item ≤ 80 % = A, ≤ 95 % = B": satu item dominan > 95 % jatuh ke C. Diuji
+  apa adanya; bila tidak dikehendaki, §35.2 perlu kalimat "item pertama selalu A".
+- `ratio_src` tambahan di luar daftar §35.3: `no_bom` (tidak ada BOM / BOM tanpa baris) dan `bad_ratio` (rasio ≤ 0).
+- `RefreshResult.months = 0` (kolom milik G67; tidak relevan untuk material).
+
+### Belum terverifikasi
+- Test belum dijalankan (lead menjalankan pytest + ruff di container). Belum dieksekusi di ClickHouse 24.8: `has()`
+  dengan parameter `Array(UInt32)`/`Array(Int32)`, subquery `max(day)` checkpoint stock_opening, view jangkar item.
+- Belum dicocokkan dengan analisis validasi sekali jalan (L-286) pada data nyata PB CK 4 + CKWH 38.
+- Halaman insight-web `/bahan` dan katalog query belum termasuk paket ini.

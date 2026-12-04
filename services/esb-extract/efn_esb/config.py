@@ -361,6 +361,41 @@ def validate_margin(settings: EsbSettings, margin: MarginSettings) -> None:
         raise RuntimeError("ESB_MARGIN_BRANDS membutuhkan entitas purchase_line di ESB_ENTITIES")
 
 
+def _default_ck() -> dict[str, frozenset[int]]:
+    return parse_branch_sets(DEFAULT_CK_BRANCHES, "ESB_CK_BRANCHES")
+
+
+@dataclass(frozen=True)
+class MaterialSettings:
+    """G71 "Bahan & produksi CK" (docs/04 §35.2, L-286/L-291). Tanpa secret: dipakai juga CLI `refresh-material` yang
+    hanya membaca/menulis ClickHouse (jalan dengan ESB_ENABLED=false). `brands` kosong = fitur mati (default). Cabang
+    CK = `ESB_CK_BRANCHES` (sama dengan ekstraksi); brand material tanpa CK -> gagal start (fail-fast)."""
+
+    brands: tuple[str, ...] = ()
+    days: int = 182
+    weeks: int = 12
+    hour_wib: int = 4
+    ck_branches: Mapping[str, frozenset[int]] = field(default_factory=_default_ck)
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> Self:
+        e: Mapping[str, str] = os.environ if env is None else env
+        brands = tuple(dict.fromkeys(item.lower() for item in _items(_str(e, "ESB_MATERIAL_BRANDS", ""))))
+        if any(brand not in KNOWN_BRANDS for brand in brands):
+            raise RuntimeError(f"ESB_MATERIAL_BRANDS: brand tidak dikenal; pilihan {', '.join(KNOWN_BRANDS)}")
+        ck = parse_branch_sets(_str(e, "ESB_CK_BRANCHES", DEFAULT_CK_BRANCHES), "ESB_CK_BRANCHES")
+        missing = [brand for brand in brands if not ck.get(brand)]
+        if missing:
+            raise RuntimeError(f"ESB_MATERIAL_BRANDS: {', '.join(missing)} tanpa cabang CK di ESB_CK_BRANCHES")
+        return cls(
+            brands=brands,
+            days=_int_range(e, "ESB_MATERIAL_DAYS", 182, 28, 400),
+            weeks=_int_range(e, "ESB_MATERIAL_WEEKS", 12, 4, 26),
+            hour_wib=_int_range(e, "ESB_MATERIAL_HOUR_WIB", 4, 0, 23),
+            ck_branches=ck,
+        )
+
+
 OMS_HOST = "esbcore.co.id"
 OMS_DEFAULT_BASE_URL = f"https://{OMS_HOST}"
 

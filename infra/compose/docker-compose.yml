@@ -1850,6 +1850,8 @@ services:
       INSIGHT_FNB_PERSONA_ENABLED: ${INSIGHT_FNB_PERSONA_ENABLED:-false}
       # G68 (docs/04 §32): halaman /pnl, /waste, /fill-rate; hanya "true" persis, default false.
       INSIGHT_G68_ENABLED: ${INSIGHT_G68_ENABLED:-false}
+      # G71 (docs/04 §35): halaman /bahan (Bahan & produksi CK); hanya "true" persis, default false.
+      INSIGHT_MATERIAL_ENABLED: ${INSIGHT_MATERIAL_ENABLED:-false}
       # Forecast F&B: kode gudang pusat (agregat outlet; samakan dengan FORECAST_DC_CODES) dikeluarkan dari total; dipisah koma, default kosong.
       INSIGHT_FNB_DC_CODES: ${INSIGHT_FNB_DC_CODES:-}
       # ClickHouse HTTPS terverifikasi CA internal (NODE_EXTRA_CA_CERTS); APP_ENV=production menolak non-https.

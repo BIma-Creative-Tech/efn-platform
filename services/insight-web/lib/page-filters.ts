@@ -17,6 +17,8 @@ export const PAGE_FILTERS: Record<string, readonly FilterKey[]> = {
   '/glosarium': [],
   // G67 (§31.5): hanya Brand / PT; jendela bulan ditentukan job refresh, bukan filter tanggal.
   '/margin-bahan': ['pt'],
+  // G71 (§35.5): Brand / PT global; cabang CK dipilih di halaman (dari data), jendela tetap dari mart harian.
+  '/bahan': ['pt'],
   // G52 (§28.15.9): Eksekutif dan Marketing F&B memakai filter global; Toko memegang hari dan cabang sendiri di halamannya.
   '/fnb/exec': ['date', 'pt', 'branch'],
   '/fnb/marketing': ['date', 'pt', 'branch'],
@@ -39,6 +41,7 @@ export const DATE_NA_REASON: Record<string, string> = {
   '/data-quality': 'halaman ini menampilkan status terkini (kesegaran dan temuan terakhir), bukan angka per periode.',
   '/forecast': 'forecast memakai 8 minggu terakhir untuk evaluasi dan 14 hari ke depan untuk prediksi.',
   '/margin-bahan': 'halaman ini memakai jendela bulanan tetap dari penyegaran mingguan (bukan rentang tanggal).',
+  '/bahan': 'halaman ini memakai jendela tetap dari penyegaran harian (28 hari terakhir dan 12 minggu terakhir), bukan rentang tanggal.',
   '/store': 'halaman ini memakai minggu berjalan (Senin s.d. hari ini) dibanding minggu lalu.',
   '/fnb/store': 'halaman ini memakai satu hari (pilih di halaman) dibanding hari yang sama minggu lalu.',
   '/pnl': 'laporan laba rugi per bulan; pilih bulan awal dan akhir di halaman.',
@@ -52,7 +55,7 @@ const ESB_ONLY_PATHS: readonly string[] = ['/pnl', '/waste', '/fill-rate'];
  * server (`fnbRangePage`) memang menolak `pt=SMD` ("filter tidak valid"). Mengembalikan kode yang boleh dipilih di toolbar.
  */
 export function selectableCodes(pathname: string, sessionCodes: readonly string[]): string[] {
-  return pathname.startsWith('/fnb/') || pathname === '/margin-bahan' || ESB_ONLY_PATHS.includes(pathname)
+  return pathname.startsWith('/fnb/') || pathname === '/margin-bahan' || pathname === '/bahan' || ESB_ONLY_PATHS.includes(pathname)
     ? sessionCodes.filter((c) => c !== 'SMD')
     : [...sessionCodes];
 }

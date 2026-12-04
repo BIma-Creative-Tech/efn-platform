@@ -1,4 +1,5 @@
-"""CLI: `python -m efn_esb {run,backfill,snapshot,probe,health,refresh-aggregates,refresh-margin}` (docs/04 §25.4).
+"""CLI: `python -m efn_esb {run,backfill,snapshot,probe,health,refresh-aggregates,refresh-margin,refresh-material}`
+(docs/04 §25.4).
 
 - `run`: loop incremental semua brand di `ESB_BRANDS` (satu per satu) tiap `ESB_INTERVAL_SECONDS`.
   `ESB_ENABLED=false` -> proses TIDUR (tidak exit, `restart: unless-stopped`), tanpa login/panggilan/tulis apa pun.
@@ -23,8 +24,12 @@
   ClickHouse yang ada; tanpa ESB/snapshot (jalan dengan `ESB_ENABLED=false`). Tanpa `--brand` = semua
   `ESB_MARGIN_BRANDS` (kosong = fitur mati, exit 0). Exit 0 bila semua `ok`, 1 bila ada `error`/`busy`, 2 bila
   konfigurasi tidak sah. Jadwal mingguan (snapshot `bom_detail` lalu hitung) ada di loop `run`.
-CLI selain `run`/`refresh-aggregates`/`refresh-margin` dengan `ESB_ENABLED=false` -> exit 0 dengan pesan
-"ESB dinonaktifkan".
+- `refresh-material [--brand B]` (G71, docs/04 §35.2): hitung ulang mart "Bahan & produksi CK" (efn_esb/material.py)
+  dari data ClickHouse yang ada; tanpa ESB (jalan dengan `ESB_ENABLED=false`). Tanpa `--brand` = semua
+  `ESB_MATERIAL_BRANDS` (kosong = fitur mati, exit 0). Exit 0 bila semua `ok`, 1 bila ada `error`/`busy`, 2 bila
+  konfigurasi tidak sah. Jadwal harian ada di loop `run`.
+CLI selain `run`/`refresh-aggregates`/`refresh-margin`/`refresh-material` dengan `ESB_ENABLED=false` -> exit 0
+dengan pesan "ESB dinonaktifkan".
 G69 ESB OMS (docs/04 §33, efn_esb/oms_runner.py): bila `ESB_OMS_ENABLED=true`, `run` menjalankan loop OMS di thread
 terpisah (independen dari loop Core). `ESB_OMS_ENABLED=true` dengan `ESB_ENABLED=false` (atau brand OMS di luar
 `ESB_BRANDS`) -> tidak start (exit 2, fail closed).
@@ -53,6 +58,7 @@ from efn_esb.config import (
     ClickHouseSettings,
     EsbSettings,
     MarginSettings,
+    MaterialSettings,
     OmsSettings,
     esb_enabled,
     oms_enabled,
@@ -119,6 +125,8 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     margin = sub.add_parser("refresh-margin", help="G67: hitung ulang mart margin bahan (tanpa ESB)")
     margin.add_argument("--brand", choices=KNOWN_BRANDS, help="satu brand (default: semua ESB_MARGIN_BRANDS)")
+    material = sub.add_parser("refresh-material", help="G71: hitung ulang mart bahan & produksi CK (tanpa ESB)")
+    material.add_argument("--brand", choices=KNOWN_BRANDS, help="satu brand (default: semua ESB_MATERIAL_BRANDS)")
     oms_probe = sub.add_parser("oms-probe", help="G69: cek ESB OMS (jumlah saja)")
     oms_probe.add_argument("--brand", required=True)
     oms_backfill = sub.add_parser("oms-backfill", help="G69: backfill ESB OMS resumable satu brand")
@@ -205,16 +213,18 @@ def _store(env: Any) -> Any:
 
 
 def _cmd_run(settings: EsbSettings, stop: threading.Event) -> int:
-    from efn_esb.runner import AuthBreaker, MarginSchedule, RefreshTrigger, guarded_cycle
+    from efn_esb.runner import AuthBreaker, MarginSchedule, MaterialSchedule, RefreshTrigger, guarded_cycle
 
     margin = MarginSettings.from_env()
     validate_margin(settings, margin)  # fail-fast saat start (brand margin wajib aktif + purchase_line)
+    material = MaterialSettings.from_env()  # G71: fail-fast bila ESB_MATERIAL_* tidak sah / brand tanpa CK
     oms = OmsSettings.from_env()  # G69: fail-fast bila ESB_OMS_* tidak sah
     store = _store(os.environ)
     oms_thread = _start_oms(settings, oms, stop)
     breaker = AuthBreaker()  # SEC-186: di memori; restart proses = cabut penangguhan
     trigger = RefreshTrigger()
     schedule = MarginSchedule(margin)  # G67: mingguan, gagal tidak menghentikan ekstraksi
+    material_schedule = MaterialSchedule(material)  # G71: harian, hanya ClickHouse
     runtimes = {
         cfg.key: (
             BrandRuntime(cfg, max_pages=settings.max_pages, include_inactive=False),
@@ -241,6 +251,7 @@ def _cmd_run(settings: EsbSettings, stop: threading.Event) -> int:
         if not stop.is_set():
             trigger.maybe_refresh(store)  # semua brand selesai -> satu refresh per siklus, hanya bila ada data baru
             schedule.run_due(settings, runtimes, store, breaker, datetime.now(UTC), stop, on_written=beat)
+            material_schedule.run_due(store, datetime.now(UTC), stop)
         touch(settings.heartbeat_file)
         if settings.run_once:
             break
@@ -465,6 +476,32 @@ def _cmd_refresh_margin(brand: str | None) -> int:
     return 1 if failed else 0
 
 
+def _cmd_refresh_material(brand: str | None) -> int:
+    from efn_esb.material import refresh_material
+
+    try:
+        material = MaterialSettings.from_env()
+    except RuntimeError as exc:
+        print(f"refresh-material ditolak: {exc}", file=sys.stderr)
+        return 2
+    brands = [brand] if brand else list(material.brands)
+    if not brands:
+        print("refresh-material: ESB_MATERIAL_BRANDS kosong (fitur mati); tidak ada yang dihitung")
+        return 0
+    try:
+        store = _store(os.environ)
+    except Exception as exc:  # konfigurasi/koneksi ClickHouse; tanpa detail (bisa memuat path secret)
+        log.error("refresh-material: klien ClickHouse gagal dibuat error=%s", type(exc).__name__)
+        return 1
+    today = wib_today(datetime.now(UTC))
+    failed = 0
+    for key in brands:
+        result = refresh_material(store, key, material, today)
+        print(f"refresh-material brand={key} status={result.status} rows={result.rows}")
+        failed += result.status != "ok"
+    return 1 if failed else 0
+
+
 def _cmd_probe(settings: EsbSettings, args: argparse.Namespace) -> int:
     cfg = settings.brand(args.brand.strip().lower())
     client = _client(settings, cfg, 200)
@@ -486,6 +523,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_refresh_aggregates(args.allow_shrink)
     if args.cmd == "refresh-margin":
         return _cmd_refresh_margin(args.brand)
+    if args.cmd == "refresh-material":
+        return _cmd_refresh_material(args.brand)
     stop = _stop_event()
     if not esb_enabled():
         if oms_enabled():  # §33.3: ESB_OMS_ENABLED=true mensyaratkan ESB_ENABLED=true (fail closed)

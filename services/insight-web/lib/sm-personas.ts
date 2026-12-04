@@ -5,6 +5,7 @@
  */
 import { esbCodesOf, isPersona, personasOf, smCodesOf, type Persona } from './claims';
 import { FNB_NAV, fnbExecOnlyNavItems, fnbNavItems, isBranchScoped } from './fnb-personas';
+import { bahanNavItems } from './bahan-access';
 import { g68NavItems } from './g68-access';
 import { ppNavItems } from './prodplan-access';
 import { FNB_ITEMS, NAV, SHARED_HREFS, SUMMARY_ITEMS, type NavItem } from './page-filters';
@@ -142,6 +143,7 @@ export function navGroups(
   fnbEnabled = false,
   ppEnabled = false,
   g68Enabled = false,
+  materialEnabled = false,
 ): NavGroup[] {
   const esb = hasEsbAccess(s);
   // G52 (§28.15.9): sesi ber-cabang (kepala toko F&B) hanya melihat grup F&B berisi "Toko"; Ringkasan dan grup lain disembunyikan.
@@ -162,7 +164,9 @@ export function navGroups(
     const g68 = g68Enabled ? g68NavItems({ v: s.v ?? 3, roles: s.roles, codes: s.codes, brs: s.brs }, { g68Enabled, fnbEnabled }) : [];
     const at = base.findIndex((i) => i.href === NAV.forecast.href);
     const withG68 = g68.length === 0 || at < 0 ? base : [...base.slice(0, at), ...g68, ...base.slice(at)];
-    const items = [...persona, ...withG68];
+    // G71 (§35.5): "Bahan & produksi CK" untuk exec atau peran PP, hanya bila INSIGHT_MATERIAL_ENABLED aktif (di akhir grup).
+    const bahan = materialEnabled ? bahanNavItems({ v: s.v ?? 3, roles: s.roles, codes: s.codes, brs: s.brs }, { materialEnabled }) : [];
+    const items = [...persona, ...withG68, ...bahan];
     groups.push(smd ? { id: 'fnb', title: 'Food & Beverage', items, esbCodes: esbCodesOf(s.codes).sort() } : { id: 'fnb', title: 'Food & Beverage', items });
   } else if (smd) {
     groups.push({ id: 'fnb', title: 'Food & Beverage', items: [{ ...NAV.distribution, label: 'Distribusi CK / DC' }] });

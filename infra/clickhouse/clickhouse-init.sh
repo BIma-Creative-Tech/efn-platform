@@ -475,12 +475,13 @@ esac
 [ "${#INSIGHT_KEY}" -ge 64 ] || { echo "clickhouse-init: insight_scope_key terlalu pendek (min 64 hex)" >&2; exit 1; }
 [ "$INSIGHT_KEY" != "$SCOPE_KEY" ] || { echo "clickhouse-init: insight_scope_key tidak boleh sama dengan text2sql_scope_key" >&2; exit 1; }
 unset SCOPE_KEY
-# G52 (§28.15.7) + G53 + YoY 24 Nov 2026 + G67 margin bahan (§31.4, +3) + G68 (§32.7, +5) + G69 OMS (§33.5, +7): 32 policy
-# ESB (21 kelas PT + 11 kelas BR). Daftar view + predikat = access/insight-esb-policy.sh (satu
+# G52 (§28.15.7) + G53 + YoY 24 Nov 2026 + G67 margin bahan (§31.4, +3) + G68 (§32.7, +5) + G69 OMS (§33.5, +7) + G71
+# bahan & produksi CK (§35.4, +4): 36 policy ESB (25 kelas PT + 11 kelas BR). Daftar view + predikat =
+# access/insight-esb-policy.sh (satu
 # sumber, juga dimuat harness E1-E9); jumlah dikunci di sini dan di test_insight_access.py (diubah bersama). Semua view
 # efn_insight diverifikasi punya policy ke system.row_policies di bawah.
 # shellcheck disable=SC2034  # dibaca file yang di-source di bawah
-ESB_POLICY_EXPECTED=32
+ESB_POLICY_EXPECTED=36
 # shellcheck source=/dev/null  # file di-mount saat runtime (/init/access)
 . /init/access/insight-esb-policy.sh
 unset ESB_POLICY_EXPECTED
@@ -506,7 +507,10 @@ fi
 # G67 (docs/04 §31.3): 3 tabel mart margin bahan (init/24-margin-bahan.sql) ikut pagar yang sama (tindakan manual: DROP
 # tabel, clickhouse-init, `refresh-margin`).
 MARGIN_TABLES="'mart_esb_ing_price_monthly','mart_esb_menu_cost_monthly','mart_esb_ing_group_monthly'"
-AGG_BAD="$($CH --query "SELECT n FROM (SELECT arrayJoin([${AGG_ALL},${MARGIN_TABLES}]) AS n) WHERE n NOT IN
+# G71 (docs/04 §35.3): 4 tabel mart bahan & produksi CK (init/30-g71-esb-material.sql), pagar sama (tindakan manual:
+# DROP tabel, clickhouse-init, `refresh-material`).
+MATERIAL_TABLES="'mart_esb_mat_daily','mart_esb_mat_item','mart_esb_ck_product','mart_esb_mat_issue'"
+AGG_BAD="$($CH --query "SELECT n FROM (SELECT arrayJoin([${AGG_ALL},${MARGIN_TABLES},${MATERIAL_TABLES}]) AS n) WHERE n NOT IN
   (SELECT name FROM system.tables WHERE database = 'efn_dwh' AND engine = 'MergeTree' AND storage_policy = 'encrypted')
   ORDER BY n FORMAT TSV")"
 if [ -n "$AGG_BAD" ]; then

@@ -7898,3 +7898,119 @@ Dibuang **sebelum** `efn_esb.raw_doc` dan mart, di semua tingkat sarang (`salesP
   ±5.800–9.800 panggilan/hari untuk PB ±21 toko, 2 req/dtk; ADR-040 §6c.6). Bila ditolak: harian saja (±370
   panggilan/hari) atau interval lebih jarang. Sampai dijawab, production `ESB_OMS_ENABLED=false`.
 - **Q-OMS3** (DPO/Finance) Retensi data struk: usul raw 36 bulan, mart 10 tahun (sama G41, L-109).
+
+## 35. Insight "Bahan & produksi CK" — kebutuhan bahan terkonsolidasi, teoretis vs kiriman, ABC/XYZ/ROP (G71)
+
+Status: **kontrak, dibangun G71** (4 Des 2026). Tidak ada ADR baru: turunan baca di atas ADR-040 (ESB → datamart) dan
+ADR-041 (Insight), keduanya Proposed; tidak ada endpoint ESB baru dan tidak ada tulis ke ESB. Latar: analisis validasi
+PB CK 4 tanggal 4 Des 2026 (laporan lokal `E:\Projects\efn-reports\…`, tidak di repo karena data klien) — explosion BOM
+atas produksi CK cocok dengan kiriman gudang → CK di level total (rasio ±1,0) setelah normalisasi BOM & pembuangan outlier.
+Pemilik: `services/esb-extract` + `infra/clickhouse` (data-AI engineer), `services/insight-web` halaman `/bahan`
+(frontend). Tanpa perubahan Odoo, prodplan, dan token. Bagian kedua (G71b, **belum**): grup SCM, kelas bahan A/B/C &
+umur simpan di master kemasan prodplan (`prodplan.pack_rule`), impor Excel.
+
+### 35.1 Sumber (sudah ada)
+
+| Data | Tabel |
+|---|---|
+| Produksi CK (qty satuan produk = batch × rasio) | `efn_dwh.fact_esb_production` (cabang CK = `ESB_CK_BRANCHES`, `is_ck = 1`) |
+| Rasio batch → unit | `efn_esb.bom_ratio` |
+| BOM | `efn_dwh.dim_esb_bom` (Assembly aktif), `dim_esb_bom_line` (qty per batch × `convertion_qty`, `last_hpp`) |
+| Kiriman ke/dari CK | `efn_dwh.fact_esb_delivery` |
+| Waste CK | `efn_dwh.v_esb_item_journal_line` (`usage_class = 'waste'`, `is_counted = 1`) + `dim_esb_product_id` |
+| Lead time terencana | `efn_dwh.fact_esb_purchase_line` (status bukan batal/New, `required_date` terisi) |
+| Stok | `efn_dwh.fact_esb_stock_opening` (tanggal terbaru) |
+| Nama produk | `efn_dwh.dim_esb_product` |
+
+### 35.2 Job `python -m efn_esb refresh-material [--brand B]` (esb-extract, efn_esb/material.py)
+
+- Env: `ESB_MATERIAL_BRANDS` (CSV, default kosong = **fitur mati**), `ESB_MATERIAL_DAYS` (jendela harian, default 182,
+  maks 400), `ESB_MATERIAL_WEEKS` (jendela statistik, default 12 minggu penuh Senin–Minggu terakhir, 4..26),
+  `ESB_MATERIAL_HOUR_WIB` (default 4). Jadwal di loop `run`: **harian** sekali per brand setelah jam itu bila refresh
+  `ok` terakhir > 20 jam; gagal dicatat (`efn_esb.aggregate_refresh` name `material_<brand>`), tidak menghentikan ekstraksi.
+  Kunci per nama (pola G67). Tidak ada panggilan ESB (BOM disegarkan G67 mingguan / snapshot harian yang ada).
+- Brand multi-PT ditolak (`multi_company`, pola SEC-MB-01). `company_code` = PT brand (pola G67 `pick_company`).
+
+**Algoritme (wajib sama dengan analisis validasi):**
+1. Per cabang CK brand, produksi harian per `product_code` di jendela. Produk antara = semua produk yang diproduksi
+   cabang CK itu dalam jendela.
+2. BOM produk: `bom_ratio` (bom_id, ratio); bila tidak ada → BOM Assembly aktif terbaru dengan `product_code` sama dan
+   **rasio diasumsikan 1** (`ratio_src = 'assumed_1'`).
+3. **Normalisasi satuan BATCH** (diputuskan per PRODUK lintas semua cabang CK brand: uom `BATCH` di cabang CK mana pun berlaku untuk semua barisnya, juga `production_result` ber-`EA`): (a) produk dikirim keluar CK dalam `GR`/`ML` dan massa BOM
+   (Σ qty baris GR+ML) > 0 → faktor = 1 / massa (`batch_scaled_by_mass`); (b) selain itu produk **dikeluarkan** dari
+   explosion (`excluded_batch_unknown`). Selain BATCH: faktor = 1 / ratio.
+4. **Outlier produksi**: qty harian produk > 10 × median qty harian produk itu di jendela harian (min. 5 hari produksi)
+   → baris itu **tidak** di-explode, dicatat sebagai isu kualitas (`prod_outlier`).
+5. Explosion satu level: bahan = baris BOM; bahan yang juga produk antara = **bahan antara** (masuk `internal_use` produk
+   itu, bukan kebutuhan beli). Sisanya = bahan beli. `th_qty` dalam satuan BOM; `th_value = th_qty × last_hpp`.
+6. **Kiriman masuk** = `fact_esb_delivery` ke cabang CK dari cabang bukan-CK, `is_fin = 0`, satuan sama dengan BOM.
+   Satuan beda → tidak dibandingkan (`uom_mismatch`; `implied_per_unit = th_qty / delivered_qty`).
+   `ratio = delivered/th` (jendela statistik); status: `none` (tanpa kiriman), `uom_mismatch`, `outlier` (> 10; tidak
+   ikut total), `much_lower` (< 0,5), `lower` (< 0,8), `ok` (0,8–1,25), `higher` (≤ 2), `much_higher` (> 2).
+7. **ABC** atas `th_value` jendela statistik (porsi kumulatif **sebelum** bahan itu < 80 % A, < 95 % B, sisanya C; bahan dominan tetap A). **XYZ** = CV qty mingguan
+   (minggu tanpa produksi = 0): < 0,25 X, < 0,5 Y, sisanya Z.
+8. **Lead time** = median (`required_date − purchase_date`) hari baris PO brand untuk bahan itu (6 bulan terakhir);
+   kosong/≤ 0 → 3 hari (`lead_src = 'default'`). **SS** = 1,65 × (σ mingguan / √7) × √LT; **ROP** = rata2 harian × LT +
+   SS. **Stok** = Σ `qty_balance` snapshot terbaru di cabang CK + cabang asal kiriman masuk; `cover_days` = stok / rata2 harian.
+9. Produk CK: `produced`, `prod_days`, rata2 & CV per hari produksi, `delivered_out` (ke cabang lain), `internal_use`,
+   `out_ratio = (delivered_out + internal_use) / produced`, waste, rata-rata qty per hari-minggu (7 nilai, total / jumlah minggu).
+10. Tidak ada aturan berbasis nama produk/prefiks klien di kode (L-262).
+
+### 35.3 ClickHouse (`infra/clickhouse/init/30-g71-esb-material.sql`, admin, `storage_policy = 'encrypted'`)
+
+Pola G67 (§31.3): MergeTree `ORDER BY (brand, company_code, _version, …)`, versi-insert per refresh, view `v_esb_*` =
+versi terakhir per brand, **TTL 14 hari** (refresh harian), esb_writer hanya `SELECT, INSERT`.
+
+| Tabel | Kolom (urutan = kontrak view) |
+|---|---|
+| `efn_dwh.mart_esb_mat_daily` | brand, company_code, branch_id UInt32, day Date, material_code, material_name, uom, th_qty Float64, th_value Float64, delivered_qty Float64, products UInt16, _version |
+| `efn_dwh.mart_esb_mat_item` | brand, company_code, branch_id, period_start Date, period_end Date, material_code, material_name, uom, used_in_products UInt16, th_qty Float64, th_value Float64, avg_daily Float64, cv_weekly Nullable(Float64), abc LowCardinality(String), xyz LowCardinality(String), delivered_qty Float64, delivered_uom String, ratio Nullable(Float64), implied_per_unit Nullable(Float64), status LowCardinality(String), waste_qty Float64, waste_value Float64, lead_days Float64, lead_src LowCardinality(String), safety_stock Float64, rop Float64, stock_qty Nullable(Float64), stock_date Nullable(Date), cover_days Nullable(Float64), _version |
+| `efn_dwh.mart_esb_ck_product` | brand, company_code, branch_id, period_start, period_end, product_code, product_name, uom, ratio_src LowCardinality(String), produced Float64, prod_days UInt16, avg_per_prod_day Float64, cv_per_prod_day Nullable(Float64), delivered_out Float64, outlets UInt16, internal_use Float64, out_ratio Nullable(Float64), waste_qty Float64, waste_value Float64, dow_avg Array(Float64) (7, Senin..Minggu), _version |
+| `efn_dwh.mart_esb_mat_issue` | brand, company_code, branch_id, kind LowCardinality(String) (`prod_outlier`, `bom_excluded`, `bom_scaled`, `ratio_assumed`, `prod_imbalance`, `mat_outlier`, `mat_much_lower`, `mat_much_higher`, `mat_uom_mismatch`, `mat_no_delivery`), code, name, day Nullable(Date), qty Nullable(Float64), ref_qty Nullable(Float64), value Nullable(Float64), _version |
+
+- Enum: `ratio_src` ∈ `bom_ratio`, `assumed_1`, `batch_scaled_by_mass`, `excluded_batch_unknown`, `no_bom`, `bad_ratio`; `lead_src` ∈ `po_median`, `default`; `abc` ∈ A/B/C; `xyz` ∈ X/Y/Z; `status` dan `kind` seperti di atas. insight-web melabeli persis nilai ini (diuji di kedua sisi).
+- `prod_imbalance` = `out_ratio` < 0,85 atau > 1,15. Tanpa nama supplier (PII, §27.13) dan tanpa identitas orang.
+- View `efn_dwh.v_esb_mat_daily`, `v_esb_mat_item`, `v_esb_ck_product`, `v_esb_mat_issue` (kolom tanpa `_version`).
+
+### 35.4 `efn_insight` (`access/insight-access.sql`, `insight-esb-policy.sh`)
+
+Wrapper DEFINER `efn_insight.v_esb_mat_daily`, `v_esb_mat_item`, `v_esb_ck_product`, `v_esb_mat_issue`, row policy
+`efn_insight_scope` **kelas PT** (`ESB_POLICY_EXPECTED` +4). Definer: `SELECT` pada 4 view + 4 tabel. Tidak ada grant ke
+text2sql/Metabase/forecast/mig/segment.
+
+### 35.5 insight-web `/bahan`
+
+- Flag `INSIGHT_MATERIAL_ENABLED` (default false → halaman `belum-aktif` pola G68). Akses dicek di server: persona
+  **`exec`** (F&B) **atau** peran PP `pp_planner`/`pp_warehouse` di sesi Odoo; selain itu `/tidak-berwenang`.
+  **Kolom Rupiah (`th_value`, `waste_value`, `value`) hanya untuk `exec`** (tidak di-SELECT untuk peran lain; L-288).
+- Filter: brand/PT global + cabang CK (dari data). Tab: (1) **Kebutuhan harian** — pivot bahan × 28 hari terakhir +
+  total, urut nilai (non-exec: urut qty), unduh CSV; (2) **Teoretis vs kiriman** — KPI rasio total (tanpa `outlier`/
+  `uom_mismatch`), garis bulanan Rp (exec) / jumlah bahan per status, tabel per bahan dengan status; (3) **ABC-XYZ &
+  ROP** — matriks 3×3 jumlah bahan, tabel dengan SS/ROP/stok/hari cover, sorot stok < ROP; (4) **Produksi CK** — tabel
+  produk + pola hari; (5) **Kualitas data** — daftar isu per jenis. Catatan metode + hari data terbaru & jendela statistik (`aggregate_refresh` tidak di-grant ke `efn_insight`, sama dengan `/margin-bahan`).
+- Pola komponen = `/margin-bahan` & G68 (ChartCard, DataTable, KpiRow, palet dataviz yang ada).
+- **Risiko diterima (review 4 Des 2026):** SEC-MAT-01 — wrapper `efn_insight.v_esb_mat_*` memuat kolom Rupiah dan user
+  `insight_reader` dipakai bersama exec/PP, jadi L-288 dijaga di lapisan aplikasi (pilihan query server-side, diuji);
+  wrapper tanpa Rupiah + peran di tanda tangan sesi = backlog bersama R-S16. SEC-MAT-03 — kelas ABC (dari nilai)
+  menunjukkan urutan relatif nilai bahan ke peran PP, bukan harga. SEC-MAT-04 — `/bahan` tidak ikut
+  `INSIGHT_FNB_PERSONA_ENABLED`; izin `INSIGHT_MATERIAL_ENABLED` sekaligus membuka kolom Rupiah untuk exec (sebutkan di
+  catatan persetujuan flag).
+
+### 35.6 Keputusan (L-286..L-291; pemilik proyek 4 Des 2026, default lead)
+
+- **L-286** Validasi lewat analisis sekali jalan dulu, lalu Insight; cakupan PB CK 4 + CKWH 38 (`ESB_MATERIAL_BRANDS=pb`).
+- **L-287** G71 = mart + halaman baca; G71b = grup SCM + kelas bahan/umur simpan di `prodplan.pack_rule` + impor Excel
+  (form kemasan prodplan yang ada dipakai ulang, bukan form baru; konfigurasi tetap di PostgreSQL, bukan ClickHouse).
+- **L-288** Akses `/bahan`: exec + PP planner/gudang; Rupiah hanya exec (harga = data komersial sensitif, L-260).
+- **L-289** Outlier produksi (> 10× median) & kiriman (> 10× teoretis) dibuang dari total dan ditampilkan sebagai isu;
+  tidak dikoreksi otomatis (koreksi di ESB oleh klien).
+- **L-290** Kelas MoM A/B/C (seasoning / short shelf life / high value) **tidak** diturunkan dari nama bahan (L-262);
+  ABC nilai hanya bahan usulan; penetapan kelas di G71b oleh QC/SCM.
+- **L-291** Refresh harian (bukan 15 menit): data produksi ESB diekstrak harian.
+
+### 35.7 Test wajib
+
+- esb-extract: unit `material.py` (rasio asumsi, normalisasi BATCH massa/dikeluarkan, outlier produksi, bahan antara vs
+  beli, status rasio termasuk `outlier`/`uom_mismatch`, ABC/XYZ batas, SS/ROP/LT default, dow_avg, multi_company
+  ditolak, fitur mati), kolom DDL = `*_COLUMNS`, grant esb_writer tanpa CREATE/DROP, policy count +4.
+- insight-web: akses (exec/pp/lainnya/flag off), Rupiah tidak di-SELECT untuk non-exec, query terparameter, pivot harian.

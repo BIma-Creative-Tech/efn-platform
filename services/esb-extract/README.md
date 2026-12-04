@@ -65,6 +65,7 @@ python -m efn_esb probe --brand pb                       # login + jumlah cabang
 python -m efn_esb health                                 # file heartbeat segar? (opsional)
 python -m efn_esb refresh-aggregates                     # bangun ulang tabel agregat Insight (tanpa ESB)
 python -m efn_esb refresh-margin [--brand pb]            # G67: hitung ulang mart margin bahan (tanpa ESB)
+python -m efn_esb refresh-material [--brand pb]          # G71: hitung ulang mart bahan & produksi CK (tanpa ESB)
 ```
 
 **Margin bahan (G67, `efn_esb/margin.py`, docs/04 §31, L-259..L-264; ADR-040/041 Proposed).** Indeks harga bahan
@@ -91,6 +92,38 @@ Insight membaca `efn_insight.v_esb_*` (DEFINER, row policy kelas PT, persona `ex
 - `company_code` = **satu** PT per brand (PT dengan cabang aktif terbanyak di `dim_esb_branch`); menduplikasi baris per
   PT akan menggandakan angka bagi pengguna yang melihat beberapa PT. Brand multi-PT (Bacha BCF/BCR) → lihat laporan agent.
 - Runbook: `docs/runbooks/esb-extract.md` §6b.
+
+**Bahan & produksi CK (G71, `efn_esb/material.py`, docs/04 §35, L-286..L-291; ADR-040/041 Proposed, tanpa ADR
+baru).** Kebutuhan bahan terkonsolidasi dari produksi CK (`fact_esb_production`, cabang `ESB_CK_BRANCHES`) yang
+di-explode satu level lewat BOM ESB (`bom_ratio` → Assembly aktif terbaru dengan rasio diasumsikan 1), dibandingkan
+dengan kiriman gudang bukan-CK → CK (`fact_esb_delivery`, `is_fin = 0`, satuan sama), plus ABC/XYZ, lead time PO,
+safety stock/ROP, stok snapshot terbaru, dan keluaran produk CK. Hasil: `efn_dwh.mart_esb_mat_daily`,
+`mart_esb_mat_item`, `mart_esb_ck_product`, `mart_esb_mat_issue` (`infra/clickhouse/init/30-g71-esb-material.sql`,
+MergeTree + `storage_policy = 'encrypted'`, TTL 14 hari, dibuat admin); Insight membaca `efn_insight.v_esb_mat_*` /
+`v_esb_ck_product` (DEFINER, row policy kelas PT; kolom Rupiah hanya persona exec di insight-web).
+- Algoritme §35.2 langkah 1–10 = docstring modul. Logika murni (`material_windows`, `resolve_recipe`,
+  `explode_factor`, `production_outliers`, `delivery_status`, `abc_classes`, `weekly_stats`/`xyz_class`, `lead_time`,
+  `safety_stock`/`reorder_point`, `dow_avg`, `compute`) diuji tanpa ClickHouse (`tests/test_material.py`).
+- Jendela: harian = `ESB_MATERIAL_DAYS` hari s.d. kemarin WIB; statistik = `ESB_MATERIAL_WEEKS` minggu penuh
+  Senin–Minggu terakhir. Outlier produksi (> 10× median, min. 5 hari) & kiriman (rasio > 10) dibuang dari total dan
+  dicatat di `mart_esb_mat_issue` (tidak dikoreksi otomatis, L-289).
+- **Normalisasi BATCH per PRODUK** (bukan per baris/cabang): bila produk berstatuan `BATCH` di cabang CK mana pun,
+  semua barisnya (juga `production_result` yang mencatat `EA` untuk qty massa, di CK lain) diperlakukan BATCH. Dikirim
+  keluar CK dalam GR/ML dan massa BOM > 0 → faktor 1/massa (`batch_scaled_by_mass`); selain itu dikeluarkan dari
+  explosion (`excluded_batch_unknown`). Nilai `ratio_src` yang mungkin: `bom_ratio`, `assumed_1`,
+  `batch_scaled_by_mass`, `excluded_batch_unknown`, `no_bom`, `bad_ratio` (label UI: `insight-web/lib/bahan.ts`,
+  diuji sama di `tests/test_material.py`). `lead_src`: `po_median` | `default`.
+- **ABC** memakai porsi kumulatif nilai **sebelum** bahan itu (< 80 % A, < 95 % B, sisanya C), sehingga bahan dominan
+  tetap A; XYZ = CV qty mingguan (< 0,25 X, < 0,5 Y, sisanya Z).
+- **Versi-insert** (pola G67): urutan tulis issue → ck_product → daily → item; keempat view memakai `max(_version)`
+  tabel **item** (ditulis terakhir) sehingga berpindah versi bersamaan. esb_writer `SELECT, INSERT` saja (+ `SELECT`
+  view INVOKER `v_esb_item_journal_line` untuk waste; tabel dasarnya sudah terbaca). Prasyarat kosong → `error`
+  `no_ck|no_company|multi_company|no_production|no_bom|no_material` tanpa tulisan.
+- Jadwal di loop `run`: **harian**, brand di `ESB_MATERIAL_BRANDS`, jam WIB ≥ `ESB_MATERIAL_HOUR_WIB`, refresh `ok`
+  terakhir > 20 jam; satu percobaan per brand per hari WIB; tanpa panggilan ESB. Kunci = kunci agregat; kesegaran
+  `efn_esb.aggregate_refresh` `name = 'material_<brand>'`. Start gagal (fail-fast) bila brand material tanpa CK di
+  `ESB_CK_BRANCHES` atau env di luar batas.
+- Runbook: `docs/runbooks/esb-extract.md` §6c.
 
 **Tabel agregat Insight (`efn_esb/aggregates.py`, keputusan pemilik proyek 22 Nov 2026; ADR-040/041 Proposed).**
 Wrapper `efn_insight.v_esb_sales_branch_daily`, `v_esb_sales_daily`, `v_esb_flow_daily` membaca `efn_dwh.agg_esb_*`
@@ -247,6 +280,8 @@ brand dari `ESB_BRANDS`) lalu **restart** `esb-extract`; penangguhan tidak disim
 | `ESB_HEARTBEAT_FILE` / `ESB_HEALTH_MAX_AGE_SECONDS` | `/tmp/efn-esb.heartbeat` / `7800` | |
 | `ESB_MARGIN_BRANDS` | (kosong = fitur mati) | G67; subset `ESB_BRANDS`, wajib `purchase_line` di `ESB_ENTITIES` |
 | `ESB_MARGIN_MONTHS` / `ESB_MARGIN_WEEKDAY` / `ESB_MARGIN_HOUR_WIB` | `13` / `0` (Senin) / `2` | rentang 2..24 / 0..6 / 0..23 |
+| `ESB_MATERIAL_BRANDS` | (kosong = fitur mati) | G71; brand wajib punya CK di `ESB_CK_BRANCHES` (efn-prod: `pb`, L-286) |
+| `ESB_MATERIAL_DAYS` / `ESB_MATERIAL_WEEKS` / `ESB_MATERIAL_HOUR_WIB` | `182` / `12` / `4` | rentang 28..400 / 4..26 / 0..23 |
 | `CH_HOST/CH_PORT/CH_USER/CH_PASSWORD_FILE/CH_SECURE/CH_CA_FILE/CH_DATABASE/CH_RAW_DATABASE` | `clickhouse/8443/efn_esb/–/true/efn_ca_crt/efn_dwh/efn_esb` | pola ETL |
 
 ## Estimasi beban backfill
@@ -285,6 +320,10 @@ disalin karena tidak ada paket bersama antar-service Python.
 - G67 margin bahan: belum dijalankan terhadap ClickHouse/data nyata (hanya test sintetis); kecocokan nama BOM `Menu` ↔
   `menu_name` penjualan, arti status PO batal, dan rasio biaya/unit BOM×PO vs COGS ESB (median 1,00 di analisis lokal)
   wajib dicek di gladi efn-prod (runbook §6b).
+- G71 bahan & produksi CK: belum dijalankan terhadap ClickHouse/data nyata (hanya test sintetis). Kecocokan dengan
+  analisis validasi 4 Des (rasio total ±1,0 PB CK 4), sintaks SQL di ClickHouse 24.8 (`has()` dengan parameter
+  `Array(UInt32)`, subquery `max(day)` checkpoint stock_opening), dan kiriman bahan lewat CKWH (cabang CK → tidak
+  dihitung sebagai kiriman masuk) wajib dicek di gladi efn-prod (runbook §6c).
 - Tidak ada lock global "satu backfill per brand"; disiplin operasional (runbook).
 - Agregat Insight (22 Nov 2026): desain awal (EXCHANGE) terverifikasi di efn-prod (total per bulan view = agg, 15
   bulan). Desain REPLACE PARTITION + kunci heartbeat (SEC-AG-01/02/03): grant diuji 25 Nov 2026 di ClickHouse

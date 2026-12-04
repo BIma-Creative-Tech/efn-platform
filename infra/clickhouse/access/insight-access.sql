@@ -115,6 +115,17 @@ GRANT SELECT ON efn_dwh.v_esb_ing_group_monthly TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.mart_esb_ing_price_monthly TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.mart_esb_menu_cost_monthly TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.mart_esb_ing_group_monthly TO efn_insight_definer;
+-- G71 "Bahan & produksi CK" (init/30-g71-esb-material.sql, docs/04 §35.4): 4 view versi terakhir + tabel dasarnya
+-- (penutupan rujukan; keempat view memakai mart_esb_mat_item sebagai jangkar versi). Nilai Rupiah teoretis = data
+-- komersial sensitif (L-288): wrapper kelas PT; insight-web hanya men-SELECT kolom Rupiah untuk persona exec.
+GRANT SELECT ON efn_dwh.v_esb_mat_daily TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_mat_item TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_ck_product TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_mat_issue TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.mart_esb_mat_daily TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.mart_esb_mat_item TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.mart_esb_ck_product TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.mart_esb_mat_issue TO efn_insight_definer;
 -- G69 ESB OMS (init/26-g69-esb-oms.sql, docs/04 §33.5): view + tabel dasarnya (penutupan rujukan, diuji
 -- test_insight_access.py). Pemetaan FIN dibaca dari tabel turunan dim_esb_oms_menu_fin (qty FIN per menu saja), BUKAN
 -- dari tabel resep G43 (memuat HPP; tidak pernah di-grant ke Insight). raw_doc tidak di-grant.
@@ -254,6 +265,29 @@ FROM efn_dwh.v_esb_menu_cost_monthly;
 CREATE OR REPLACE VIEW efn_insight.v_esb_ing_group_monthly DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT brand, company_code, month, ing_group, basket_value, base_value
 FROM efn_dwh.v_esb_ing_group_monthly;
+
+-- G71 "Bahan & produksi CK" (docs/04 §35.4, init/30-g71-esb-material.sql): versi refresh terakhir per brand, kolom =
+-- tabel mart tanpa _version. Row policy kelas PT (insight-esb-policy.sh). company_code = PT brand (satu PT per brand).
+CREATE OR REPLACE VIEW efn_insight.v_esb_mat_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, day, material_code, material_name, uom, th_qty, th_value, delivered_qty,
+       products
+FROM efn_dwh.v_esb_mat_daily;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_mat_item DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, period_start, period_end, material_code, material_name, uom, used_in_products,
+       th_qty, th_value, avg_daily, cv_weekly, abc, xyz, delivered_qty, delivered_uom, ratio, implied_per_unit, status,
+       waste_qty, waste_value, lead_days, lead_src, safety_stock, rop, stock_qty, stock_date, cover_days
+FROM efn_dwh.v_esb_mat_item;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_ck_product DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, period_start, period_end, product_code, product_name, uom, ratio_src, produced,
+       prod_days, avg_per_prod_day, cv_per_prod_day, delivered_out, outlets, internal_use, out_ratio, waste_qty,
+       waste_value, dow_avg
+FROM efn_dwh.v_esb_ck_product;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_mat_issue DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, kind, code, name, day, qty, ref_qty, value
+FROM efn_dwh.v_esb_mat_issue;
 
 -- G68 (docs/04 §32.6-§32.7, L-277): laba rugi outlet, waste & pemakaian internal, fill rate outlet -> CK. Kelas PT
 -- (sesi ber-cabang -> 0 baris). Kolom eksplisit = antarmuka insight-web (urutan & nama tetap).

@@ -100,6 +100,18 @@ GRANT SELECT, INSERT ON efn_dwh.mart_esb_ing_price_monthly TO esb_writer;
 GRANT SELECT, INSERT ON efn_dwh.mart_esb_menu_cost_monthly TO esb_writer;
 GRANT SELECT, INSERT ON efn_dwh.mart_esb_ing_group_monthly TO esb_writer;
 
+-- G71 "Bahan & produksi CK" (init/30-g71-esb-material.sql, docs/04 §35.3; efn_esb/material.py): versi-insert -> SELECT
+-- + INSERT saja (tanpa CREATE/DROP/ALTER/TRUNCATE; versi lama terbuang lewat TTL 14 hari). Sumber hitung sudah di-grant
+-- SELECT di atas (fact_esb_production, fact_esb_delivery, fact_esb_purchase_line, fact_esb_stock_opening, bom_ratio,
+-- dim_esb_bom, dim_esb_bom_line, dim_esb_product, dim_esb_product_id, dim_esb_branch, fact_esb_item_journal_line,
+-- extract_checkpoint) + view INVOKER v_esb_item_journal_line (satu sumber kelas waste G68, tidak diduplikasi di kode;
+-- tabel dasarnya sudah dapat dibaca esb_writer -> tidak menambah jangkauan data).
+GRANT SELECT ON efn_dwh.v_esb_item_journal_line TO esb_writer;
+GRANT SELECT, INSERT ON efn_dwh.mart_esb_mat_daily TO esb_writer;
+GRANT SELECT, INSERT ON efn_dwh.mart_esb_mat_item TO esb_writer;
+GRANT SELECT, INSERT ON efn_dwh.mart_esb_ck_product TO esb_writer;
+GRANT SELECT, INSERT ON efn_dwh.mart_esb_mat_issue TO esb_writer;
+
 -- G69 ESB OMS (init/26-g69-esb-oms.sql, docs/04 §33.5; efn_esb/oms_runner.py): SELECT + INSERT saja (pola SEC-AG-01).
 -- dim_esb_oms_menu_fin diturunkan dari resep G43 (dim_esb_bom/_line, dim_esb_menu_price, dim_esb_product: SELECT sudah
 -- di-grant di atas). Tidak di-grant ke metabase_reader / text2sql / forecast (§33.5).

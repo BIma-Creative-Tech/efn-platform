@@ -110,6 +110,7 @@ Halaman Penjualan juga memakai `sort` (`net|qty|margin`) dan `rank` (`top|bottom
 | `INSIGHT_FNB_PERSONA_ENABLED` | `false`; aktif hanya string persis `true` (G52, §28.15.10). Production `false` sampai pemetaan cabang dimuat + QA/security G52 lulus |
 | `INSIGHT_ACCEPT_EIT2` | `true` (rollout G52); bila diset hanya `true` persis yang menerima `eit2`/`eis2`. Set `false` setelah Odoo 19.0.3.0.0 di semua env |
 | `INSIGHT_G68_ENABLED` | `false`; aktif hanya string persis `true` (G68, §32.8). Mati -> `/pnl`, `/waste`, `/fill-rate` rewrite ke `/g68-belum-aktif` dan item menu tersembunyi. Production `false` sampai QA + security review G68 lulus dan backfill PB selesai |
+| `INSIGHT_MATERIAL_ENABLED` | `false`; aktif hanya string persis `true` (G71, §35.5). Mati -> `/bahan` rewrite ke `/bahan-belum-aktif`, item menu tersembunyi, `/api/bahan/daily` 404. Production `false` sampai QA + security review G71 lulus |
 | `INSIGHT_PRODPLAN_ENABLED` | `false`; aktif hanya string persis `true` (G66, §30.3). Mati -> `/produksi*` rewrite ke `/pp-belum-aktif` |
 | `PRODPLAN_URL` | `http://127.0.0.1:7443` (sidecar `insight-web-pp-tls`); nilai lain -> modul nonaktif (fail closed) |
 | `PRODPLAN_ASSERT_KEY_FILE` | `/run/secrets/prodplan_assert_key` (hex >= 64, beda dari tiga kunci lain; penanda tangan `ppa2`) |
@@ -190,6 +191,36 @@ Tujuan: perbandingan tahunan yang sah (temuan analisis 24 Nov: tabel bulanan lam
   Logika murni `lib/margin-bahan.ts` (tests/margin-bahan.test.ts). Tanggal refresh (`aggregate_refresh`) belum di-grant ke
   insight, jadi halaman menampilkan bulan terakhir data.
 - Belum: render di browser dan query terhadap ClickHouse nyata (view menunggu `24-margin-bahan.sql` + grant insight).
+
+## Bahan & produksi CK (`/bahan`, G71; docs/04 §35, L-286..L-291; ADR-040/041 Proposed)
+
+Kebutuhan bahan terkonsolidasi dari produksi Central Kitchen (explosion BOM), teoretis vs kiriman gudang, ABC-XYZ + ROP, produksi CK, dan kualitas data.
+Aktif hanya bila **`INSIGHT_MATERIAL_ENABLED=true`** (default `false` -> rewrite ke `/bahan-belum-aktif`, item menu tersembunyi). Compose: `infra/compose/docker-compose.yml`.
+
+- **Akses** (`lib/bahan-access.ts`, tiga lapis: `proxy.ts`, `lib/bahan-page.ts`, row policy kelas PT): flag -> sesi eis3 -> kode ESB -> tanpa `brs` -> persona **`exec`** ATAU peran PP
+  **`pp_planner`/`pp_warehouse`** di sesi Odoo (`/bahan` ada di grup `(app)`, sesi `eis3`; BUKAN `/produksi*` yang memakai sesi ESB). Selain itu `/tidak-berwenang`. Flag F&B
+  (`INSIGHT_FNB_PERSONA_ENABLED`) tidak ikut menentukan. `/bahan` sengaja TIDAK di `EXEC_ONLY_PATHS` (itu khusus `/margin-bahan`). Menu "Bahan & produksi CK" di grup F&B (`navGroups`, argumen ke-6).
+- **L-288 Rupiah hanya exec**: `th_value`, `waste_value`, `value` hanya di-SELECT oleh query berakhiran `_val` (`mat_daily_val`, `mat_monthly_val`, `mat_item_val`, `mat_ck_product_val`, `mat_issue_val`).
+  Query dipilih di server (`lib/bahan.ts bahanQueryNames(canValue)`, `canValue = peran exec`); peran PP menjalankan query tanpa kolom itu, dan pemeta baris (`toItem` dst.) membuang nilainya
+  juga. Test statis: SQL non-`_val` tidak memuat kolom Rupiah (`tests/bahan.test.ts`).
+- **Filter**: Brand / PT global (`pt`) + **cabang CK** di halaman (dropdown dari `mat_branches`, nilai `<brand>:<branch_id>` memakai param `branch` yang sama dengan filter global dan divalidasi
+  `parseFilters`; nama cabang dari `list_branches`, cadangan "Cabang #id"). Tanpa rentang tanggal global (`DATE_NA_REASON`). Tab lewat `?tab=` (`harian` bawaan, `teoretis`, `abc`, `produksi`,
+  `kualitas`), server component; hanya query tab aktif yang dijalankan.
+- **Tab**: (1) Kebutuhan harian: pivot bahan x 28 hari terakhir yang ada di data (kalender menerus, hari kosong 0) + total; urut nilai (exec) / qty (lainnya); **Unduh CSV** lewat
+  `GET /api/bahan/daily?pt=&branch=` (akses sama dengan halaman, jatah ekspor SEC-189, log audit tanpa nama/token). (2) Teoretis vs kiriman: KPI rasio total **per satuan** (qty tidak dijumlah lintas
+  satuan; tanpa `outlier`/`uom_mismatch`), chart jumlah bahan per status (exec: + garis bulanan Rp), tabel per satuan dan per bahan. (3) ABC-XYZ & ROP: matriks 3x3 jumlah bahan + tabel SS/ROP/stok/hari
+  cover; stok < ROP bertulis "Di bawah ROP" dan tampil paling atas; tanpa snapshot stok = "Stok tidak diketahui" (bukan dianggap cukup). (4) Produksi CK: tabel produk + pola rata-rata Sen..Min
+  (`dow_avg`), keseimbangan keluar/diproduksi (di luar 85%..115%). (5) Kualitas data: jumlah isu per `kind` + rincian (maks 3000 baris; jumlah akurat dari query hitung), label Indonesia.
+- **Tanggal refresh**: sama seperti `/margin-bahan`, `efn_esb.aggregate_refresh` (`material_<brand>`) belum di-grant ke `efn_insight`, jadi halaman menampilkan **hari data harian terbaru** dan
+  **jendela statistik** (`period_start`..`period_end`) dari view, bukan cap waktu refresh.
+- Query (`lib/queries.ts`): `mat_branches`, `mat_daily[_val]`, `mat_monthly_val`, `mat_item[_val]`, `mat_ck_product[_val]`, `mat_issue_count`, `mat_issue[_val]`; semua terparameter (`pt`, `branch`) lewat
+  `lib/ch-params.ts`, hanya membaca wrapper `efn_insight.v_esb_mat_daily|mat_item|ck_product|mat_issue` (kolom persis §35.3 tanpa `_version`), jendela 28 hari dihitung di SQL dari `max(day)`.
+- **Label enum = nilai persis esb-extract** (`lib/bahan.ts`): `status` (8 nilai), `kind` isu (10), `ratio_src` (`bom_ratio`, `assumed_1`, `batch_scaled_by_mass`, `excluded_batch_unknown`, `no_bom`, `bad_ratio`),
+  `lead_src` (`po_median`, `default`); nilai tak dikenal tampil apa adanya. Diuji di `tests/bahan.test.ts` dan `services/esb-extract/tests/test_material.py` (kedua sisi).
+  Isu `bom_excluded` mencakup tanpa BOM / rasio tak valid / isi batch tak diketahui. ABC = porsi kumulatif sebelum bahan (bahan dominan tetap A).
+- Logika murni `lib/bahan.ts` (pivot, rasio per satuan, matriks, label, view-model), tests: `tests/bahan.test.ts`, `bahan-access.test.ts`, `bahan-routing.test.ts`.
+- Belum: render di browser dan query terhadap ClickHouse nyata (wrapper `efn_insight.v_esb_mat_*` dan mart dibangun paralel oleh data engineer); entri glosarium untuk istilah baru (ABC-XYZ, ROP, SS, cover);
+  peran PP belum diuji dengan token `eit3` nyata (test memakai sesi sintetis).
 
 ## Production Order (`/produksi`, G66; docs/04 §30, ADR-051 + ADR-041 §3.7, Proposed)
 Modul perencanaan produksi Central Kitchen di atas ESB. **insight-web tetap tanpa akses DB/ESB**: semua data lewat API `prodplan` dari sisi server

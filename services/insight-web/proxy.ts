@@ -13,6 +13,7 @@ import { authenticate } from './lib/gate';
 import { getConfig, getKey } from './lib/runtime';
 import { SESSION_COOKIE, clearCookieHeader } from './lib/session';
 import { FNB_DENIAL_PATH, fnbRouteDenial } from './lib/fnb-personas';
+import { BAHAN_DENIAL_PATH, bahanRouteDenial } from './lib/bahan-access';
 import { G68_DISABLED_PATH, g68RouteDenial } from './lib/g68-access';
 import { PP_LOGIN_PATH, isProduksiPath } from './lib/prodplan-access';
 import { PP_COOKIE, isPpSid } from './lib/prodplan-session';
@@ -26,6 +27,7 @@ const PUBLIC_PATHS = new Set([
   '/sm-belum-aktif',
   '/fnb-belum-aktif',
   '/g68-belum-aktif',
+  '/bahan-belum-aktif',
   '/tidak-berwenang',
   '/buka-ulang',
 ]);
@@ -96,6 +98,9 @@ export function proxy(request: NextRequest): NextResponse {
     // G68 (§32.8): /pnl, /waste, /fill-rate butuh INSIGHT_G68_ENABLED=true (mati -> halaman "Segera"); /pnl juga persona exec.
     const g68Denial = g68RouteDenial(path, auth.session, { g68Enabled: cfg.g68Enabled, fnbEnabled: cfg.fnbEnabled });
     if (g68Denial) return rewriteTo(request, g68Denial === 'g68-belum-aktif' ? G68_DISABLED_PATH : FNB_DENIAL_PATH[g68Denial], csp, nonce, false);
+    // G71 (§35.5): /bahan butuh INSIGHT_MATERIAL_ENABLED=true (mati -> halaman "belum aktif"); exec atau peran PP, tanpa cabang.
+    const bahanDenial = bahanRouteDenial(path, auth.session, { materialEnabled: cfg.materialEnabled });
+    if (bahanDenial) return rewriteTo(request, BAHAN_DENIAL_PATH[bahanDenial], csp, nonce, false);
   }
 
   const requestHeaders = new Headers(request.headers);
