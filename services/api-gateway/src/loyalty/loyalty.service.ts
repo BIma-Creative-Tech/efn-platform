@@ -11,6 +11,7 @@ import { isMemberHash, memberHash } from '../common/pii/pii';
  * G24 (docs/04 §16.1, L-91): + PT Wetzel's Pretzels `WTZ` (fnb) — CHECK diperluas `13-platform-g24.sql`.
  * G43 (ADR-043, keputusan user 18 Nov 2026): + PT Im Donut `IMD` dan PT Curry Up `CUP` (fnb, PB1; data PT placeholder
  * sampai Q-ESB5) — IMD/CUP sebelum FARM seperti `EFN_BRAND_CODES` Odoo `efn_core`; CHECK diperluas `18-platform-g43.sql`.
+ * G70 (docs/04 §34, 4 Des 2026): + PT Oriental Kopi `OK` (fnb, placeholder Q-OK1) setelah CUP; CHECK diperluas `19-platform-g44.sql`.
  * Hanya dasar ledger/kebijakan poin & MGM: TIDAK membuka kanal online/QR meja/reservasi (`ONLINE_CHANNELS`,
  * `FNB_COMPANY_CODES` tidak berubah).
  * G44 (docs/04 §12.1 revisi 18 Nov 2026, §28 L-144, ADR-045 Proposed): + PT Supermarket Demo `SMD` (retail, PPN;
@@ -18,7 +19,7 @@ import { isMemberHash, memberHash } from '../common/pii/pii';
  * online, kebijakan loyalty, atau MGM yang aktif untuk SMD sampai dikonfigurasi eksplisit; CHECK diperluas
  * `19-platform-g44.sql`.
  */
-export const COMPANY_CODES = ['EFN', 'GL', 'PB', 'BCR', 'BCF', 'WTZ', 'IMD', 'CUP', 'FARM', 'SMD'] as const;
+export const COMPANY_CODES = ['EFN', 'GL', 'PB', 'BCR', 'BCF', 'WTZ', 'IMD', 'CUP', 'OK', 'FARM', 'SMD'] as const;
 export type CompanyCode = (typeof COMPANY_CODES)[number];
 
 export function isCompanyCode(v: unknown): v is CompanyCode {

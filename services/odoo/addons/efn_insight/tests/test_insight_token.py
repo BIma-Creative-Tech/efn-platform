@@ -153,7 +153,7 @@ class TestInsightToken(TransactionCase):
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
                 _vector_payload(**overrides)
         payload = _vector_payload(roles=["all_brands"], cids=[], codes=sorted(it.ESB_CODES))
-        self.assertEqual(payload["codes"], ["BCF", "BCR", "CUP", "IMD", "PB", "WTZ"])
+        self.assertEqual(payload["codes"], ["BCF", "BCR", "CUP", "IMD", "OK", "PB", "WTZ"])
         self.assertEqual(payload["cids"], [])
 
     def test_load_key(self):

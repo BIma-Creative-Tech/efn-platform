@@ -9,7 +9,11 @@
     # pre-migrate rename ir_model_data.module); model efn.insight.esb.branch + res.users.efn_insight_esb_branch_ids;
     # token eit3 (+ brs, T1-T8) default; kepala toko F&B store-only hanya cabangnya (pencabutan PT penuh tanpa flag);
     # INSIGHT_FNB_PERSONA_ENABLED; info no_branch. Upgrade wajib `-u efn_insight,efn_insight_sm` satu perintah.
-    "version": "19.0.3.0.0",
+    # 19.0.3.1.0 (G66, docs/04 §30.7, ADR-051 Proposed): grup group_prodplan_planner/_warehouse -> peran
+    # pp_planner/pp_warehouse di roles eit3 (bukan persona) + aturan T9; tanpa format token baru.
+    # 19.0.3.2.0 (G70, K-G70-1): kode PT OK + akun ESB `ok` (ESB_CODES/ESB_BRANDS/BRAND_COMPANY_CODES/_BRS_RE,
+    # Selection esb_brand); MAX_CODES_V2 7 -> 12 (identik insight-web claims.ts). Tanpa migrasi data.
+    "version": "19.0.3.2.0",
     "category": "EFN",
     "author": "Era Food and Nourishment",
     # LGPL-3. Tanpa dependency modul pihak ketiga (ADR-031). `web` ikut lewat efn_core -> base_setup.

@@ -119,6 +119,63 @@ AP_FIELDS = (
     "supplierCode", "purchaseInvoiceNum", "supplierInvoiceNum", "invoiceDate", "dueDate", "currencyName",
     "payableTotal", "paymentTotal",
 )  # fmt: skip
+# G65 (docs/04 §27.13.1, L-110): whitelist SEBELUM disimpan. Dibuang: notes, additionalInfo, costCenterName,
+# projectName, createdBy/editedBy/authorizer*/creator*, emailSupplier, printedBy, dan kunci lain di luar daftar.
+PURCHASE_RECAP_FIELDS = (
+    "purchaseNum", "purchaseDate", "requiredDate", "branchName", "supplierName", "productCode", "categoryName",
+    "subCategoryName", "productName", "uomName", "qty", "receiptQty", "pricelistPrice", "price", "discount",
+    "vatValue", "total", "statusName",
+)  # fmt: skip
+PURCHASE_HEADER_FIELDS = (
+    "purchaseNum", "purchaseDate", "branchID", "branchName", "supplierID", "supplierName", "currencyID", "currencySign",
+    "purchaseTotal", "statusID", "statusName",
+)  # fmt: skip
+# `/report/stock-movement` (kartu stok): tanpa kolom orang; whitelist tetap dipakai agar kunci baru tidak tersimpan.
+STOCK_MOVEMENT_FIELDS = (
+    "branchID", "branchCode", "branchName", "location", "documentDate", "transactionType", "documentCode",
+    "referenceNumber", "productID", "productDetailID", "productCode", "productName", "UOM", "valuePerUnit", "qtyIn",
+    "amountIn", "qtyOut", "amountOut", "qtyBalance", "amountBalance",
+)  # fmt: skip
+
+# G68 (docs/04 §32.1, L-110): whitelist per endpoint SEBELUM raw/mart. Dibuang: additionalInfo, createdBy, creator*,
+# editor*, authorizer*, transferDetailAssets, dan semua kunci lain di luar daftar.
+# P&L (`/report/profit-loss/month-to-month`): seksi top-level (list baris akun) + pos summaries. `description` = nama
+# akun (bukan teks bebas) -> whitelist rekursif, BUKAN redact() (pola COA_FIELDS). `area.key` = nama cabang (boleh).
+PL_SECTIONS = (
+    "sales", "discounts", "cogs", "operationalExpenses", "otherExpenses", "depreciationAmortizationExpenses",
+    "interests", "taxes",
+)  # fmt: skip
+PL_SUMMARY_POS = (
+    "sales", "discounts", "netSales", "cogs", "grossProfit", "operationalExpenses", "operationalProfitLoss",
+    "otherExpenses", "earningBeforeInterestTaxDepreciationAmortization", "depreciationAmortizationExpenses",
+    "earningBeforeInterestTax", "interests", "earningBeforeTax", "taxes", "netProfitLoss",
+)  # fmt: skip
+PL_FIELDS = frozenset(
+    {
+        "account", "description", "details", "periods", "key", "value", "area", "id", "total", "allTotal",
+        "dynamicHeaders", "totalInCurrentPeriod", "summaries", *PL_SECTIONS, *PL_SUMMARY_POS,
+    }
+)  # fmt: skip
+ITEM_JOURNAL_LIST_FIELDS = (
+    "itemJournalNum", "itemJournalDate", "branchID", "branchName", "locationID", "locationName", "statusID",
+    "statusName",
+)  # fmt: skip
+ITEM_JOURNAL_HEADER_FIELDS = (*ITEM_JOURNAL_LIST_FIELDS, "requestTemplateName")
+ITEM_JOURNAL_LINE_FIELDS = (
+    "ID", "purposeID", "purposeName", "productDetailID", "productID", "productName", "uomName", "qty", "hpp",
+)  # fmt: skip
+GTR_LIST_FIELDS = (
+    "transferNum", "transferDate", "originBranch", "destinationBranch", "statusID", "statusName",
+    "finishTransferRequest", "purchaseRequestNum",
+)  # fmt: skip
+GTR_HEADER_FIELDS = (
+    "transferNum", "transferDate", "originBranchID", "destinationBranchID", "originLocationID",
+    "destinationLocationID", "categoryTypeName", "statusID", "statusName", "bypassGoodsDelivery",
+)  # fmt: skip
+GTR_LINE_FIELDS = (
+    "productDetailID", "productCode", "productName", "productID", "uomName", "availableQty", "stockQty", "requestQty",
+    "pendingQty", "qty",
+)  # fmt: skip
 
 
 def is_pii_key(key: str) -> bool:
@@ -144,6 +201,29 @@ def whitelist(row: Mapping[str, Any], fields: Iterable[str]) -> dict[str, Any]:
     return {key: row.get(key) for key in fields if key in row and not isinstance(row.get(key), Mapping | list)}
 
 
+def whitelist_tree(value: Any, allowed: frozenset[str]) -> Any:
+    """Salinan rekursif: dict hanya dengan kunci di `allowed` (di setiap kedalaman), list diproses per elemen, skalar
+    apa adanya. Untuk laporan bersarang (P&L G68) yang kuncinya sama di banyak tingkat."""
+    if isinstance(value, Mapping):
+        return {str(k): whitelist_tree(v, allowed) for k, v in value.items() if str(k) in allowed}
+    if isinstance(value, list):
+        return [whitelist_tree(item, allowed) for item in value]
+    return value
+
+
+def whitelist_doc(
+    doc: Mapping[str, Any], header_fields: Iterable[str], line_key: str, line_fields: Iterable[str]
+) -> dict[str, Any]:
+    """Dokumen detail ESB -> header ter-whitelist + `line_key` = baris ter-whitelist (elemen bukan dict dibuang)."""
+    fields = tuple(line_fields)
+    lines = doc.get(line_key)
+    out = whitelist(doc, header_fields)
+    if not isinstance(lines, list):
+        lines = []
+    out[line_key] = [whitelist(line, fields) for line in lines if isinstance(line, Mapping)]
+    return out
+
+
 def redact_supplier(row: Mapping[str, Any]) -> dict[str, Any]:
     return whitelist(row, SUPPLIER_FIELDS)
 
@@ -165,6 +245,12 @@ def alias_norm(name: Any) -> str:
     for pattern, replacement in ALIAS_RULES:
         value = pattern.sub(replacement, value)
     return value
+
+
+def name_norm(name: Any) -> str:
+    """Kunci pencocokan nama (G65 fallback cabang/supplier): NFKC, upper, trim, spasi ganda dirapikan. Tanpa
+    `ALIAS_RULES` (aturan ejaan produk tidak berlaku untuk nama cabang/supplier)."""
+    return _SPACES.sub(" ", unicodedata.normalize("NFKC", text(name)).upper()).strip()
 
 
 def is_fin(code: Any, name: Any) -> bool:

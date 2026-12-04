@@ -10,6 +10,7 @@
  * STATUS: ke-36 query dijalankan terhadap ClickHouse 24.8 oleh lead (G42, 18 Nov 2026); uji row policy per PT lulus.
  */
 import 'server-only';
+import { plKeySql } from './pnl';
 
 export type ParamName =
   | 'from'
@@ -30,6 +31,10 @@ export type ParamName =
   | 'yoy_to'
   | 'm_from'
   | 'ref_day'
+  // G68 (§32.9): akhir rentang bulan P&L (tanggal 1), kelas pemakaian item jurnal, pemasok fill rate (`brand:branch_id`)
+  | 'm_to'
+  | 'uclass'
+  | 'supplier'
   // Forecast F&B
   | 'today'
   | 'until'
@@ -55,6 +60,9 @@ export const PARAM_TYPES: Record<ParamName, ChType> = {
   yoy_to: 'Date',
   m_from: 'Date',
   ref_day: 'Date',
+  m_to: 'Date',
+  uclass: 'Array(String)',
+  supplier: 'Array(String)',
   today: 'Date',
   until: 'Date',
   dc_codes: 'Array(String)',
@@ -96,6 +104,39 @@ const SALES_BRANCH_OR_UNKNOWN = `(branch_id = 0 OR ${SALES_BRANCH})`;
 /** Pergerakan: cabang yang dipilih cocok dengan asal ATAU tujuan kiriman. */
 const MBR =
   "(empty({branch:Array(String)}) OR has({branch:Array(String)}, concat(brand, ':', toString(origin_branch_id))) OR has({branch:Array(String)}, concat(brand, ':', toString(dest_branch_id))))";
+
+// YoY sebanding (/yoy, /fnb/exec): periode pembanding yoy_from/yoy_to = 364 hari sebelumnya (diisi server, bukan input pengguna).
+// Pasangan cabang-hari yang slice penjualannya selesai di KEDUA sisi; baris tahun lalu dipetakan ke hari padanannya (+364).
+const YOY_DONE_PAIRS = `SELECT brand, branch_id, day FROM efn_insight.v_esb_sales_done_day
+      WHERE ${PT} AND day BETWEEN {from:Date} AND {to:Date}
+        AND (brand, branch_id, day - 364) IN (SELECT brand, branch_id, day FROM efn_insight.v_esb_sales_done_day WHERE ${PT} AND day BETWEEN {yoy_from:Date} AND {yoy_to:Date})`;
+const YOY_PAIR = `((brand, branch_id, if(sales_date >= {from:Date}, sales_date, sales_date + 364)) IN (${YOY_DONE_PAIRS}))`;
+
+// ---------- G68 (docs/04 §32.6/§32.10): Laba Rugi Outlet, Waste & Pemakaian Internal, Fill Rate Outlet -> CK ----------
+// P&L: baris `summary` ESB diberi kunci tetap lewat nama pos (dinormalkan: huruf kecil, hanya a-z0-9). Daftar sinonim = konstanta
+// (nama pos summary ESB belum terverifikasi [B], §32.13); pos yang tak dikenal tetap tampil di pnl_statement dengan nama aslinya.
+// Daftar sinonim satu sumber di lib/pnl.ts (PL_SYNONYMS), dipakai juga TS untuk urutan/label.
+const PL_KEY = plKeySql();
+const PL_CUR = 'period_month BETWEEN {m_from:Date} AND {m_to:Date}';
+const PL_LY = 'period_month BETWEEN {yoy_from:Date} AND {yoy_to:Date}';
+/** Jumlah `amount` pos ringkasan berkunci `key` (opsional dibatasi `cond`). */
+const PL_SUM = (key: string, cond = '1'): string => `toFloat64(sumIf(amount, ${PL_KEY} = '${key}' AND (${cond})))`;
+const PL_SUMMARY_BRANCH = "line_type = 'summary' AND scope = 'branch'";
+
+const U_RANGE = 'journal_date BETWEEN {from:Date} AND {to:Date}';
+const U_RANGE_PREV = 'journal_date BETWEEN {prev_from:Date} AND {to:Date}';
+const U_CLASS = 'has({uclass:Array(String)}, usage_class)';
+
+const F_RANGE = 'transfer_date BETWEEN {from:Date} AND {to:Date}';
+const F_RANGE_PREV = 'transfer_date BETWEEN {prev_from:Date} AND {to:Date}';
+const F_CUR = 'transfer_date >= {from:Date}';
+const F_PREV = 'transfer_date <= {prev_to:Date}';
+const F_SUPPLIER = "(empty({supplier:Array(String)}) OR has({supplier:Array(String)}, concat(brand, ':', toString(supplier_branch_id))))";
+/** Persen dari rasio dua kolom aditif (NULL bila penyebut 0). */
+const F_PCT = (num: string, den: string, cond: string): string =>
+  `if(sumIf(${den}, ${cond}) = 0, NULL, toFloat64(sumIf(${num}, ${cond})) / toFloat64(sumIf(${den}, ${cond})) * 100)`;
+const F_AVG_LEAD = (cond: string): string =>
+  `if(sumIf(lead_days_n, ${cond}) = 0, NULL, toFloat64(sumIf(lead_days_sum, ${cond})) / toFloat64(sumIf(lead_days_n, ${cond})))`;
 
 export const QUERIES = {
   // ---------- filter global ----------
@@ -446,7 +487,8 @@ LIMIT 5000`,
     sumIf(payment_count, sales_date >= {from:Date})         AS count_cur,
     sumIf(payment_count, sales_date <= {prev_to:Date})      AS count_prev,
     toFloat64(sumIf(mdr, sales_date >= {from:Date}))        AS mdr_cur,
-    toFloat64(sumIf(mdr, sales_date <= {prev_to:Date}))     AS mdr_prev
+    toFloat64(sumIf(mdr, sales_date <= {prev_to:Date}))     AS mdr_prev,
+    arraySort(groupUniqArrayIf(toString(sales_date), source = 'oms' AND sales_date >= {from:Date})) AS oms_days
 FROM efn_insight.v_esb_payment_daily
 WHERE ${SALES_RANGE_PREV}
   AND ${PT}
@@ -694,13 +736,17 @@ LIMIT 500`,
     params: ['from', 'to', 'yoy_from', 'yoy_to', 'pt', 'branch'],
     sql: `SELECT
     toFloat64(sumIf(net, ${CUR}))          AS net_cur,
-    toFloat64(sumIf(net, ${YOY}))          AS net_yoy,
     toFloat64(sumIf(cogs, ${CUR}))         AS cogs_cur,
-    toFloat64(sumIf(cogs, ${YOY}))         AS cogs_yoy,
     toFloat64(sumIf(net - cogs, ${CUR}))   AS gm_cur,
-    toFloat64(sumIf(net - cogs, ${YOY}))   AS gm_yoy,
     sumIf(trx_count, ${CUR})               AS trx_cur,
-    sumIf(trx_count, ${YOY})               AS trx_yoy
+    toFloat64(sumIf(net, ${CUR} AND ${YOY_PAIR}))        AS net_cmp,
+    toFloat64(sumIf(cogs, ${CUR} AND ${YOY_PAIR}))       AS cogs_cmp,
+    toFloat64(sumIf(net - cogs, ${CUR} AND ${YOY_PAIR})) AS gm_cmp,
+    sumIf(trx_count, ${CUR} AND ${YOY_PAIR})             AS trx_cmp,
+    toFloat64(sumIf(net, ${YOY} AND ${YOY_PAIR}))        AS net_yoy,
+    toFloat64(sumIf(cogs, ${YOY} AND ${YOY_PAIR}))       AS cogs_yoy,
+    toFloat64(sumIf(net - cogs, ${YOY} AND ${YOY_PAIR})) AS gm_yoy,
+    sumIf(trx_count, ${YOY} AND ${YOY_PAIR})             AS trx_yoy
 FROM efn_insight.v_esb_sales_branch_daily
 WHERE ${CUR_OR_YOY}
   AND ${PT}
@@ -727,7 +773,8 @@ LIMIT 500`,
        toFloat64(sumIf(net - cogs, ${CUR})) AS gm,
        ${GM_PCT(CUR)}                       AS gm_pct,
        sumIf(trx_count, ${CUR})             AS trx,
-       toFloat64(sumIf(net, ${YOY}))        AS net_yoy
+       toFloat64(sumIf(net, ${CUR} AND ${YOY_PAIR})) AS net_cmp,
+       toFloat64(sumIf(net, ${YOY} AND ${YOY_PAIR})) AS net_yoy
 FROM efn_insight.v_esb_sales_branch_daily
 WHERE ${CUR_OR_YOY}
   AND ${PT}
@@ -755,9 +802,10 @@ LIMIT 500`,
        toFloat64(sumIf(net, ${CUR}))        AS net_sum,
        toFloat64(sumIf(net - cogs, ${CUR})) AS gm,
        ${GM_PCT(CUR)}                       AS gm_pct,
-       toFloat64(sumIf(net, ${YOY}))        AS net_yoy,
-       if(sumIf(net, ${YOY}) <= 0, NULL,
-          (toFloat64(sumIf(net, ${CUR})) - toFloat64(sumIf(net, ${YOY}))) / toFloat64(sumIf(net, ${YOY})) * 100) AS growth_pct
+       toFloat64(sumIf(net, ${YOY} AND ${YOY_PAIR})) AS net_yoy,
+       if(sumIf(net, ${YOY} AND ${YOY_PAIR}) <= 0, NULL,
+          (toFloat64(sumIf(net, ${CUR} AND ${YOY_PAIR})) - toFloat64(sumIf(net, ${YOY} AND ${YOY_PAIR})))
+          / toFloat64(sumIf(net, ${YOY} AND ${YOY_PAIR})) * 100) AS growth_pct
 FROM efn_insight.v_esb_sales_branch_daily
 WHERE ${CUR_OR_YOY}
   AND ${PT}
@@ -851,6 +899,163 @@ FROM efn_insight.v_esb_branch_list
 WHERE ${PT} AND is_store = 1 AND active = 1
 ORDER BY brand, branch_name
 LIMIT 500`,
+  },
+
+  // ---------- G69: penjualan level struk ESB OMS (brand PB; view `v_esb_oms_*`, kontrak docs/04 §33.5) ----------
+  // Semua view OMS kelas BR (punya brand + branch_id): cakupan cabang memakai makro BR yang sama dengan view BR lain.
+  foms_freshness: {
+    // Per cabang, hanya hari ini; label "data per HH:MM WIB" = waktu tarik terakhir terbaru di cabang terpilih/terlihat.
+    params: ['pt', 'branch'],
+    // last_finished_at = DateTime64 UTC -> WIB; maxOrNull: tanpa baris hari ini = NULL (max() memberi 1970-01-01).
+    sql: `SELECT toString(toTimeZone(maxOrNull(last_finished_at), 'Asia/Jakarta')) AS finished_at
+FROM efn_insight.v_esb_oms_freshness
+WHERE ${PT}
+  AND ${BR}`,
+  },
+  foms_hourly: {
+    // Per jam x kanal (visit purpose) untuk hari acuan; status selesai saja (diatur di view). Dijumlahkan lintas cabang terpilih.
+    params: ['ref_day', 'pt', 'branch'],
+    sql: `SELECT hour, visit_purpose_name AS channel_name, sum(bills) AS bills_sum, sum(pax) AS pax_sum,
+       toFloat64(sum(gross_sales)) AS gross_sum, toFloat64(sum(net_sales)) AS net_sum, toFloat64(sum(items)) AS items_sum
+FROM efn_insight.v_esb_oms_hourly
+WHERE sales_date = {ref_day:Date}
+  AND ${PT}
+  AND ${BR}
+GROUP BY hour, channel_name
+ORDER BY hour, channel_name
+LIMIT 1000`,
+  },
+  foms_fin_hourly: {
+    // Terjual per jam per produk FIN. product_key view = kode produk polos (= v_esb_flow_daily.product_code); brand dibawa terpisah.
+    params: ['ref_day', 'pt', 'branch', 'product'],
+    // uom = satuan resep; non-EA tidak sebanding dengan pasokan Core (EA), ditandai di lib/oms-vm.ts.
+    sql: `SELECT brand, product_key, uom, any(product_name) AS product_label, hour, toFloat64(sum(qty_fin)) AS qty_sum
+FROM efn_insight.v_esb_oms_fin_hourly
+WHERE sales_date = {ref_day:Date}
+  AND ${PT}
+  AND ${BR}
+  AND (empty({product:Array(String)}) OR has({product:Array(String)}, concat(brand, ':', product_key)))
+GROUP BY brand, product_key, uom, hour
+ORDER BY brand, product_key, uom, hour
+LIMIT 5000`,
+  },
+  foms_fin_supply: {
+    // Pasokan toko hari acuan per produk FIN dari mart Core (definisi sama dengan sell-through /flow: SUPPLY).
+    params: ['ref_day', 'pt', 'branch', 'product'],
+    sql: `SELECT concat(brand, ':', product_code) AS product_key, any(product_name) AS product_label,
+       toFloat64(sum(${SUPPLY})) AS supply_qty, toFloat64(sum(store_prod)) AS store_prod_qty
+FROM efn_insight.v_esb_flow_daily
+WHERE day = {ref_day:Date}
+  AND ${PT}
+  AND ${BR}
+  AND ${PR}
+  AND ${SALES_BRANCH}
+GROUP BY product_key
+LIMIT 2000`,
+  },
+  foms_fin_quality: {
+    // Qty menu tak terpetakan per cabang-hari; porsi = Σunmapped_qty / Σmenu_qty x 100 dihitung di lib/oms-vm.ts (unmappedSharePct).
+    params: ['ref_day', 'pt', 'branch'],
+    sql: `SELECT toFloat64(unmapped_qty) AS unmapped_qty_f, toFloat64(menu_qty) AS menu_qty_f
+FROM efn_insight.v_esb_oms_fin_mapping_quality
+WHERE sales_date = {ref_day:Date}
+  AND ${PT}
+  AND ${BR}
+LIMIT 500`,
+  },
+
+  // ---------- G70 (docs/04 §34): Anomali Penjualan (/anomalies; brand dengan data OMS; view kelas BR `v_esb_oms_anom_*`) ----------
+  // Kontrak view = docs/04 §34 + infra/clickhouse/init/29-g70-esb-oms-anomaly.sql. Alias kolom dipertahankan agar cocok dengan
+  // lib/table-defs.ts (mis. retail_sc.sales_date → esb_sales_date, payment_gap.group_sales_num → parent_sales_num).
+  anom_summary: {
+    // Ringkasan per kind pada rentang tanggal: jumlah item dan nilai. bill_seq_gap = info (severity), bukan peringatan.
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT kind, severity, toFloat64(sum(items)) AS items_sum, toFloat64(sum(amount)) AS amount_sum
+FROM efn_insight.v_esb_oms_anomaly_daily
+WHERE ${DAY_RANGE}
+  AND ${PT}
+  AND ${BR}
+GROUP BY kind, severity
+ORDER BY kind
+LIMIT 20`,
+  },
+  anom_branch_day: {
+    // Satu baris per cabang-hari-kind (ringkasan view harian); tabel utama halaman.
+    params: ['from', 'to', 'pt', 'branch'],
+    // QA G70: alias bukan `day` (alias String menimpa kolom Date di WHERE ClickHouse).
+    sql: `SELECT brand, company_code, branch_id, branch_name, toString(day) AS day_str, kind, severity,
+       toFloat64(items) AS items, toFloat64(amount) AS amount
+FROM efn_insight.v_esb_oms_anomaly_daily
+WHERE ${DAY_RANGE}
+  AND ${PT}
+  AND ${BR}
+ORDER BY day DESC, branch_name, kind
+LIMIT 3000`,
+  },
+  anom_date_shift: {
+    // Struk final yang salesDate ESB-nya beda dari hari bisnis (sales_ts_in - 4 jam). Rentang = hari bisnis.
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, sales_num, bill_num,
+       toString(esb_sales_date) AS esb_sales_date_str, toString(business_date) AS business_date_str,
+       toString(toTimeZone(sales_ts_in, 'Asia/Jakarta')) AS ts_in, toString(toTimeZone(sales_ts_out, 'Asia/Jakarta')) AS ts_out,
+       visit_purpose_name, toFloat64(grand_total) AS grand_total, toFloat64(payment_total) AS payment_total
+FROM efn_insight.v_esb_oms_anom_date_shift
+WHERE business_date BETWEEN {from:Date} AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+ORDER BY business_date DESC, branch_name, bill_num
+LIMIT 5000`,
+  },
+  anom_retail_sc: {
+    // Baris retail (kategori retail brand) yang terkena service charge. Rentang = salesDate ESB (sama dengan ringkasan harian).
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, sales_num, bill_num, toString(sales_date) AS esb_sales_date, line_no,
+       menu_code, menu_name, menu_category_name, toFloat64(qty) AS qty, toFloat64(price) AS price,
+       toFloat64(other_tax_pct) AS other_tax_pct, toFloat64(sc_value) AS sc_value, sc_estimated,
+       toFloat64(tax_on_sc) AS tax_on_sc, toFloat64(over_total) AS over_total
+FROM efn_insight.v_esb_oms_anom_retail_sc
+WHERE sales_date BETWEEN {from:Date} AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+ORDER BY sales_date DESC, branch_name, bill_num, line_no
+LIMIT 5000`,
+  },
+  anom_summary_gap: {
+    // Selisih jumlah struk / grand total OMS vs ringkasan ESB per cabang-hari (turunan v_esb_oms_recon_daily).
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, toString(sales_date) AS sales_date_str,
+       toFloat64(bills_oms) AS bills_oms, toFloat64(bills_summary) AS bills_summary,
+       toFloat64(grand_total_oms) AS grand_total_oms, toFloat64(grand_total_summary) AS grand_total_summary
+FROM efn_insight.v_esb_oms_anom_summary_gap
+WHERE sales_date BETWEEN {from:Date} AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+ORDER BY sales_date DESC, branch_name
+LIMIT 5000`,
+  },
+  anom_payment_gap: {
+    // Grup pembayaran (induk + anak parentLinkSalesNum) yang total tagihan dan pembayarannya tidak sama.
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, toString(sales_date) AS sales_date_str, group_sales_num AS parent_sales_num,
+       toFloat64(bills) AS bills_n, toFloat64(grand_total_sum) AS grand_total, toFloat64(payment_total_sum) AS payment_total
+FROM efn_insight.v_esb_oms_anom_payment_gap
+WHERE sales_date BETWEEN {from:Date} AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+ORDER BY sales_date DESC, branch_name, group_sales_num
+LIMIT 5000`,
+  },
+  anom_bill_seq_gap: {
+    // Info: nomor urut struk yang hilang. Dibaca dari ringkasan harian (satu baris per cabang-hari; items = jumlah nomor hilang).
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, toString(day) AS day_str, toFloat64(items) AS items
+FROM efn_insight.v_esb_oms_anomaly_daily
+WHERE kind = 'bill_seq_gap'
+  AND ${DAY_RANGE}
+  AND ${PT}
+  AND ${BR}
+ORDER BY day DESC, branch_name
+LIMIT 5000`,
   },
 
   // ---------- G52: Marketing F&B (/fnb/marketing) ----------
@@ -974,6 +1179,409 @@ WHERE ${PT}
 GROUP BY company_code, product_code
 ORDER BY yhat_sum DESC
 LIMIT 20`,
+  },
+
+  // ---------- Tahun lalu vs sekarang (/yoy, 24 Nov 2026; init/23-insight-yoy.sql) ----------
+  // (tambahan) Pembanding = rentang yang sama digeser 364 hari (hari dalam minggu sama). Hanya pasangan cabang-hari yang
+  // slice penjualannya selesai di KEDUA sisi (YOY_PAIR); hari yang belum lengkap (mis. 17 Nov 2026) dikeluarkan di dua sisi.
+  yoy_branch: {
+    params: ['from', 'to', 'yoy_from', 'yoy_to', 'pt', 'branch'],
+    sql: `SELECT x.brand AS brand, x.branch_id AS branch_id, any(x.b_name) AS branch_name, any(x.c_code) AS company_code,
+       toFloat64(sumIf(x.v_net, x.cur = 1)) AS net_cur, toFloat64(sumIf(x.v_net, x.cur = 0)) AS net_ly,
+       toFloat64(sumIf(x.v_gross, x.cur = 1)) AS gross_cur, toFloat64(sumIf(x.v_gross, x.cur = 0)) AS gross_ly,
+       toFloat64(sumIf(x.v_disc, x.cur = 1)) AS disc_cur, toFloat64(sumIf(x.v_disc, x.cur = 0)) AS disc_ly,
+       toFloat64(sumIf(x.v_cogs, x.cur = 1)) AS cogs_cur, toFloat64(sumIf(x.v_cogs, x.cur = 0)) AS cogs_ly,
+       toFloat64(sumIf(x.v_trx, x.cur = 1)) AS trx_cur, toFloat64(sumIf(x.v_trx, x.cur = 0)) AS trx_ly,
+       countIf(x.cur = 1 AND x.v_net > 0) AS days_cur, countIf(x.cur = 0 AND x.v_net > 0) AS days_ly,
+       toString(any(f.first_sale)) AS first_sale
+FROM
+(
+    SELECT brand, branch_id, branch_name AS b_name, company_code AS c_code, net AS v_net, gross AS v_gross,
+           discount AS v_disc, cogs AS v_cogs, trx_count AS v_trx, toUInt8(sales_date >= {from:Date}) AS cur
+    FROM efn_insight.v_esb_sales_branch_daily
+    WHERE ${CUR_OR_YOY}
+      AND ${PT}
+      AND ${BR}
+      AND ${SALES_BRANCH}
+      AND ${YOY_PAIR}
+) AS x
+LEFT JOIN
+(
+    SELECT brand, branch_id, min(sales_date) AS first_sale
+    FROM efn_insight.v_esb_sales_branch_daily
+    WHERE ${PT} AND net > 0
+    GROUP BY brand, branch_id
+) AS f ON f.brand = x.brand AND f.branch_id = x.branch_id
+GROUP BY x.brand, x.branch_id
+ORDER BY net_cur DESC
+LIMIT 500`,
+  },
+  yoy_daily: {
+    params: ['from', 'to', 'yoy_from', 'yoy_to', 'pt', 'branch'],
+    sql: `SELECT toString(if(sales_date >= {from:Date}, sales_date, sales_date + 364)) AS day, brand, branch_id,
+       toFloat64(sumIf(net, sales_date >= {from:Date})) AS net_cur, toFloat64(sumIf(net, sales_date < {from:Date})) AS net_ly,
+       toFloat64(sumIf(trx_count, sales_date >= {from:Date})) AS trx_cur,
+       toFloat64(sumIf(trx_count, sales_date < {from:Date})) AS trx_ly
+FROM efn_insight.v_esb_sales_branch_daily
+WHERE ${CUR_OR_YOY}
+  AND ${PT}
+  AND ${BR}
+  AND ${SALES_BRANCH}
+  AND ${YOY_PAIR}
+GROUP BY day, brand, branch_id
+ORDER BY day
+LIMIT 20000`,
+  },
+  yoy_gaps: {
+    params: ['from', 'to', 'yoy_from', 'yoy_to', 'pt', 'branch'],
+    sql: `SELECT toString(g.d) AS day, toUInt32(countIf(g.c = 1 AND g.l = 0)) AS miss_ly, toUInt32(countIf(g.c = 0 AND g.l = 1)) AS miss_cur
+FROM
+(
+    SELECT u.brand AS brand, u.branch_id AS branch_id, u.d AS d, max(u.src_c) AS c, max(u.src_l) AS l
+    FROM
+    (
+        SELECT brand, branch_id, day AS d, toUInt8(1) AS src_c, toUInt8(0) AS src_l
+        FROM efn_insight.v_esb_sales_done_day
+        WHERE ${PT} AND ${BR} AND day BETWEEN {from:Date} AND {to:Date}
+        UNION ALL
+        SELECT brand, branch_id, day + 364 AS d, toUInt8(0) AS src_c, toUInt8(1) AS src_l
+        FROM efn_insight.v_esb_sales_done_day
+        WHERE ${PT} AND ${BR} AND day BETWEEN {yoy_from:Date} AND {yoy_to:Date}
+    ) AS u
+    WHERE (u.brand, u.branch_id) IN (${SALES_BRANCH_SET})
+    GROUP BY u.brand, u.branch_id, u.d
+) AS g
+GROUP BY g.d
+HAVING miss_ly + miss_cur > 0
+ORDER BY g.d
+LIMIT 400`,
+  },
+  yoy_menu: {
+    params: ['from', 'to', 'yoy_from', 'yoy_to', 'pt', 'branch', 'cat'],
+    sql: `SELECT menu_name, anyIf(menu_category, menu_category != '') AS category,
+       toFloat64(sumIf(qty_paid, sales_date >= {from:Date})) AS qty_paid_cur, toFloat64(sumIf(qty_paid, sales_date < {from:Date})) AS qty_paid_ly,
+       toFloat64(sumIf(gross_paid, sales_date >= {from:Date})) AS gross_paid_cur, toFloat64(sumIf(gross_paid, sales_date < {from:Date})) AS gross_paid_ly,
+       toFloat64(sumIf(disc_paid, sales_date >= {from:Date})) AS disc_paid_cur, toFloat64(sumIf(disc_paid, sales_date < {from:Date})) AS disc_paid_ly,
+       toFloat64(sumIf(cogs_paid, sales_date >= {from:Date})) AS cogs_paid_cur, toFloat64(sumIf(cogs_paid, sales_date < {from:Date})) AS cogs_paid_ly,
+       toFloat64(sumIf(qty_free, sales_date >= {from:Date})) AS qty_free_cur, toFloat64(sumIf(qty_free, sales_date < {from:Date})) AS qty_free_ly,
+       toFloat64(sumIf(cogs_free, sales_date >= {from:Date})) AS cogs_free_cur, toFloat64(sumIf(cogs_free, sales_date < {from:Date})) AS cogs_free_ly,
+       toFloat64(sumIf(qty_pkg, sales_date >= {from:Date})) AS qty_pkg_cur, toFloat64(sumIf(qty_pkg, sales_date < {from:Date})) AS qty_pkg_ly,
+       toFloat64(sumIf(cogs_pkg, sales_date >= {from:Date})) AS cogs_pkg_cur, toFloat64(sumIf(cogs_pkg, sales_date < {from:Date})) AS cogs_pkg_ly,
+       toFloat64(sumIf(pkg_gross, sales_date >= {from:Date})) AS pkg_gross_cur, toFloat64(sumIf(pkg_gross, sales_date < {from:Date})) AS pkg_gross_ly,
+       toFloat64(sumIf(pkg_disc, sales_date >= {from:Date})) AS pkg_disc_cur, toFloat64(sumIf(pkg_disc, sales_date < {from:Date})) AS pkg_disc_ly
+FROM efn_insight.v_esb_menu_econ_daily
+WHERE ${CUR_OR_YOY}
+  AND ${PT}
+  AND ${BR}
+  AND ${CAT}
+  AND ${SALES_BRANCH}
+  AND ${YOY_PAIR}
+GROUP BY menu_name
+ORDER BY gross_paid_cur + pkg_gross_cur DESC
+LIMIT 3000`,
+  },
+
+  // ---------- G68: /pnl (view kelas PT; basis = angka laporan ESB; scope 'branch' = per cabang, 'brand' = total brand) ----------
+  pnl_kpi: {
+    params: ['m_from', 'm_to', 'yoy_from', 'yoy_to', 'pt', 'branch'],
+    sql: `SELECT
+    ${PL_SUM('net_sales', PL_CUR)} AS net_sales,
+    ${PL_SUM('gross_profit', PL_CUR)} AS gross_profit,
+    ${PL_SUM('opex', PL_CUR)} AS opex,
+    ${PL_SUM('ebitda', PL_CUR)} AS ebitda,
+    ${PL_SUM('net_profit', PL_CUR)} AS net_profit,
+    ${PL_SUM('net_sales', PL_LY)} AS net_sales_ly,
+    ${PL_SUM('gross_profit', PL_LY)} AS gross_profit_ly,
+    ${PL_SUM('opex', PL_LY)} AS opex_ly,
+    ${PL_SUM('ebitda', PL_LY)} AS ebitda_ly,
+    ${PL_SUM('net_profit', PL_LY)} AS net_profit_ly,
+    toUInt32(uniqExactIf(branch_id, ${PL_CUR})) AS branches,
+    toUInt32(uniqExactIf(period_month, ${PL_LY})) AS ly_months
+FROM efn_insight.v_esb_pl_monthly
+WHERE (${PL_CUR} OR ${PL_LY})
+  AND ${PL_SUMMARY_BRANCH}
+  AND ${PT}
+  AND ${BR}`,
+  },
+  pnl_trend_monthly: {
+    params: ['m_from', 'm_to', 'pt', 'branch'],
+    sql: `SELECT period_month,
+    ${PL_SUM('net_sales')} AS net_sales,
+    ${PL_SUM('gross_profit')} AS gross_profit,
+    ${PL_SUM('ebitda')} AS ebitda,
+    ${PL_SUM('net_profit')} AS net_profit,
+    max(is_partial) AS partial_month
+FROM efn_insight.v_esb_pl_monthly
+WHERE ${PL_CUR}
+  AND ${PL_SUMMARY_BRANCH}
+  AND ${PT}
+  AND ${BR}
+GROUP BY period_month
+ORDER BY period_month
+LIMIT 60`,
+  },
+  pnl_statement: {
+    // Pos ringkasan per bulan untuk dua scope; baris `brand` hanya muncul bila filter cabang kosong (branch_id brand = 0).
+    // "Tidak teralokasi ke outlet" = brand - jumlah cabang, dihitung di lib/pnl.ts.
+    params: ['m_from', 'm_to', 'pt', 'branch'],
+    sql: `SELECT period_month, scope, section, toFloat64(sum(amount)) AS amount_sum
+FROM efn_insight.v_esb_pl_monthly
+WHERE ${PL_CUR}
+  AND line_type = 'summary'
+  AND ${PT}
+  AND ${BR}
+GROUP BY period_month, scope, section
+ORDER BY period_month, section
+LIMIT 5000`,
+  },
+  pnl_branch_rank: {
+    params: ['m_from', 'm_to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, any(branch_name) AS branch_label,
+    ${PL_SUM('net_sales')} AS net_sales,
+    ${PL_SUM('gross_profit')} AS gross_profit,
+    ${PL_SUM('ebitda')} AS ebitda,
+    ${PL_SUM('net_profit')} AS net_profit
+FROM efn_insight.v_esb_pl_monthly
+WHERE ${PL_CUR}
+  AND ${PL_SUMMARY_BRANCH}
+  AND ${PT}
+  AND ${BR}
+GROUP BY brand, company_code, branch_id
+ORDER BY net_sales DESC
+LIMIT 500`,
+  },
+  pnl_accounts: {
+    // Akun per seksi untuk periode; 50 teratas (menurut nilai mutlak) per seksi. Drill seksi = filter kolom di tabel.
+    params: ['m_from', 'm_to', 'pt', 'branch'],
+    sql: `SELECT section, account_no, any(account_name) AS account_label, toFloat64(sum(amount)) AS amount_sum
+FROM efn_insight.v_esb_pl_monthly
+WHERE ${PL_CUR}
+  AND line_type = 'account'
+  AND scope = 'branch'
+  AND ${PT}
+  AND ${BR}
+GROUP BY section, account_no
+ORDER BY section, abs(amount_sum) DESC
+LIMIT 50 BY section
+LIMIT 600`,
+  },
+
+  // ---------- G68: /waste (view kelas PT; nilai = HPP jurnal item; qty per satuan, tidak dijumlah lintas satuan) ----------
+  waste_kpi: {
+    // Waste dan pemakaian internal selalu dua KPI tetap (filter `uclass` hanya untuk tren, rincian, dan produk).
+    params: ['from', 'to', 'prev_from', 'prev_to', 'pt', 'branch'],
+    sql: `SELECT
+    toFloat64(sumIf(value_net, usage_class = 'waste' AND journal_date >= {from:Date}))        AS waste_cur,
+    toFloat64(sumIf(value_net, usage_class = 'waste' AND journal_date <= {prev_to:Date}))     AS waste_prev,
+    toFloat64(sumIf(value_net, usage_class = 'internal_use' AND journal_date >= {from:Date}))    AS internal_cur,
+    toFloat64(sumIf(value_net, usage_class = 'internal_use' AND journal_date <= {prev_to:Date})) AS internal_prev,
+    (SELECT toFloat64(sumIf(net, sales_date >= {from:Date}))
+       FROM efn_insight.v_esb_sales_branch_daily
+      WHERE ${SALES_RANGE_PREV} AND ${PT} AND ${BR}) AS net_cur,
+    (SELECT toFloat64(sumIf(net, sales_date <= {prev_to:Date}))
+       FROM efn_insight.v_esb_sales_branch_daily
+      WHERE ${SALES_RANGE_PREV} AND ${PT} AND ${BR}) AS net_prev
+FROM efn_insight.v_esb_item_usage_daily
+WHERE ${U_RANGE_PREV}
+  AND ${PT}
+  AND ${BR}`,
+  },
+  waste_trend: {
+    // weekly = 1 bila rentang > 62 hari: dikelompokkan per minggu (Senin).
+    params: ['from', 'to', 'weekly', 'pt', 'branch', 'uclass'],
+    sql: `SELECT if({weekly:UInt8} = 1, toStartOfWeek(journal_date, 1), journal_date) AS bucket, usage_class,
+       toFloat64(sum(value_net)) AS value_sum
+FROM efn_insight.v_esb_item_usage_daily
+WHERE ${U_RANGE}
+  AND ${PT}
+  AND ${BR}
+  AND ${U_CLASS}
+GROUP BY bucket, usage_class
+ORDER BY bucket, usage_class
+LIMIT 5000`,
+  },
+  waste_by_purpose: {
+    // docs = jumlah dokumen per hari x cabang x purpose (uniqExact per grup view); aman dijumlah lintas hari/cabang, tidak lintas purpose.
+    params: ['from', 'to', 'pt', 'branch', 'uclass'],
+    sql: `SELECT usage_class, purpose_name, toFloat64(sum(value_net)) AS value_sum, sum(docs) AS docs_sum
+FROM efn_insight.v_esb_item_usage_daily
+WHERE ${U_RANGE}
+  AND ${PT}
+  AND ${BR}
+  AND ${U_CLASS}
+GROUP BY usage_class, purpose_name
+ORDER BY value_sum DESC
+LIMIT 200`,
+  },
+  waste_branch_rank: {
+    // Dua sumber digabung UNION ALL lalu dijumlah per cabang: pemakaian (waste, pemakaian internal) dan penjualan bersih.
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, any(label) AS branch_label,
+       toFloat64(sum(w)) AS waste_value,
+       toFloat64(sum(i)) AS internal_value,
+       toFloat64(sum(n)) AS net_sum,
+       if(sum(n) <= 0, NULL, toFloat64(sum(w)) / toFloat64(sum(n)) * 100) AS waste_pct_net
+FROM
+(
+    SELECT brand, company_code, branch_id, branch_name AS label,
+           if(usage_class = 'waste', toFloat64(value_net), toFloat64(0)) AS w,
+           if(usage_class = 'internal_use', toFloat64(value_net), toFloat64(0)) AS i,
+           toFloat64(0) AS n
+    FROM efn_insight.v_esb_item_usage_daily
+    WHERE ${U_RANGE} AND ${PT} AND ${BR}
+    UNION ALL
+    SELECT brand, company_code, branch_id, branch_name AS label,
+           toFloat64(0) AS w, toFloat64(0) AS i, toFloat64(net) AS n
+    FROM efn_insight.v_esb_sales_branch_daily
+    WHERE ${SALES_RANGE} AND ${PT} AND ${BR}
+)
+GROUP BY brand, company_code, branch_id
+HAVING sum(w) != 0 OR sum(i) != 0
+ORDER BY waste_value DESC
+LIMIT 500`,
+  },
+  waste_top_products: {
+    // View bulanan: bulan penuh yang tersentuh rentang (awal bulan `from` s.d. `to`); qty per satuan.
+    params: ['from', 'to', 'pt', 'branch', 'uclass'],
+    sql: `SELECT brand, product_code, any(product_name) AS name_text, uom,
+       toFloat64(sum(qty_out)) AS qty_sum, toFloat64(sum(value_net)) AS value_sum
+FROM efn_insight.v_esb_item_usage_product_monthly
+WHERE month BETWEEN toStartOfMonth({from:Date}) AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+  AND ${U_CLASS}
+GROUP BY brand, product_code, uom
+ORDER BY value_sum DESC
+LIMIT 50`,
+  },
+
+  // ---------- G68: /fill-rate (view kelas PT; kohort tanggal permintaan; hanya baris matang & dihitung, §32.6.1) ----------
+  fr_kpi: {
+    params: ['from', 'to', 'prev_from', 'prev_to', 'pt', 'branch', 'supplier'],
+    sql: `SELECT
+    ${F_PCT('line_ratio_sum', 'lines', F_CUR)}  AS fill_rate_line_cur,
+    ${F_PCT('line_ratio_sum', 'lines', F_PREV)} AS fill_rate_line_prev,
+    ${F_PCT('lines_full', 'lines', F_CUR)}      AS pct_lines_full_cur,
+    ${F_PCT('lines_full', 'lines', F_PREV)}     AS pct_lines_full_prev,
+    ${F_PCT('requests_full', 'requests', F_CUR)}  AS pct_requests_full_cur,
+    ${F_PCT('requests_full', 'requests', F_PREV)} AS pct_requests_full_prev,
+    ${F_AVG_LEAD(F_CUR)}  AS avg_lead_days_cur,
+    ${F_AVG_LEAD(F_PREV)} AS avg_lead_days_prev,
+    toFloat64(sumIf(lines, ${F_CUR}))  AS lines_cur,
+    toFloat64(sumIf(lines, ${F_PREV})) AS lines_prev,
+    toFloat64(sumIf(requests, ${F_CUR})) AS requests_cur,
+    toFloat64(sumIf(lines_open, ${F_CUR})) AS lines_open_cur,
+    toFloat64(sumIf(lines_uom_mismatch, ${F_CUR})) AS lines_uom_mismatch_cur
+FROM efn_insight.v_esb_fill_rate_daily
+WHERE ${F_RANGE_PREV}
+  AND ${PT}
+  AND ${BR}
+  AND ${F_SUPPLIER}`,
+  },
+  fr_trend_weekly: {
+    params: ['from', 'to', 'pt', 'branch', 'supplier'],
+    sql: `SELECT toStartOfWeek(transfer_date, 1) AS week_start,
+       if(sum(lines) = 0, NULL, toFloat64(sum(line_ratio_sum)) / toFloat64(sum(lines)) * 100) AS fill_rate_line,
+       if(sum(lines) = 0, NULL, toFloat64(sum(lines_full)) / toFloat64(sum(lines)) * 100) AS pct_lines_full,
+       toFloat64(sum(lines)) AS lines_sum
+FROM efn_insight.v_esb_fill_rate_daily
+WHERE ${F_RANGE}
+  AND ${PT}
+  AND ${BR}
+  AND ${F_SUPPLIER}
+GROUP BY week_start
+ORDER BY week_start
+LIMIT 200`,
+  },
+  fr_by_outlet: {
+    params: ['from', 'to', 'pt', 'branch', 'supplier'],
+    sql: `SELECT brand, company_code, branch_id, any(branch_name) AS branch_label,
+       toFloat64(sum(requests)) AS requests_sum,
+       toFloat64(sum(lines)) AS lines_sum,
+       if(sum(lines) = 0, NULL, toFloat64(sum(line_ratio_sum)) / toFloat64(sum(lines)) * 100) AS fill_rate_line,
+       if(sum(lines) = 0, NULL, toFloat64(sum(lines_full)) / toFloat64(sum(lines)) * 100) AS pct_lines_full,
+       toFloat64(sum(lines_zero)) AS lines_zero_sum
+FROM efn_insight.v_esb_fill_rate_daily
+WHERE ${F_RANGE}
+  AND ${PT}
+  AND ${BR}
+  AND ${F_SUPPLIER}
+GROUP BY brand, company_code, branch_id
+ORDER BY fill_rate_line ASC NULLS LAST
+LIMIT 500`,
+  },
+  fr_by_supplier: {
+    params: ['from', 'to', 'pt', 'branch', 'supplier'],
+    sql: `SELECT brand, supplier_branch_id, any(supplier_name) AS supplier_label,
+       toFloat64(sum(lines)) AS lines_sum,
+       if(sum(lines) = 0, NULL, toFloat64(sum(line_ratio_sum)) / toFloat64(sum(lines)) * 100) AS fill_rate_line,
+       if(sum(lead_days_n) = 0, NULL, toFloat64(sum(lead_days_sum)) / toFloat64(sum(lead_days_n))) AS avg_lead_days
+FROM efn_insight.v_esb_fill_rate_daily
+WHERE ${F_RANGE}
+  AND ${PT}
+  AND ${BR}
+  AND ${F_SUPPLIER}
+GROUP BY brand, supplier_branch_id
+ORDER BY fill_rate_line ASC NULLS LAST
+LIMIT 100`,
+  },
+  fr_suppliers: {
+    // (tambahan) opsi filter Pemasok: pemasok yang punya permintaan matang pada rentang/PT/cabang terpilih (tanpa filter pemasok).
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, supplier_branch_id, any(supplier_name) AS supplier_label
+FROM efn_insight.v_esb_fill_rate_daily
+WHERE ${F_RANGE}
+  AND ${PT}
+  AND ${BR}
+GROUP BY brand, supplier_branch_id
+ORDER BY supplier_label
+LIMIT 200`,
+  },
+  fr_top_short_products: {
+    // View bulanan: bulan penuh yang tersentuh rentang. Fill rate qty hanya per produk x satuan (sent_capped / request_qty).
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, product_code, any(product_name) AS name_text, uom,
+       toFloat64(sum(request_qty)) AS request_sum,
+       toFloat64(sum(qty_sent)) AS sent_sum,
+       if(sum(request_qty) <= 0, NULL, toFloat64(sum(sent_capped)) / toFloat64(sum(request_qty)) * 100) AS fill_rate_qty,
+       toFloat64(sum(request_qty)) - toFloat64(sum(sent_capped)) AS short_qty
+FROM efn_insight.v_esb_fill_rate_product_monthly
+WHERE month BETWEEN toStartOfMonth({from:Date}) AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+GROUP BY brand, product_code, uom
+ORDER BY short_qty DESC
+LIMIT 50`,
+  },
+
+  // ---------- Margin bahan (/margin-bahan, G67, docs/04 §31; init/24-margin-bahan.sql) ----------
+  // Wrapper `efn_insight.v_esb_*_monthly` = kolom mart tanpa _version, versi terakhir per brand, row policy kelas PT.
+  // Hanya parameter `pt` (jendela bulan ditentukan job refresh, bukan filter tanggal halaman).
+  mb_group_monthly: {
+    params: ['pt'],
+    // Tanpa alias bernama sama dengan kolom (alias siklik di ClickHouse); Date keluar sebagai 'YYYY-MM-DD', angka dikonversi di halaman.
+    sql: `SELECT brand, company_code, month, ing_group, basket_value, base_value
+FROM efn_insight.v_esb_ing_group_monthly
+WHERE ${PT}
+ORDER BY month, ing_group
+LIMIT 5000`,
+  },
+  mb_price_monthly: {
+    // Kolom dipangkas ke yang dipakai halaman (tanpa receipt_qty/value/price/price_4m) agar muatan kecil.
+    params: ['pt'],
+    sql: `SELECT brand, company_code, month, product_code, product_name, ing_group, uom, idx, usage_value
+FROM efn_insight.v_esb_ing_price_monthly
+WHERE ${PT}
+ORDER BY brand, product_code, month
+LIMIT 40000`,
+  },
+  mb_menu_monthly: {
+    params: ['pt'],
+    sql: `SELECT brand, company_code, month, menu_name, menu_category, qty, net, cogs, bom_matched, cost_idx, leaf_coverage
+FROM efn_insight.v_esb_menu_cost_monthly
+WHERE ${PT}
+ORDER BY brand, menu_name, month
+LIMIT 30000`,
   },
 } as const satisfies Record<string, QueryDef>;
 

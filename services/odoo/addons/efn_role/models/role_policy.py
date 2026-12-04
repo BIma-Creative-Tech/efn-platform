@@ -43,6 +43,10 @@ SENSITIVE_GROUP_XMLIDS = (
     "efn_insight.group_insight_dc",
     "efn_insight.group_insight_marketing",
     "efn_insight_sm.group_insight_kpi_admin",
+    # SEC-228 (G66, ADR-051): planner/kepala gudang production planning bisa memicu dokumen ke ESB (ERP klien) ->
+    # penetapan manual, bukan sinkron jabatan.
+    "efn_insight.group_prodplan_planner",
+    "efn_insight.group_prodplan_warehouse",
 )
 SENSITIVE_PARAM = "efn_role.sensitive_group_xmlids"
 # E-47d (G22, L-74): parameter di atas = parameter KONTROL efn_audit (selalu diaudit walau aturan admin diarsipkan,
@@ -51,10 +55,12 @@ CONTROL_PARAM_KEYS = (SENSITIVE_PARAM,)
 XMLID_RE = re.compile(r"^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$")
 # Akun non-jabatan (docs/08 §12.2b): tidak boleh diberi peran. Opsional (modul pemilik mungkin belum terpasang).
 # E-47d (G22, L-74): + user teknis QR ponsel per PT F&B (efn_pos_bff_order).
+# G66b (docs/04 §30.17.11, ADR-051 A1): + user teknis provisioning identitas ESB (prodplan).
 TECHNICAL_GROUP_XMLIDS = (
     "efn_online_order.group_online_channel",
     "efn_pos_kds.group_kds_device",
     "efn_pos_bff_order.group_qr_bff",
+    "efn_esb_identity.group_esb_provisioner",
 )
 # Grup penanda modul ini (tanpa ACL, tanpa implied_ids) -> selalu termasuk himpunan terkelola.
 MARKER_GROUP_XMLIDS = ("efn_role.group_role_cashier", "efn_role.group_refund_approver")

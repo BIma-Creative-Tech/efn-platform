@@ -37,9 +37,11 @@ env:
     efn_online_order efn_setup_online efn_online_pos_sale efn_pos_refund_origin efn_online_pos_counter
     efn_setup_org efn_loyalty_accounting efn_l10n_id_coretax_rounding efn_role efn_region
     efn_setup_role efn_pos_bff_order efn_online_kds_bridge efn_online_transfer
-    efn_mgm_policy efn_data_ask efn_insight efn_legacy_history
+    efn_mgm_policy efn_data_ask efn_insight efn_legacy_history efn_esb_identity
     efn_demand_forecast efn_assortment efn_replenishment efn_expiry_monitor efn_setup_supermarket efn_campaign efn_insight_sm
-    efn_setup_supermarket_online
+    efn_setup_supermarket_online efn_web_home efn_setup_menu
+    efn_account_asset efn_petty_cash efn_account_reconcile efn_bank_import efn_account_batch_payment
+    efn_tax_withholding efn_account_deferred efn_account_localization
   EFN_INSTALL_ONLY_MODULES: efn_setup_security
 
 jobs:
@@ -56,15 +58,16 @@ jobs:
       api: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.api }}
       web: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.web }}
       insight: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.insight }}
+      logingateway: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs['login-gateway'] }}
       waunofficial: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs['wa-unofficial'] }}
       odoo: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.odoo }}
       python: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.python }}
-      pyservices: ${{ github.event_name == 'push' && '["ai-ocr-worker","etl","text2sql","esb-extract","esb-migrate","forecast-worker","segment-worker"]' || steps.filter.outputs.changes }}
+      pyservices: ${{ github.event_name == 'push' && '["ai-ocr-worker","etl","text2sql","esb-extract","esb-migrate","forecast-worker","segment-worker","prodplan"]' || steps.filter.outputs.changes }}
       infra: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.infra }}
     steps:
       # Tanpa checkout: pada pull_request paths-filter membaca daftar file lewat API (pull-requests: read); pada push
       # langkah ini dilewati. Tidak ada kredensial git tersimpan di job mana pun (SEC-88).
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         if: github.event_name == 'pull_request'
         id: filter
         # Perubahan ci.yml sendiri menjalankan SEMUA job di PR: workflow baru terbukti sebelum merge manual.
@@ -74,9 +77,10 @@ jobs:
             api:    ['services/api-gateway/**', 'services/odoo/addons/efn_campaign/tests/fixtures/**', 'services/segment-worker/tests/fixtures/**', '.github/workflows/ci.yml']
             web:    ['services/superapp-web/**', '.github/workflows/ci.yml']
             insight: ['services/insight-web/**', '.github/workflows/ci.yml']   # G42 dashboard Insight (docs/04 §26)
+            login-gateway: ['services/login-gateway/**', '.github/workflows/ci.yml']   # G62 halaman masuk staf (ADR-050)
             wa-unofficial: ['services/wa-unofficial/**', '.github/workflows/ci.yml']   # G50 WA tidak resmi (ADR-044)
             odoo:   ['services/odoo/**', 'scripts/check-odoo-deps.sh', '.github/workflows/ci.yml']
-            python: ['services/ai-ocr-worker/**', 'services/etl/**', 'services/text2sql/**', 'services/esb-extract/**', 'infra/clickhouse/**', 'services/forecast-worker/**', 'scripts/migration/**', 'scripts/check-py-lock.sh', 'scripts/lock-python-deps.sh', 'services/segment-worker/**', 'services/odoo/addons/efn_campaign/**', 'services/api-gateway/src/behavior/dto/**', 'infra/postgres/init/20-platform-g50a.sql', '.github/workflows/ci.yml']
+            python: ['services/ai-ocr-worker/**', 'services/etl/**', 'services/text2sql/**', 'services/esb-extract/**', 'infra/clickhouse/**', 'services/forecast-worker/**', 'scripts/migration/**', 'scripts/check-py-lock.sh', 'scripts/lock-python-deps.sh', 'services/segment-worker/**', 'services/odoo/addons/efn_campaign/**', 'services/api-gateway/src/behavior/dto/**', 'infra/postgres/init/20-platform-g50a.sql', 'services/prodplan/**', 'infra/postgres/init/23-prodplan-g66.sql', 'infra/postgres/init/24-prodplan-esb-login.sql', '.github/workflows/ci.yml']
             ai-ocr-worker: ['services/ai-ocr-worker/**', '.github/workflows/ci.yml']
             etl:           ['services/etl/**', 'services/api-gateway/src/behavior/dto/**', 'infra/postgres/init/20-platform-g50a.sql', '.github/workflows/ci.yml']
             text2sql:      ['services/text2sql/**', '.github/workflows/ci.yml']
@@ -84,6 +88,7 @@ jobs:
             segment-worker: ['services/segment-worker/**', 'services/odoo/addons/efn_campaign/**', '.github/workflows/ci.yml']     # G50 (docs/04 §28.7, ADR-047)
             esb-migrate:   ['scripts/migration/**', '.github/workflows/ci.yml']      # G43 (docs/04 §27.2)
             forecast-worker: ['services/forecast-worker/**', 'scripts/check-py-lock.sh', '.github/workflows/ci.yml']   # G44 (docs/04 §28.2, ADR-046); SEC-214 lock
+            prodplan:      ['services/prodplan/**', 'infra/postgres/init/23-prodplan-g66.sql', 'infra/postgres/init/24-prodplan-esb-login.sql', '.github/workflows/ci.yml']   # G66 (docs/04 §30, ADR-051; A1 §30.17)
             infra:  ['infra/**', 'services/**/Dockerfile', '.github/workflows/**', 'scripts/**', 'Makefile']
 
   node:
@@ -91,7 +96,8 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true' ||
-      needs.changes.outputs.insight == 'true' || needs.changes.outputs.waunofficial == 'true'
+      needs.changes.outputs.insight == 'true' || needs.changes.outputs.waunofficial == 'true' ||
+      needs.changes.outputs.logingateway == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -99,7 +105,7 @@ jobs:
       fail-fast: false
       matrix:
         # insight-web: G42 (docs/04 §26, ADR-041); wa-unofficial: G50 (ADR-044, Baileys di-pin exact + lockfile)
-        service: [api-gateway, superapp-web, insight-web, wa-unofficial]
+        service: [api-gateway, superapp-web, insight-web, wa-unofficial, login-gateway]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -110,13 +116,14 @@ jobs:
         ${{ (matrix.service == 'api-gateway' && needs.changes.outputs.api == 'true') ||
         (matrix.service == 'superapp-web' && needs.changes.outputs.web == 'true') ||
         (matrix.service == 'insight-web' && needs.changes.outputs.insight == 'true') ||
-        (matrix.service == 'wa-unofficial' && needs.changes.outputs.waunofficial == 'true') }}
+        (matrix.service == 'wa-unofficial' && needs.changes.outputs.waunofficial == 'true') ||
+        (matrix.service == 'login-gateway' && needs.changes.outputs.logingateway == 'true') }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         if: env.CHANGED == 'true'
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         if: env.CHANGED == 'true'
         # Lockfile wajib ada di setiap service (SEC-88): cache npm aktif; `npm ci` satu-satunya jalur install (gagal bila
         # package-lock.json hilang/tidak sinkron, tidak ada fallback `npm install`).
@@ -152,10 +159,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -175,7 +182,7 @@ jobs:
         run: |
           dirs=""
           for d in services/ai-ocr-worker services/etl services/text2sql services/esb-extract services/forecast-worker \
-                   services/segment-worker scripts/migration \
+                   services/segment-worker services/prodplan scripts/migration \
                    services/odoo/addons; do
             [ -d "$d" ] && dirs="$dirs $d"
           done
@@ -191,6 +198,7 @@ jobs:
           for f in services/ai-ocr-worker/requirements.txt services/etl/requirements.txt \
                    services/text2sql/requirements.txt services/esb-extract/requirements.txt \
                    services/forecast-worker/requirements.txt services/segment-worker/requirements.txt \
+                   services/prodplan/requirements.txt \
                    services/odoo/requirements.txt \
                    scripts/migration/requirements.txt; do   # G43: cryptography (bundel AES-GCM) ikut gate pip-audit
             [ -f "$f" ] || continue
@@ -217,8 +225,10 @@ jobs:
         # esb-extract: G41 (docs/04 §25); esb-migrate: G43 mesin migrasi scripts/migration (docs/04 §27.2);
         # forecast-worker: G44 (docs/04 §28.2, data sintetis G48). Fixture sintetis saja (repo publik, tanpa data klien).
         # segment-worker: G50 (docs/04 §28.7, ADR-047), tanpa ClickHouse/BFF/Odoo (fake transport).
-        service: [ai-ocr-worker, etl, text2sql, esb-extract, esb-migrate, forecast-worker, segment-worker]
+        # prodplan: G66 (docs/04 §30.15 test wajib), ESB palsu + fixture sintetis (tanpa kredensial/data klien).
+        service: [ai-ocr-worker, etl, text2sql, esb-extract, esb-migrate, forecast-worker, segment-worker, prodplan]
         include:
+          - { service: prodplan, dir: services/prodplan }
           - { service: ai-ocr-worker, dir: services/ai-ocr-worker }
           - { service: etl, dir: services/etl }
           - { service: text2sql, dir: services/text2sql }
@@ -232,7 +242,7 @@ jobs:
     env:
       CHANGED: ${{ contains(fromJSON(needs.changes.outputs.pyservices), matrix.service) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         if: env.CHANGED == 'true'
         with:
           persist-credentials: false
@@ -245,7 +255,7 @@ jobs:
         run: |
           if [ -d "$DIR" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
             echo "::notice::$DIR belum ada, dilewati"; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         if: steps.exists.outputs.ok == 'true'
         with:
           python-version: "3.12"
@@ -291,10 +301,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
       # Dipin (SEC-88). Informatif saja (`|| true`), BUKAN gate: gate Odoo = odoo-test + check-odoo-deps.
@@ -325,7 +335,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     # EFN_TEST_MODULES / EFN_INSTALL_ONLY_MODULES: env tingkat workflow (di atas), dipakai juga odoo-test-pii.
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: "Build image Odoo dari services/odoo/Dockerfile (BuildKit: COPY --chmod)"
@@ -387,7 +397,7 @@ jobs:
           grep -E 'tests? (when loading|in [0-9.]+s)|Ran [0-9]+ test' odoo-test.log || true
       # G16: log diagnostik hanya saat gagal, retensi 2 hari, kegagalan upload (mis. kuota storage 500 MB paket
       # gratis habis) TIDAK menggagalkan job -- hasil test ditentukan langkah "Periksa log" di atas.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure()
         continue-on-error: true
         with:
@@ -428,7 +438,7 @@ jobs:
       # Path kunci DI DALAM container (folder, bukan file per kunci): efn_pii membaca <dir>/odoo_pii_{key_v1,bidx_key,name_key}
       EFN_PII_KEY_MOUNT: /run/efn-pii-test
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: "Build image Odoo dari services/odoo/Dockerfile (BuildKit: COPY --chmod)"
@@ -522,7 +532,7 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/efn-pii-keys" "$RUNNER_TEMP/efn-pii-patterns"
       # Log diagnostik hanya saat gagal, retensi 2 hari (pola odoo-test); log tidak memuat kunci (diperiksa di atas).
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure()
         continue-on-error: true
         with:
@@ -563,7 +573,7 @@ jobs:
       # G48: +2 efn_expiry_monitor (FEFO + markdown lot; lot kedaluwarsa batal + override PIN) -> 31.
       EFN_TOUR_MIN_TESTS: "31"
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Build image target test (runtime + Chrome headless)
@@ -598,7 +608,7 @@ jobs:
           echo "tour: $ran test lolos"
       # G16: log diagnostik hanya saat gagal, retensi 2 hari, kegagalan upload (mis. kuota storage 500 MB paket
       # gratis habis) TIDAK menggagalkan job -- hasil test ditentukan langkah "Periksa log" di atas.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure()
         continue-on-error: true
         with:
@@ -618,7 +628,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: promtail -check-syntax (promtail.yml, promtail-journal.yml)
@@ -639,7 +649,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Siapkan secrets dummy + PKI internal (scripts/secrets.list, gen-pki.sh) & .env
@@ -659,7 +669,7 @@ jobs:
           openssl x509 -in secrets/tls_clickhouse_crt.txt -noout -ext subjectAltName | grep -q 'IP Address:127.0.0.1'
           # Klien mTLS (docs/04 §8.5) punya clientAuth; server murni TIDAK
           for s in traefik prometheus grafana promtail ocr_worker blackbox_exporter cadvisor etl metabase_provision \
-                   api_gateway odoo_rpc_gateway forecast_worker segment_worker wa_operator; do
+                   api_gateway odoo_rpc_gateway forecast_worker segment_worker wa_operator insight_web_pp; do
             openssl x509 -in "secrets/tls_${s}_crt.txt" -noout -ext extendedKeyUsage | grep -q 'Client Authentication'
           done
           if openssl x509 -in secrets/tls_postgres_crt.txt -noout -ext extendedKeyUsage | grep -q 'Client Authentication'; then
@@ -733,6 +743,26 @@ jobs:
             docker compose -f docker-compose.yml -f "docker-compose.${env}.yml" -f docker-compose.esb.yml \
               -f docker-compose.forecast.yml -f docker-compose.segment.yml -f docker-compose.wa-unofficial.yml "${P[@]}" config -q
           done
+      # G66 (docs/04 §30.1): overlay prodplan (postgres + prometheus + insight-web ikut network baru) sendiri dan bersama
+      # semua overlay lain yang menambah network ke prometheus/postgres; prod: tetap hanya Traefik yang mem-publish port.
+      - name: docker compose config (dev + prod, overlay prodplan)
+        working-directory: infra/compose
+        run: |
+          set -euo pipefail
+          P=(--profile core --profile data --profile ai --profile observability --profile ops --profile wa-unofficial)
+          for env in dev prod; do
+            docker compose -f docker-compose.yml -f "docker-compose.${env}.yml" -f docker-compose.prodplan.yml "${P[@]}" config -q
+            # G66 A1 (docs/04 §30.17.11): + overlay provisioning Odoo (network prodplan-rpc ke odoo-rpc-gateway)
+            docker compose -f docker-compose.yml -f "docker-compose.${env}.yml" -f docker-compose.prodplan.yml \
+              -f docker-compose.prodplan-odoo.yml "${P[@]}" config -q
+            docker compose -f docker-compose.yml -f "docker-compose.${env}.yml" -f docker-compose.esb.yml \
+              -f docker-compose.forecast.yml -f docker-compose.segment.yml -f docker-compose.wa-unofficial.yml \
+              -f docker-compose.prodplan.yml -f docker-compose.prodplan-odoo.yml "${P[@]}" config -q
+          done
+          published=$(docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.prodplan.yml \
+            -f docker-compose.prodplan-odoo.yml "${P[@]}" config --format json \
+            | jq -r '.services | to_entries[] | select(.value.ports != null and (.value.ports | length) > 0) | .key')
+          [ "$published" = "traefik" ] || { echo "::error::overlay prodplan: port publish selain traefik: $published"; exit 1; }
       - name: Prod hanya mem-publish port Traefik
         working-directory: infra/compose
         run: |
@@ -757,10 +787,14 @@ jobs:
           # G44: odoo_api_key_forecast_* + tls_forecast_worker_* hanya di overlay docker-compose.forecast.yml -> ikut juga.
           # G50: odoo_api_key_segment_smd + tls_segment_worker_* (overlay segment) dan wa_unofficial_* +
           # rabbitmq_password_wa_unofficial + tls_wa_unofficial_* (overlay wa-unofficial, profil wa-unofficial) -> ikut juga.
+          # G66: pg_password_prodplan, prodplan_assert_key, tls_prodplan_*, tls_insight_web_pp_* hanya di overlay
+          # docker-compose.prodplan.yml; A1: odoo_api_key_esb_provisioner + tls_prodplan_odoo_* hanya di overlay
+          # docker-compose.prodplan-odoo.yml -> keduanya ikut. (esb_prodplan_password_pb dihapus, docs/04 §30.17.10.)
           cfg=$(docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.payment.yml \
             -f docker-compose.pii.yml -f docker-compose.llm.yml -f docker-compose.llm-text2sql.yml \
             -f docker-compose.esb.yml -f docker-compose.migration.yml -f docker-compose.forecast.yml \
-            -f docker-compose.segment.yml -f docker-compose.wa-unofficial.yml \
+            -f docker-compose.segment.yml -f docker-compose.wa-unofficial.yml -f docker-compose.prodplan.yml \
+            -f docker-compose.prodplan-odoo.yml \
             "${overlays[@]}" \
             --profile core --profile data --profile ai --profile observability --profile ops --profile migrate \
             --profile wa-unofficial \

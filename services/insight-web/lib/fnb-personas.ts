@@ -46,10 +46,25 @@ export interface FnbSessionLike {
 }
 
 /** Halaman F&B non-persona yang ditutup untuk sesi ber-cabang (`/` ditangani pageCtx: dialihkan ke /fnb/store). */
-export const BRANCH_BLOCKED_PATHS: readonly string[] = ['/sales', '/payments', '/flow', '/distribution', '/forecast', '/data-quality'];
+export const BRANCH_BLOCKED_PATHS: readonly string[] = [
+  '/sales',
+  '/payments',
+  '/yoy',
+  '/flow',
+  '/distribution',
+  '/forecast',
+  '/data-quality',
+  // G68 (§32.8): Waste dan Fill Rate = kelas PT; `/pnl` ditolak lewat persona exec di bawah.
+  '/waste',
+  '/fill-rate',
+];
 
-/** Persona F&B untuk path `/fnb/<persona>` (persis atau awalan segmen), selain itu null. */
+/** G68 (§32.8): Laba Rugi Outlet diperlakukan sebagai halaman persona Eksekutif (flag F&B, peran exec, tanpa cabang). */
+export const PNL_PATH = '/pnl';
+
+/** Persona F&B untuk path `/fnb/<persona>` atau `/pnl` (exec; persis atau awalan segmen), selain itu null. */
 export function fnbPersonaOfPath(pathname: string): FnbPersona | null {
+  if (pathname === PNL_PATH || pathname.startsWith(`${PNL_PATH}/`)) return 'exec';
   for (const p of FNB_ORDER) {
     const r = FNB_ROUTES[p];
     if (pathname === r || pathname.startsWith(`${r}/`)) return p;
@@ -57,7 +72,24 @@ export function fnbPersonaOfPath(pathname: string): FnbPersona | null {
   return null;
 }
 
-export const isBranchScoped = (s: { brs?: readonly string[] }): boolean => (s.brs?.length ?? 0) > 0;
+/**
+ * Halaman non-persona yang hanya untuk persona Eksekutif (data komersial sensitif; G67, docs/04 §31.5, L-260). Gerbangnya
+ * sama dengan `/fnb/exec` (flag F&B, sesi >= eis3, kode ESB, peran exec, bukan sesi ber-cabang).
+ */
+export const EXEC_ONLY_PATHS: readonly string[] = ['/margin-bahan'];
+
+export const isExecOnlyPath = (pathname: string): boolean => EXEC_ONLY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+/** Item menu halaman khusus Eksekutif yang dimiliki sesi (kosong bila bukan exec ber-kode ESB). */
+export const FNB_EXEC_ONLY_NAV: readonly NavItem[] = [{ href: '/margin-bahan', label: 'Margin bahan', icon: 'trend' }];
+
+export function fnbExecOnlyNavItems(s: { codes: readonly string[]; roles: readonly string[]; v?: number }): NavItem[] {
+  if (esbCodesOf(s.codes).length === 0 || !s.roles.includes('exec')) return [];
+  if (s.v !== undefined && s.v < 3) return [];
+  return [...FNB_EXEC_ONLY_NAV];
+}
+
+export const isBranchScoped =(s: { brs?: readonly string[] }): boolean => (s.brs?.length ?? 0) > 0;
 
 /**
  * Keputusan akses (null = boleh). Urutan untuk rute persona: flag F&B -> sesi < eis3 (minta buka ulang dari Odoo) -> kode ESB
@@ -65,7 +97,7 @@ export const isBranchScoped = (s: { brs?: readonly string[] }): boolean => (s.br
  * (`tidak-berwenang`) walau flag mati (fail closed); selain itu tidak dibatasi di sini.
  */
 export function fnbRouteDenial(pathname: string, session: FnbSessionLike, fnbEnabled: boolean): FnbDenial | null {
-  const persona = fnbPersonaOfPath(pathname);
+  const persona = fnbPersonaOfPath(pathname) ?? (isExecOnlyPath(pathname) ? 'exec' : null);
   if (persona === null) {
     if (isBranchScoped(session) && BRANCH_BLOCKED_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
       return 'tidak-berwenang';

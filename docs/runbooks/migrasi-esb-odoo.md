@@ -138,7 +138,8 @@ $DC run --rm esb-extract python -m efn_esb snapshot --brand pb \
 
 - `--ignore-window` hanya dev (production ditolak kecuali `ESB_ALLOW_IGNORE_WINDOW=true` dan rentang ≤ 1 hari).
 - P2 (`stock_opname`, `ap_open`, `ar_open`, `coa`) **jangan** di dry-run master: belum diverifikasi, butuh
-  `--allow-unverified`, dan langkah `stock`/`opening` export belum dibangun (exit 2).
+  `--allow-unverified`, dan langkah `opening` export belum dibangun (exit 2, Q-ESB21). Stok awal G65 memakai entitas
+  `stock_opening` (bukan `stock_opname`) — lihat §4.6.
 - Kesegaran & kualitas: `chq <<< "SELECT * FROM efn_dwh.v_esb_data_quality WHERE brand = 'pb' FORMAT Vertical"`.
 
 ## 4. Dry-run PB end-to-end di dev
@@ -179,7 +180,25 @@ $MIG python esb_to_odoo.py reconcile --bundle /out/$RUN.efnmig --result /out/$RU
 
 Ulang impor nyata dengan bundel yang sama harus menghasilkan `created = 0` (idempoten lewat xmlid `efn_mig_esb.*`).
 `reconcile` dry-run: beri `--result /out/$RUN.dryrun.result.efnmig` (run_id sama dengan bundel).
-Kategori produk induk brand (`PB`) dibuat sebagai kategori tingkat atas (Odoo 19 tanpa kategori "All").
+Kategori produk (G61): bundel membawa pohon per peran akuntansi dari `scripts/migration/efn_mig/category_roles.csv`
+(`Persediaan / …`, `Perlengkapan / …`, `Beban / Jasa / …`, `Aset Tetap / …`), tanpa induk brand. Kategori ESB yang tidak
+ada di tabel menggagalkan export (exit 2): tambahkan barisnya (disetujui Finance), lalu ekspor ulang. Untuk DB yang sudah
+diimpor dengan struktur lama, lihat §4.5.
+
+**Wajib setelah impor master nyata (G54):** `pos.config` hasil impor sengaja **tanpa metode bayar** sehingga "Open
+Register" ditolak. Sebelum POS dipakai, jalankan wizard *Point of Sale → Configuration → Lengkapi konfigurasi POS*
+(`efn_setup_pos` ≥ 19.0.1.15.0; README modul §G54) per company yang diimpor:
+1. Company aktif = brand yang diimpor (mis. PB). Mode **Cek**, POS dikosongkan (= semua POS aktif) → simpan ringkasan
+   (`blocked` P07 diharapkan; blocker lain, mis. P10 operation type kosong = perbaiki `branch_map`/gudang dulu).
+2. Mode **Apply** oleh user ber-hak *Point of Sale / Administrator* **dan** *Akuntansi / Administrator* → tunai per
+   outlet (jurnal `<brand>C..`), EDC, QRIS manual, akun POS company, pajak default untuk menu tanpa pajak. Poin EFN
+   hanya untuk POS yang `efn_loyalty_redeem_enabled`.
+3. Jalankan Apply sekali lagi → tidak boleh ada baris `fixed` (idempoten). Ringkasan "N dari N siap dibuka" + daftar
+   peringatan (header struk, preset F&B, PB1 tanpa akun) dilampirkan ke berita acara (§6).
+4. Uji satu outlet: login kasir → buka & tutup sesi tanpa transaksi.
+
+Sebelum `-u efn_setup_pos` di efn-prod: pastikan tidak ada jurnal ber-kode `QRIS` di PT ber-POS
+(`SELECT company_id FROM account_journal WHERE code = 'QRIS'` = 0 baris), karena kode jurnal unik per company.
 
 ### 4.3 Histori (rentang terbatas)
 ```bash
@@ -221,6 +240,7 @@ manifest), bukan nama berkas `<parent>_<PT>_<YYYYMM>`; tanpa laporan itu importe
 
 ### 4.4 Validasi fungsional di Odoo (checklist)
 - [ ] Gudang/lokasi/`pos.config` PB sesuai `branch_map`; tidak ada sesi POS terbuka dibuat.
+- [ ] Wizard *Lengkapi konfigurasi POS* (G54, §4.2) sudah di-apply: 0 POS `blocked`, apply ulang tanpa baris `fixed`.
 - [ ] Sampel 20 produk + 20 menu: nama, kategori, UoM, harga jual, aktif/arsip benar; takeaway `" T"` = xmlid kedua pada
       menu dasar (bukan produk baru).
 - [ ] BoM phantom (menu) dan normal (CK) dengan komponen & qty sesuai ESB untuk 5 sampel.
@@ -230,6 +250,135 @@ manifest), bukan nama berkas `<parent>_<PT>_<YYYYMM>`; tanpa laporan itu importe
 - [ ] Tidak ada `pos.order`/`account.move`/`stock.move` baru dari impor (`SELECT count(*) ... WHERE create_date > <mulai>`).
 - [ ] Forecast `efn_demand_forecast` membaca `efn.legacy.flow.daily` untuk tanggal < cutover (`efn_mig_esb.cutover_date.PB`
       hanya ditulis run nyata `cutover-param`; di dry-run cukup cek metode `_efn_legacy_outflow()` mengembalikan data).
+
+### 4.5 Restrukturisasi kategori PB yang sudah diimpor (G61)
+Untuk DB yang sudah berisi produk PB dengan struktur lama (`PB / <kategori ESB>`, menu tanpa kategori), misalnya
+efn-prod. Ringkasan untuk manajer dan tabel pemetaan ada di
+[G61_KATEGORI_PRODUK_PB.md](../fit-gap/G61_KATEGORI_PRODUK_PB.md). Skrip: `scripts/migration/recategorize_pb.py`.
+
+Prasyarat (dicek ulang oleh skrip; gagal = batal tanpa menulis):
+- tidak ada sesi POS PB yang belum ditutup;
+- 0 `stock.move` dan 0 `stock.quant` untuk produk PB;
+- setiap produk PB punya kategori ESB yang ada di `category_roles.csv`, atau berupa menu (`sale_ok`, tanpa kategori);
+- backup DB sudah diambil (§8: dump terenkripsi / PITR WAL-G).
+
+```bash
+cd infra/compose
+export DCM ODOO_DB    # sama dengan §4.2 (overlay migration: /opt/efn-migration + /mnt/efn-mig)
+G61="$DCM run --rm --no-deps -T --label traefik.enable=false -e ODOO_WORKERS=0 -e ODOO_MAX_CRON_THREADS=0"
+# 1) DRY-RUN (default): semua langkah dijalankan lalu di-rollback; laporan CSV per produk
+$G61 -e EFN_G61_REPORT=/mnt/efn-mig/g61_dryrun_$(date +%Y%m%d%H%M).csv odoo \
+  odoo shell -d "$ODOO_DB" --no-http --max-cron-threads=0 --log-level=warn < ../../scripts/migration/recategorize_pb.py
+#   -> "[efn-g61] {...}": unmapped harus 0; periksa per_target, warnings (akun kosong, mis. A10 Perangkat Lunak),
+#      bom_lines_service_component, available_in_pos_outside_menu, categories_removed/kept_old
+# 2) Review laporan bersama Finance (kolom note = ambiguitas A1-A11), lalu APPLY:
+$G61 -e EFN_G61_APPLY=1 -e EFN_G61_REPORT=/mnt/efn-mig/g61_apply_$(date +%Y%m%d%H%M).csv odoo \
+  odoo shell -d "$ODOO_DB" --no-http --max-cron-threads=0 --log-level=warn < ../../scripts/migration/recategorize_pb.py
+# 3) Ulangi dry-run: perubahan produk harus 0 (old_flags = new_flags, kategori sama), categories_created = []
+```
+Exit: 0 OK · 1 ada produk tak terpetakan (tidak ada yang ditulis) · 2 prasyarat/konfigurasi gagal.
+Skrip ini hanya menyentuh PT `PB` (`EFN_G61_COMPANY`, SMD ditolak). Akun kategori adalah PLACEHOLDER sampai Finance
+menjawab Q-ESB16: kategori baru langsung diisi, sedangkan kategori yang sudah ada hanya diisi bila akunnya kosong.
+Kategori lama di bawah `PB` yang sudah kosong dan tidak dirujuk akan dihapus (bersama xmlid-nya). Laporan CSV disimpan
+di `MIG_EXCHANGE_DIR` dan ikut aturan hapus §7.
+
+### 4.6 G65 — PB gladi efn-prod: harga beli, HPP, stok awal, histori pembelian (cutover uji 2026-12-01)
+Kontrak: `docs/04` §27.13 (urutan §27.13.4), ADR-042 §0b, fit-gap `docs/fit-gap/G65_MIGRASI_PEMBELIAN_STOK.md`.
+**Status 24 Nov 2026: belum pernah dijalankan** (kode export/validator/rekonsiliasi diuji dengan fixture sintetis saja).
+Neraca pembukaan & AR/AP **tidak** dikerjakan (`opening` NOT_BUILT, Q-ESB21). Prasyarat:
+- Q-ESB29: tidak ada transaksi PB di efn-prod mulai 1 Des sampai langkah `stock` selesai, atau reset Odoo efn-prod dulu
+  ([efn-prod-odoo-reset.md](efn-prod-odoo-reset.md)). Importer menolak (exit 4) bila ada `stock.move` done non-inventaris
+  PB bertanggal ≥ cutover atau sesi POS PB terbuka.
+- Parameter `efn_mig_esb.cutover_date.PB` digeser 2026-11-17 → 2026-12-01 lewat `cutover-param` (§27.13.8): histori
+  17–30 Nov **wajib** sudah dimuat (langkah 4) sebelum parameter digeser, selain itu importer exit 4. efn-prod berjalan
+  `APP_ENV=production`: setiap impor bundel ber-cutover 2026-12-01 (histori Nov, cost, stock, cutover-param) **wajib**
+  `--allow-cutover-shift PB:2026-11-17:2026-12-01` (keputusan user 24 Nov 2026; tanpa opsi / tidak cocok = exit 4).
+  Nilainya tercatat di `import_report.cutover_shift_override` → lampirkan ke catatan gladi.
+- `location_map.csv` (opsional, di `--maps`): `brand,branch_id,esb_location_name,action` (`stock|skip|quarantine`;
+  G65b: `quarantine` = quant terpisah ke lokasi karantina cabang, xmlid `branch_quarantine`, dibuat importer di bawah
+  gudang `quarantine_of`; jumlah baris di `manifest.quarantine_rows`). Lokasi berpola Damage/Expired/Temporary tanpa
+  entri = peringatan di dev, **error** di production (Q-ESB25) — putuskan bersama Ops sebelum run nyata.
+  **efn-prod berjalan `APP_ENV=production`** (lihat di bawah): importer memeriksa ulang (SEC-G65-03) dan menolak (exit 4)
+  bundel `stock` bila ada lokasi berpola tsb tanpa entri `location_map.csv` -> pastikan `--maps` memuat semuanya.
+  Baris yang dilewati importer (`--skip-unconvertible-stock`, satuan ≠ UoM produk Odoo) tercatat di
+  `import_report.stock_skipped.uom_incompatible(_keys)` (bukan di validator) dan muncul sebagai info
+  `2_stok_dilewati_importer` di reconcile — kirim daftarnya ke Ops/Finance bersama `skipped.uom_unconvertible`.
+- G65b (gladi 24 Nov 2026): snapshot `stock_opening` WAJIB diambil dengan esb-extract versi yang mengirim
+  `unitToShow=Base Unit` (satuan dasar produk). Snapshot latihan 17 Nov / 20 Nov / 24 Nov yang diambil sebelumnya
+  bersatuan campur → **ambil ulang** (langkah 2) sebelum export `cost`/`stock`. Produk PB tanpa satuan ESB memakai
+  satuan dasar ini; produk dengan > 1 satuan di snapshot → error `STOCK_UOM_CONFLICT` (periksa di ESB, jangan ditebak).
+
+Urutan (setiap bundel: `validate_import.py` → dry-run → `--apply`; nama perintah esb-extract = runbook
+[esb-extract.md](esb-extract.md), entitas dibangun W-A):
+```bash
+# (1) Histori PO 24 bulan + koreksi status 30 hari terakhir (L-114: wajib sekali tepat sebelum export cutover)
+$DC run --rm esb-extract python -m efn_esb backfill --brand pb --entity purchase_line --from 2024-12-01 --to 2026-11-30
+$DC run --rm esb-extract python -m efn_esb backfill --brand pb --entity purchase_line --from 2026-11-01 --to 2026-11-30 --force
+# (2) SETELAH freeze ESB pada/setelah 2026-12-01: saldo awal hari cutover (= saldo akhir 30 Nov), per cabang
+$DC run --rm esb-extract python -m efn_esb snapshot --brand pb --entity stock_opening --date 2026-12-01
+# (3) Master ulang dengan cutover: supplierinfo (PO sah 12 bln) + cost (urutan stock_opening -> bom_last_hpp -> purchase_last)
+$MIG python esb_to_odoo.py export --brand pb --step supplierinfo --step cost --cutover-date 2026-12-01 --maps /maps \
+  --out /out [--purchase-statuses Authorized,Receiving,Finished,Closed] [--purchase-discount-mode nominal]
+#   impor nyata cost menulis efn_mig_esb.cost_as_of.PB = 2026-12-01 (gerbang langkah 5)
+# (4) Histori: November ulang (flow, sales.daily, sales.line, purchase) + pembelian 23 bulan sebelumnya
+$MIG python esb_to_odoo.py export --brand pb --step history --cutover-date 2026-12-01 --maps /maps --out /out --months 2026-11
+$MIG python esb_to_odoo.py export --brand pb --step legacy_purchase_line --cutover-date 2026-12-01 --maps /maps --out /out
+#   (tanpa --months = seluruh rentang [2024-12-01, 2026-12-01); November ikut lagi -> idempoten, ganti irisan)
+# (5) Stok awal (bundel cutover tunggal quant.jsonl); exit 1 bila ada cabang non-skip tanpa checkpoint stock_opening
+$MIG python esb_to_odoo.py export --brand pb --step stock --cutover-date 2026-12-01 --maps /maps --out /out
+# (6) Parameter cutover
+$MIG python esb_to_odoo.py export --brand pb --step cutover-param --cutover-date 2026-12-01 --maps /maps --out /out
+```
+
+**Langkah 1 Des 2026 (efn-prod gladi; histori PB Des 2024–16 Nov sudah dimuat dengan cutover 2026-11-17).** Setelah
+freeze ESB pada/setelah 1 Des, Q-ESB29 terpenuhi (tidak ada transaksi PB di efn-prod ≥ 1 Des / sesi POS PB tertutup):
+```bash
+# a) Extract 21–30 Nov (backfill harian sebelumnya sampai 20 Nov) + koreksi status PO + saldo awal hari cutover
+$DC run --rm esb-extract python -m efn_esb backfill --brand pb --from 2026-11-21 --to 2026-11-30 \
+  --entity sales --entity fin_sold --entity payment --entity production --entity delivery --entity transfer
+$DC run --rm esb-extract python -m efn_esb backfill --brand pb --entity purchase_line --from 2026-11-01 --to 2026-11-30 --force
+$DC run --rm esb-extract python -m efn_esb snapshot --brand pb --entity stock_opening --date 2026-12-01
+# b) Export: histori SEMUA langkah bulan 2026-11 (flow, sales.daily, sales.line, purchase) dengan cutover baru,
+#    lalu cost (master), stock, cutover-param
+$MIG python esb_to_odoo.py export --brand pb --step history --cutover-date 2026-12-01 --maps /maps --out /out --months 2026-11
+#    Keputusan user 24 Nov 2026 (latihan 17 Nov: 17 QUANT_NO_COST nilai ESB 0, 35 baris WIP satuan beda): cost DAN
+#    stock dengan --allow-zero-cost + --skip-unconvertible-stock (tercatat export_options + laporan validator);
+#    PB 39/40 Makassar tanpa kartu stok ESB -> --stock-empty-branch.
+G65B="--allow-zero-cost --skip-unconvertible-stock"
+$MIG python esb_to_odoo.py export --brand pb --step cost --cutover-date 2026-12-01 --maps /maps --out /out $G65B
+$MIG python esb_to_odoo.py export --brand pb --step stock --cutover-date 2026-12-01 --maps /maps --out /out $G65B \
+  --stock-empty-branch 39 --stock-empty-branch 40
+$MIG python esb_to_odoo.py export --brand pb --step cutover-param --cutover-date 2026-12-01 --maps /maps --out /out
+#    Periksa: manifest.zero_cost_products (peringatan QUANT_ZERO_COST) dan skipped.uom_unconvertible (STOCK_UOM_SKIPPED)
+#    -> daftar dikirim ke Ops/Finance; QUANT_NO_COST yang tersisa (nilai ESB ≠ 0) tetap memblokir.
+# c) Impor berurutan: segmen Nov -> cost -> stock -> cutover-param. Tiap bundel: validate_import.py -> dry-run -> nyata
+SHIFT="--allow-cutover-shift PB:2026-11-17:2026-12-01"
+$RI <bundel>.efnmig --validation validation_<run_id>.json $SHIFT                         # dry-run
+$RI <bundel>.efnmig --validation validation_<run_id>.json --apply --confirm-brand pb $SHIFT
+#   cutover-param ditolak (exit 4, "histori belum dimuat") bila irisan 17–30 Nov belum ada untuk setiap model histori
+#   yang pernah dimuat PB; setelah sukses: efn_mig_esb.cutover_date.PB = 2026-12-01 dan opsi tidak dipakai lagi
+# d) Rekonsiliasi: reconcile per segmen Nov + stock (butir di bawah), totals + reconcile --final (§4.3) untuk parent Nov
+```
+Catatan:
+- Langkah `cost` **wajib** dijalankan ulang (dengan `--cutover-date`) sebelum `stock`; importer menolak `stock` bila
+  `efn_mig_esb.cost_as_of.PB` ≠ cutover. HPP produk yang sudah berstok tidak diubah importer (`conflict_has_stock`) →
+  pada gladi ulang reset stok/DB dulu.
+- Validator `stock` (exit 1 bila error): `QUANT_NO_COST` (produk ber-stok tanpa sumber HPP), `STOCK_UOM_UNCONVERTIBLE`
+  (peringatan `STOCK_UOM_SKIPPED` bila `--skip-unconvertible-stock`), `STOCK_UOM_CONFLICT`, `QUANT_UOM` (satuan tanpa
+  `uom_map.csv`), `STOCK_CHECKPOINT_MISSING`, `COST_ZERO_WITHOUT_OPTION`. Peringatan `QUANT_ZERO_COST`
+  (`--allow-zero-cost`), `STOCK_EMPTY_DECLARED`,
+  `STOCK_NEGATIVE` (saldo negatif ESB tidak dimigrasi — daftar `manifest.skipped.negative_stock` dikirim ke Ops,
+  Q-ESB27), `LOCATION_UNMAPPED`, `LOCATION_SUSPECT`, `SUPPLIERINFO_UNMAPPED`.
+- Setelah `stock` nyata: valuasi PB periodik → apply tidak membuat jurnal. Closing draft
+  `res.company.action_close_stock_valuation(at_date=2026-11-30, auto_post=False)` dijalankan Finance setelah akun
+  kliring "Saldo Awal – Kliring" dikonfirmasi (Q-ESB16/Q-G65-6); cron closing tetap mati sampai itu.
+- Rekonsiliasi: `reconcile --bundle <stock>.efnmig --result <stock>.result.efnmig` → butir `2_stok_qty` (pemblokir),
+  `2_stok_sumber` (neraca qty export per cabang, pemblokir), `2_stok_nilai`/`2_stok_nilai_pt` (laporan Finance; peringatan
+  bila selisih > 1 % per PT). Histori pembelian: butir `5e_purchase_line` (per PT × bulan × cabang, pemblokir) dan
+  `reconcile --final` seperti §4.3. Butir 4 (neraca) tetap "tidak dijalankan" — **pemblokir cutover production**.
+- Checklist Odoo tambahan: menu *Purchase › Histori ESB (arsip)* menampilkan PB 24 bulan; supplierinfo sampel 10 produk
+  (harga, diskon %, supplier urutan 1 = PO terakhir); `stock.quant` per gudang cocok dengan `quant.jsonl`; `stock.move`
+  saldo awal bertanggal 30 Nov (`is_inventory=True`).
 
 ## 5. Ukuran tabel histori & dampak backup (wajib dilaporkan di dry-run PB)
 

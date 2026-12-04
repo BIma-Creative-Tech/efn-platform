@@ -1387,3 +1387,25 @@ Alasan tidak memakai `efn_setup_online`: modul itu memuat partner/tim/kanal GL, 
 Tidak ada modul yang bergantung padanya [V]. Referensi OCA/Cybrosys: tidak relevan (tanpa kode baru).
 Belum terverifikasi [B]: install/test runtime, tampilan kategori POS tanpa produk di POS brand lain, bentrok nama dengan
 kategori dari skrip brand-catalog di DB nyata.
+
+## 15. G70 — PT Oriental Kopi (kode `OK`) di database multi-company (2026-12-04)
+
+Keputusan pemilik proyek 4 Des 2026 (K-G70-1, `docs/agent-reports/g70-contract.md` §B): brand F&B Oriental Kopi
+(kunci ESB `ok`) menjadi company Odoo `OK`, nama placeholder. Pola persis G43 (IMD/CUP). Legenda: [V] diverifikasi di
+repo (pola yang sudah ada) / source 19.0 lewat pola G19–G43, [B] belum terverifikasi runtime.
+
+| Kebutuhan | Standar CE / efn yang sudah ada | Custom baru | Konfigurasi (`efn_setup_company` 19.0.1.10.0) | Status |
+|---|---|---|---|---|
+| PT terpisah di satu DB | `res.company` root (tanpa `parent_id`), `try_loading('id')` l10n_id | Tidak | `company_ok`, sequence 10, IDR, `vat_check_vies=False`, admin `company_ids` | [V] pola, [B] runtime |
+| Kode company `OK` + jenis usaha F&B | `efn_core` `efn_brand_code` (Selection) + compute `efn_business_type` | **Bukan modul baru**; nilai Selection + peta jenis usaha ditambah di `efn_core` (efn-odoo-engineer) | `efn_brand_code = 'OK'` (jenis usaha terhitung `fnb`) | menunggu engineer — **install gagal** tanpa nilai Selection |
+| PB1 menu makanan/minuman (pajak daerah) | `account.tax` + `account.tax.group` per company | Tidak | `tax_group_pb1_ok`, `tax_pb1_10_ok` = `account_sale_tax_id`; tarif 10 % PLACEHOLDER (Q-22, Q-OK1) | [V] pola |
+| Service charge dine-in, masuk DPP PB1 | pajak non-negara + fiscal position (`original_tax_ids`, `include_base_amount`) | Tidak | `tax_service_charge_5_ok` (5 % PLACEHOLDER), `tax_pb1_dine_in_ok`, `tax_pb1_non_dine_in_ok` (0 %, 18-1), FP dine-in / non-dine-in | [V] pola |
+| PPN barang kemasan & merchandise (pajak pusat) | PPN template l10n_id `tax_ST4` (12 % × DPP 11/12 = 11 % efektif) | Tidak, **tanpa record pajak baru** | label "PPN 11%" (sudah lewat `account_tax_label_data.xml`); produk retail diberi `taxes_id = account.<cid>_tax_ST4` saat impor katalog; FP F&B tidak memetakan PPN → tanpa SC | [V] pola `map_tax` (pajak tak terpetakan dipertahankan, §10.4) |
+| Pembulatan per dokumen | `tax_calculation_rounding_method` | Tidak | `round_globally` | [V] |
+| Upgrade DB lama | blok `noupdate=0` bersyarat + skrip migrasi | Skrip migrasi (pola G24/G43, bukan logika bisnis) | `migrations/19.0.1.10.0/post-migrate.py` (label, pembulatan, akses admin; hanya OK) | [B] `-u` nyata belum |
+
+Kesimpulan: **konfigurasi murni** di `efn_setup_company`; satu-satunya kode di luar modul ini adalah penambahan konstanta
+kode `OK` di lapisan yang sudah ada (efn_core, efn_insight, efn_legacy_history, dll.) — bukan model/field baru.
+Referensi OCA/Cybrosys: tidak relevan (tanpa gap fungsional). PB1 vs PPN dipisah per produk dalam satu PT (pola yang
+sama dengan catatan "PT F&B yang juga menjual barang kemasan" di README `efn_setup_company`, R-L03).
+Belum (di luar lingkup G70 fase ini): preset POS, kanal online, peran/departemen, akun liabilitas PB1/pendapatan SC (Q-2).

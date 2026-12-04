@@ -1,5 +1,9 @@
 
-# KONTRAK ANTAR-SERVICE (v21.4 — 23 Nov 2026, V-01 log kunjungan anonim (keputusan pemilik proyek): `page_view` + `page`, mode anonim `POST /v1/events` (`mode` di respons), `features.visit_log`, flag `BEHAVIOR_ANON_VISIT_ENABLED`, kolom `consented`/`page`, agregat `agg_visitor_page_daily`, view segmen `consented = 1` §28.6–§28.10, L-286..L-291, Q-SM48, ADR-047 §6b — kontrak, belum dibangun; v21.3 — 23 Nov 2026, kanal online SMD (pickup + pre-order, tanpa QR meja/reservasi) + tenant web `supermarket` §12.1/§13.5/§28.8 — dibangun; v21.2 — 23 Nov 2026, G53 §28.16 forecast F&B di insight-web `/forecast`: view `efn_insight.v_esb_forecast_daily` (policy ESB kelas PT, 15 policy), query `fnb_fc_*`, env `INSIGHT_FNB_DC_CODES` — dibangun G53; v21.1 — 22 Nov 2026, G52 §28.15 Insight F&B persona dari data ESB: halaman `/fnb/exec`, `/fnb/store`, `/fnb/marketing` (query `fexec_*`/`fstore_*`/`fmkt_*`), sidebar Ringkasan = Ikhtisar + halaman bersama di grup F&B dan Supermarket, grup persona pindah ke `efn_insight` 19.0.3.0.0 (xmlid tetap), model `efn.insight.esb.branch` + `res.users.efn_insight_esb_branch_ids`, kepala toko F&B dibatasi cabang (klaim `brs` `"<brand>:<id>"`, pencabutan cakupan PT penuh tanpa bergantung flag), token `eit3`/`eis3`, `SQL_efn_brs` + `SQL_efn_sig3`, policy ESB kelas PT/BR (14), 4 view `v_esb_store_*`, flag `INSIGHT_FNB_PERSONA_ENABLED`/`INSIGHT_ACCEPT_EIT2`, L-237..L-249, Q-INS-F1..Q-INS-F4 — kontrak, belum dibangun; v21.0 — 21 Nov 2026, G51 §28.14 SMD end-to-end: SMD sebagai filter halaman F&B Insight untuk persona `exec` (cabang `sm:<id>`, omzet termasuk PPN, basis campuran berlabel), view `v_sm_payment_daily`/`v_sm_product_sales_daily`/`v_sm_forecast_daily`/`v_sm_lot_stock` + `v_sm_product_list.shelf_life_days`, policy SM 33, store hanya bersama exec (SEC-G51-01), rekonstruksi stok `ETL_SM_STOCK_RECONSTRUCT_DAYS` (default 0), histori forecast as-of demo, seed A1–A7 demo saja, deploy `--renew-anon-volumes`, outlet online opsional, L-219..L-236, Q-SM46..Q-SM47 (terjawab 21 Nov) — dibangun G51; v20.5 — 21 Nov 2026, G47 review: L-216 store + marketing/dc, sesi Insight 2 jam L-217, kartu fase 2 L-218; v20.4 — 21 Nov 2026, G47 §28.13: koreksi fit-gap C-1..C-9 diserap dari kode (L-204..L-215), keputusan pemilik proyek 21 Nov: `kpi_admin` tanpa SoD kode, penerimaan outlet SMD dua langkah; v20.3 — 20 Nov 2026, G47 §28.13 Insight supermarket per persona: token `eit2`/`eis2` (`wids`, persona, `cats`), `SQL_efn_sig2`, row policy outlet + persona, mart `fact_replenishment`/`fact_dc_fill_rate`/`fact_dc_purchase_line`/`agg_sm_stock_daily`/`fact_lot_expiry`/`fact_campaign_result`, view `efn_insight.v_sm_*`, pemetaan `outlet_code` (Q-SM37), konfigurasi KPI per PT `efn.insight.sm.kpi` → `dim_sm_kpi_config`, Omzet termasuk PPN, L-186..L-203, Q-SM40..Q-SM45 — kontrak, belum dibangun; v20.2 dipakai PR #117 G50; v20.0 — 18 Nov 2026, Supermarket §28: forecast API worker→Odoo, usulan replenishment DC, assortment, event perilaku `POST /v1/events`, queue `behavior.event`/`promo.campaign.requested`/`notify.restock`/`notify.price_alert`/`notify.email`/`notify.wa_unofficial`, wishlist/notify-me/price alert, flag (ADR-044..048 Proposed, belum dibangun; §27 + L-127..L-143 dicadangkan G43); v18.0 — 18 Nov 2026, G42 §26 Insight web + SSO Odoo (token eit1 HMAC sekali pakai via POST form, cookie eis1, row policy `efn_insight_scope`, ADR-041 Proposed); v17.0 — 17 Nov 2026, G41 §25 ESB Core → datamart ClickHouse (esb-extract GET-only per brand, ADR-040 Proposed); v16.2 — 1 Nov 2026, G39 §24 asisten analisis "Analisis bertahap" (text2sql POST /v1/analyze: rencana ≤3 query → eksekusi per PT → ringkasan AI); v16.1 — 1 Nov 2026, G38 §23 Text-to-SQL "Tanya Data" (Odoo → text2sql → 9router/Ollama → ClickHouse per PT); v16.0 — 1 Nov 2026, G37 §22 gateway LLM 9router + fallback Ollama untuk OCR tahap 2 (K25-01, ADR-037); v15.1 — 31 Okt 2026, G33 §20.11 notifikasi reward MGM + layar referral Super-App; v15.0 — 30 Okt 2026, G32 §21 mart & dashboard waste/yield (K25-08); v14.1 — 30 Okt 2026, G31b §20.10 dasar MGM per baris (`excluded_categ_ids`); v14.0 — 30 Okt 2026, G31 §20 engine MGM: referral, akrual, settle, clawback; v13.0 — 29 Okt 2026, G30 §19 kebijakan MGM per PT (K25-10); v11.0 — 25 Okt 2026, G26 §17 pesanan online wajib lunas: VA, e-wallet, transfer + bukti, kiosk; v10.1 — 24 Okt 2026, G24 §16 entitas WTZ Wetzel's Pretzels; v10.0 — 21 Okt 2026, G23 §15 reservasi meja & pre-order berjadwal; v9.1 — 19 Okt 2026, G22 §14 sinkron r15 K1–K3 + L-82; v9.0 — 19 Okt 2026, G22 §14; v8.0 — G21 §13; v7.0 — G20 §12; v6.0 — G19 §11; v5.1 — 10 Okt 2026, privasi G18 L-21; v5.0 — 9 Okt 2026; §8 v3.x, §9 v4.x Fase 1, §10 v5.0 Fase 3 penjualan online; **§27 G43 v19.1** migrasi ESB → Odoo + arsip histori `efn_legacy_history`, ADR-042 Accepted)
+# KONTRAK ANTAR-SERVICE (v21.8 — 23 Nov 2026, dinomori ulang dari v21.4 saat merge #156; keputusan L-286..L-291, semula L-250..L-255) V-01 log kunjungan anonim (keputusan pemilik proyek): `page_view` + `page`, mode anonim `POST /v1/events` (`mode` di respons), `features.visit_log`, flag `BEHAVIOR_ANON_VISIT_ENABLED`, kolom `consented`/`page`, agregat `agg_visitor_page_daily`, view segmen `consented = 1` §28.6–§28.10, L-286..L-291, Q-SM48, ADR-047 §6b — kontrak, belum dibangun; v21.3 — 23 Nov 2026, kanal online SMD (pickup + pre-order, tanpa QR meja/reservasi) + tenant web `supermarket` §12.1/§13.5/§28.8 — dibangun; v21.2 — 23 Nov 2026, G53 §28.16 forecast F&B di insight-web `/forecast`: view `efn_insight.v_esb_forecast_daily` (policy ESB kelas PT, 15 policy), query `fnb_fc_*`, env `INSIGHT_FNB_DC_CODES` — dibangun G53; v21.1 — 22 Nov 2026, G52 §28.15 Insight F&B persona dari data ESB: halaman `/fnb/exec`, `/fnb/store`, `/fnb/marketing` (query `fexec_*`/`fstore_*`/`fmkt_*`), sidebar Ringkasan = Ikhtisar + halaman bersama di grup F&B dan Supermarket, grup persona pindah ke `efn_insight` 19.0.3.0.0 (xmlid tetap), model `efn.insight.esb.branch` + `res.users.efn_insight_esb_branch_ids`, kepala toko F&B dibatasi cabang (klaim `brs` `"<brand>:<id>"`, pencabutan cakupan PT penuh tanpa bergantung flag), token `eit3`/`eis3`, `SQL_efn_brs` + `SQL_efn_sig3`, policy ESB kelas PT/BR (14), 4 view `v_esb_store_*`, flag `INSIGHT_FNB_PERSONA_ENABLED`/`INSIGHT_ACCEPT_EIT2`, L-237..L-249, Q-INS-F1..Q-INS-F4 — kontrak, belum dibangun; v21.0 — 21 Nov 2026, G51 §28.14 SMD end-to-end: SMD sebagai filter halaman F&B Insight untuk persona `exec` (cabang `sm:<id>`, omzet termasuk PPN, basis campuran berlabel), view `v_sm_payment_daily`/`v_sm_product_sales_daily`/`v_sm_forecast_daily`/`v_sm_lot_stock` + `v_sm_product_list.shelf_life_days`, policy SM 33, store hanya bersama exec (SEC-G51-01), rekonstruksi stok `ETL_SM_STOCK_RECONSTRUCT_DAYS` (default 0), histori forecast as-of demo, seed A1–A7 demo saja, deploy `--renew-anon-volumes`, outlet online opsional, L-219..L-236, Q-SM46..Q-SM47 (terjawab 21 Nov) — dibangun G51; v20.5 — 21 Nov 2026, G47 review: L-216 store + marketing/dc, sesi Insight 2 jam L-217, kartu fase 2 L-218; v20.4 — 21 Nov 2026, G47 §28.13: koreksi fit-gap C-1..C-9 diserap dari kode (L-204..L-215), keputusan pemilik proyek 21 Nov: `kpi_admin` tanpa SoD kode, penerimaan outlet SMD dua langkah; v20.3 — 20 Nov 2026, G47 §28.13 Insight supermarket per persona: token `eit2`/`eis2` (`wids`, persona, `cats`), `SQL_efn_sig2`, row policy outlet + persona, mart `fact_replenishment`/`fact_dc_fill_rate`/`fact_dc_purchase_line`/`agg_sm_stock_daily`/`fact_lot_expiry`/`fact_campaign_result`, view `efn_insight.v_sm_*`, pemetaan `outlet_code` (Q-SM37), konfigurasi KPI per PT `efn.insight.sm.kpi` → `dim_sm_kpi_config`, Omzet termasuk PPN, L-186..L-203, Q-SM40..Q-SM45 — kontrak, belum dibangun; v20.2 dipakai PR #117 G50; v20.0 — 18 Nov 2026, Supermarket §28: forecast API worker→Odoo, usulan replenishment DC, assortment, event perilaku `POST /v1/events`, queue `behavior.event`/`promo.campaign.requested`/`notify.restock`/`notify.price_alert`/`notify.email`/`notify.wa_unofficial`, wishlist/notify-me/price alert, flag (ADR-044..048 Proposed, belum dibangun; §27 + L-127..L-143 dicadangkan G43); v18.0 — 18 Nov 2026, G42 §26 Insight web + SSO Odoo (token eit1 HMAC sekali pakai via POST form, cookie eis1, row policy `efn_insight_scope`, ADR-041 Proposed); v17.0 — 17 Nov 2026, G41 §25 ESB Core → datamart ClickHouse (esb-extract GET-only per brand, ADR-040 Proposed); v16.2 — 1 Nov 2026, G39 §24 asisten analisis "Analisis bertahap" (text2sql POST /v1/analyze: rencana ≤3 query → eksekusi per PT → ringkasan AI); v16.1 — 1 Nov 2026, G38 §23 Text-to-SQL "Tanya Data" (Odoo → text2sql → 9router/Ollama → ClickHouse per PT); v16.0 — 1 Nov 2026, G37 §22 gateway LLM 9router + fallback Ollama untuk OCR tahap 2 (K25-01, ADR-037); v15.1 — 31 Okt 2026, G33 §20.11 notifikasi reward MGM + layar referral Super-App; v15.0 — 30 Okt 2026, G32 §21 mart & dashboard waste/yield (K25-08); v14.1 — 30 Okt 2026, G31b §20.10 dasar MGM per baris (`excluded_categ_ids`); v14.0 — 30 Okt 2026, G31 §20 engine MGM: referral, akrual, settle, clawback; v13.0 — 29 Okt 2026, G30 §19 kebijakan MGM per PT (K25-10); v11.0 — 25 Okt 2026, G26 §17 pesanan online wajib lunas: VA, e-wallet, transfer + bukti, kiosk; v10.1 — 24 Okt 2026, G24 §16 entitas WTZ Wetzel's Pretzels; v10.0 — 21 Okt 2026, G23 §15 reservasi meja & pre-order berjadwal; v9.1 — 19 Okt 2026, G22 §14 sinkron r15 K1–K3 + L-82; v9.0 — 19 Okt 2026, G22 §14; v8.0 — G21 §13; v7.0 — G20 §12; v6.0 — G19 §11; v5.1 — 10 Okt 2026, privasi G18 L-21; v5.0 — 9 Okt 2026; §8 v3.x, §9 v4.x Fase 1, §10 v5.0 Fase 3 penjualan online; **§27 G43 v19.1** migrasi ESB → Odoo + arsip histori `efn_legacy_history`, ADR-042 Accepted)
+# KONTRAK ANTAR-SERVICE (v21.7 — 25 Nov 2026, G68 §32 Insight PB dari ESB (semula G67 §31, dinomori ulang saat merge #165): entitas esb-extract `profit_loss` (cabang × tahun, refresh `ESB_PL_REFRESH_MONTHS`), `item_journal`, `transfer_request`, `delivery_ref` (+ mode `retransform` dari `raw_doc`), DDL `25-g68-esb-pl-waste-fillrate.sql` (`fact_esb_profit_loss`, `fact_esb_item_journal_line`, `fact_esb_transfer_request_line`, `fact_esb_delivery_ref_line`, `dim_esb_product_id`), 5 view `efn_insight` kelas PT (policy ESB 20 → 25), rumus fill rate baris, halaman `/pnl` (exec), `/waste`, `/fill-rate`, flag `INSIGHT_G68_ENABLED`, L-270..L-278, Q-ESB30..Q-ESB36 — kontrak, belum dibangun; riwayat versi sebelumnya di baris berikut)
+# KONTRAK ANTAR-SERVICE (v21.6 — 25 Nov 2026, G67 §31 Insight "Margin bahan" (PR #165): job `refresh-margin`, DDL `24-margin-bahan.sql` (3 mart MergeTree versi-insert), 3 view `efn_insight` kelas PT (policy ESB 17 → 20), halaman `/margin-bahan` (exec), L-259..L-264; baris versi ditambahkan saat rekonsiliasi merge G68)
+# KONTRAK ANTAR-SERVICE (v21.5 — 24 Nov 2026, G65 §27.13 migrasi ESB → Odoo PB tambahan: entitas esb-extract `purchase_line` (harian) + `stock_opening` (snapshot Beginning `/report/stock-movement`), tabel `fact_esb_purchase_line`/`fact_esb_stock_opening` + `dim_esb_supplier.supplier_id`, langkah `supplierinfo`/`cost` (HPP dari saldo nilai)/`stock`/`legacy_purchase_line`, model `efn.legacy.purchase.line`, cutover uji PB 2026-12-01, `opening` tetap NOT_BUILT, L-250..L-258, Q-ESB25..Q-ESB29 — kontrak, belum dibangun; v21.3 — 23 Nov 2026, kanal online SMD (pickup + pre-order, tanpa QR meja/reservasi) + tenant web `supermarket` §12.1/§13.5/§28.8 — dibangun; v21.2 — 23 Nov 2026, G53 §28.16 forecast F&B di insight-web `/forecast`: view `efn_insight.v_esb_forecast_daily` (policy ESB kelas PT, 15 policy), query `fnb_fc_*`, env `INSIGHT_FNB_DC_CODES` — dibangun G53; v21.1 — 22 Nov 2026, G52 §28.15 Insight F&B persona dari data ESB: halaman `/fnb/exec`, `/fnb/store`, `/fnb/marketing` (query `fexec_*`/`fstore_*`/`fmkt_*`), sidebar Ringkasan = Ikhtisar + halaman bersama di grup F&B dan Supermarket, grup persona pindah ke `efn_insight` 19.0.3.0.0 (xmlid tetap), model `efn.insight.esb.branch` + `res.users.efn_insight_esb_branch_ids`, kepala toko F&B dibatasi cabang (klaim `brs` `"<brand>:<id>"`, pencabutan cakupan PT penuh tanpa bergantung flag), token `eit3`/`eis3`, `SQL_efn_brs` + `SQL_efn_sig3`, policy ESB kelas PT/BR (14), 4 view `v_esb_store_*`, flag `INSIGHT_FNB_PERSONA_ENABLED`/`INSIGHT_ACCEPT_EIT2`, L-237..L-249, Q-INS-F1..Q-INS-F4 — kontrak, belum dibangun; v21.0 — 21 Nov 2026, G51 §28.14 SMD end-to-end: SMD sebagai filter halaman F&B Insight untuk persona `exec` (cabang `sm:<id>`, omzet termasuk PPN, basis campuran berlabel), view `v_sm_payment_daily`/`v_sm_product_sales_daily`/`v_sm_forecast_daily`/`v_sm_lot_stock` + `v_sm_product_list.shelf_life_days`, policy SM 33, store hanya bersama exec (SEC-G51-01), rekonstruksi stok `ETL_SM_STOCK_RECONSTRUCT_DAYS` (default 0), histori forecast as-of demo, seed A1–A7 demo saja, deploy `--renew-anon-volumes`, outlet online opsional, L-219..L-236, Q-SM46..Q-SM47 (terjawab 21 Nov) — dibangun G51; v20.5 — 21 Nov 2026, G47 review: L-216 store + marketing/dc, sesi Insight 2 jam L-217, kartu fase 2 L-218; v20.4 — 21 Nov 2026, G47 §28.13: koreksi fit-gap C-1..C-9 diserap dari kode (L-204..L-215), keputusan pemilik proyek 21 Nov: `kpi_admin` tanpa SoD kode, penerimaan outlet SMD dua langkah; v20.3 — 20 Nov 2026, G47 §28.13 Insight supermarket per persona: token `eit2`/`eis2` (`wids`, persona, `cats`), `SQL_efn_sig2`, row policy outlet + persona, mart `fact_replenishment`/`fact_dc_fill_rate`/`fact_dc_purchase_line`/`agg_sm_stock_daily`/`fact_lot_expiry`/`fact_campaign_result`, view `efn_insight.v_sm_*`, pemetaan `outlet_code` (Q-SM37), konfigurasi KPI per PT `efn.insight.sm.kpi` → `dim_sm_kpi_config`, Omzet termasuk PPN, L-186..L-203, Q-SM40..Q-SM45 — kontrak, belum dibangun; v20.2 dipakai PR #117 G50; v20.0 — 18 Nov 2026, Supermarket §28: forecast API worker→Odoo, usulan replenishment DC, assortment, event perilaku `POST /v1/events`, queue `behavior.event`/`promo.campaign.requested`/`notify.restock`/`notify.price_alert`/`notify.email`/`notify.wa_unofficial`, wishlist/notify-me/price alert, flag (ADR-044..048 Proposed, belum dibangun; §27 + L-127..L-143 dicadangkan G43); v18.0 — 18 Nov 2026, G42 §26 Insight web + SSO Odoo (token eit1 HMAC sekali pakai via POST form, cookie eis1, row policy `efn_insight_scope`, ADR-041 Proposed); v17.0 — 17 Nov 2026, G41 §25 ESB Core → datamart ClickHouse (esb-extract GET-only per brand, ADR-040 Proposed); v16.2 — 1 Nov 2026, G39 §24 asisten analisis "Analisis bertahap" (text2sql POST /v1/analyze: rencana ≤3 query → eksekusi per PT → ringkasan AI); v16.1 — 1 Nov 2026, G38 §23 Text-to-SQL "Tanya Data" (Odoo → text2sql → 9router/Ollama → ClickHouse per PT); v16.0 — 1 Nov 2026, G37 §22 gateway LLM 9router + fallback Ollama untuk OCR tahap 2 (K25-01, ADR-037); v15.1 — 31 Okt 2026, G33 §20.11 notifikasi reward MGM + layar referral Super-App; v15.0 — 30 Okt 2026, G32 §21 mart & dashboard waste/yield (K25-08); v14.1 — 30 Okt 2026, G31b §20.10 dasar MGM per baris (`excluded_categ_ids`); v14.0 — 30 Okt 2026, G31 §20 engine MGM: referral, akrual, settle, clawback; v13.0 — 29 Okt 2026, G30 §19 kebijakan MGM per PT (K25-10); v11.0 — 25 Okt 2026, G26 §17 pesanan online wajib lunas: VA, e-wallet, transfer + bukti, kiosk; v10.1 — 24 Okt 2026, G24 §16 entitas WTZ Wetzel's Pretzels; v10.0 — 21 Okt 2026, G23 §15 reservasi meja & pre-order berjadwal; v9.1 — 19 Okt 2026, G22 §14 sinkron r15 K1–K3 + L-82; v9.0 — 19 Okt 2026, G22 §14; v8.0 — G21 §13; v7.0 — G20 §12; v6.0 — G19 §11; v5.1 — 10 Okt 2026, privasi G18 L-21; v5.0 — 9 Okt 2026; §8 v3.x, §9 v4.x Fase 1, §10 v5.0 Fase 3 penjualan online; **§27 G43 v19.1** migrasi ESB → Odoo + arsip histori `efn_legacy_history`, ADR-042 Accepted)
+# KONTRAK ANTAR-SERVICE (v21.4 — 24 Nov 2026, G66 §30 production planning CK di atas ESB: service `prodplan` (PostgreSQL `efn_prodplan`, allowlist POST/DELETE transfer + produksi ke ESB, outbox + marker `pp:`), network `prodplan-db`/`insight-plan`/`egress-prodplan`, mTLS `insight-web-pp`→`prodplan-tls` + asersi aktor `ppa1`, peran `pp_planner`/`pp_warehouse` di `eit3`/`eis3` (T9), halaman Insight `/produksi`, L-250..L-257, Q-PP1..Q-PP12 (ADR-051 Proposed) — kontrak, belum dibangun; v21.3 — 23 Nov 2026, kanal online SMD (pickup + pre-order, tanpa QR meja/reservasi) + tenant web `supermarket` §12.1/§13.5/§28.8 — dibangun; v21.2 — 23 Nov 2026, G53 §28.16 forecast F&B di insight-web `/forecast`: view `efn_insight.v_esb_forecast_daily` (policy ESB kelas PT, 15 policy), query `fnb_fc_*`, env `INSIGHT_FNB_DC_CODES` — dibangun G53; v21.1 — 22 Nov 2026, G52 §28.15 Insight F&B persona dari data ESB: halaman `/fnb/exec`, `/fnb/store`, `/fnb/marketing` (query `fexec_*`/`fstore_*`/`fmkt_*`), sidebar Ringkasan = Ikhtisar + halaman bersama di grup F&B dan Supermarket, grup persona pindah ke `efn_insight` 19.0.3.0.0 (xmlid tetap), model `efn.insight.esb.branch` + `res.users.efn_insight_esb_branch_ids`, kepala toko F&B dibatasi cabang (klaim `brs` `"<brand>:<id>"`, pencabutan cakupan PT penuh tanpa bergantung flag), token `eit3`/`eis3`, `SQL_efn_brs` + `SQL_efn_sig3`, policy ESB kelas PT/BR (14), 4 view `v_esb_store_*`, flag `INSIGHT_FNB_PERSONA_ENABLED`/`INSIGHT_ACCEPT_EIT2`, L-237..L-249, Q-INS-F1..Q-INS-F4 — kontrak, belum dibangun; v21.0 — 21 Nov 2026, G51 §28.14 SMD end-to-end: SMD sebagai filter halaman F&B Insight untuk persona `exec` (cabang `sm:<id>`, omzet termasuk PPN, basis campuran berlabel), view `v_sm_payment_daily`/`v_sm_product_sales_daily`/`v_sm_forecast_daily`/`v_sm_lot_stock` + `v_sm_product_list.shelf_life_days`, policy SM 33, store hanya bersama exec (SEC-G51-01), rekonstruksi stok `ETL_SM_STOCK_RECONSTRUCT_DAYS` (default 0), histori forecast as-of demo, seed A1–A7 demo saja, deploy `--renew-anon-volumes`, outlet online opsional, L-219..L-236, Q-SM46..Q-SM47 (terjawab 21 Nov) — dibangun G51; v20.5 — 21 Nov 2026, G47 review: L-216 store + marketing/dc, sesi Insight 2 jam L-217, kartu fase 2 L-218; v20.4 — 21 Nov 2026, G47 §28.13: koreksi fit-gap C-1..C-9 diserap dari kode (L-204..L-215), keputusan pemilik proyek 21 Nov: `kpi_admin` tanpa SoD kode, penerimaan outlet SMD dua langkah; v20.3 — 20 Nov 2026, G47 §28.13 Insight supermarket per persona: token `eit2`/`eis2` (`wids`, persona, `cats`), `SQL_efn_sig2`, row policy outlet + persona, mart `fact_replenishment`/`fact_dc_fill_rate`/`fact_dc_purchase_line`/`agg_sm_stock_daily`/`fact_lot_expiry`/`fact_campaign_result`, view `efn_insight.v_sm_*`, pemetaan `outlet_code` (Q-SM37), konfigurasi KPI per PT `efn.insight.sm.kpi` → `dim_sm_kpi_config`, Omzet termasuk PPN, L-186..L-203, Q-SM40..Q-SM45 — kontrak, belum dibangun; v20.2 dipakai PR #117 G50; v20.0 — 18 Nov 2026, Supermarket §28: forecast API worker→Odoo, usulan replenishment DC, assortment, event perilaku `POST /v1/events`, queue `behavior.event`/`promo.campaign.requested`/`notify.restock`/`notify.price_alert`/`notify.email`/`notify.wa_unofficial`, wishlist/notify-me/price alert, flag (ADR-044..048 Proposed, belum dibangun; §27 + L-127..L-143 dicadangkan G43); v18.0 — 18 Nov 2026, G42 §26 Insight web + SSO Odoo (token eit1 HMAC sekali pakai via POST form, cookie eis1, row policy `efn_insight_scope`, ADR-041 Proposed); v17.0 — 17 Nov 2026, G41 §25 ESB Core → datamart ClickHouse (esb-extract GET-only per brand, ADR-040 Proposed); v16.2 — 1 Nov 2026, G39 §24 asisten analisis "Analisis bertahap" (text2sql POST /v1/analyze: rencana ≤3 query → eksekusi per PT → ringkasan AI); v16.1 — 1 Nov 2026, G38 §23 Text-to-SQL "Tanya Data" (Odoo → text2sql → 9router/Ollama → ClickHouse per PT); v16.0 — 1 Nov 2026, G37 §22 gateway LLM 9router + fallback Ollama untuk OCR tahap 2 (K25-01, ADR-037); v15.1 — 31 Okt 2026, G33 §20.11 notifikasi reward MGM + layar referral Super-App; v15.0 — 30 Okt 2026, G32 §21 mart & dashboard waste/yield (K25-08); v14.1 — 30 Okt 2026, G31b §20.10 dasar MGM per baris (`excluded_categ_ids`); v14.0 — 30 Okt 2026, G31 §20 engine MGM: referral, akrual, settle, clawback; v13.0 — 29 Okt 2026, G30 §19 kebijakan MGM per PT (K25-10); v11.0 — 25 Okt 2026, G26 §17 pesanan online wajib lunas: VA, e-wallet, transfer + bukti, kiosk; v10.1 — 24 Okt 2026, G24 §16 entitas WTZ Wetzel's Pretzels; v10.0 — 21 Okt 2026, G23 §15 reservasi meja & pre-order berjadwal; v9.1 — 19 Okt 2026, G22 §14 sinkron r15 K1–K3 + L-82; v9.0 — 19 Okt 2026, G22 §14; v8.0 — G21 §13; v7.0 — G20 §12; v6.0 — G19 §11; v5.1 — 10 Okt 2026, privasi G18 L-21; v5.0 — 9 Okt 2026; §8 v3.x, §9 v4.x Fase 1, §10 v5.0 Fase 3 penjualan online; **§27 G43 v19.1** migrasi ESB → Odoo + arsip histori `efn_legacy_history`, ADR-042 Accepted)
 
 Status: **Draft untuk Fase 0 / PoC**. Mengikuti rekomendasi ADR yang masih `Proposed`. Semua service (Odoo, BFF, Next.js, worker) wajib memakai nama, path, dan payload di dokumen ini. Perubahan kontrak = ubah dokumen ini dulu.
 
@@ -895,6 +899,7 @@ Dasar: keputusan pemilik proyek 18 Okt (`docs/decisions/README.md` 18-1..18-42),
 | PT Wetzel's Pretzels (**G24, §16**) | **`WTZ`** | `company_wtz` (baru) | fnb | PB1 + SC | `WTZ` (nonaktif, L-93) |
 | PT Im Donut (**G43, §27.1**, placeholder Q-ESB5) | **`IMD`** | `company_imd` (baru) | fnb | PB1 + SC | — |
 | PT Curry Up (**G43, §27.1**, placeholder Q-ESB5) | **`CUP`** | `company_cup` (baru) | fnb | PB1 + SC | — |
+| PT Oriental Kopi (**G70, §34.1**, placeholder Q-OMS4) | **`OK`** | `company_ok` (baru) | fnb | PB1 + SC; barang kemasan/merchandise PPN (Q-OMS4) | — |
 | FARM | `FARM` | `company_farm` (tetap) | farm | ⚠ Q-AD1-2 (placeholder tanpa PPN keluaran) | — |
 
 - Semua company **root** (bukan cabang; hierarki Odoo tidak bisa diubah setelah dibuat). Struktur dikunci sebelum DB produksi dibuat.
@@ -1915,7 +1920,10 @@ slide utama**; (2) pop-up promo di dalam app/web **dan** push notification; (3) 
   `push_body` (≤ 120), `push_state` (`draft|queued|sent`, readonly), `push_sent_at`.
 - Grup: `group_promo_manager` (Pengelola Promo: CRUD + tombol "Kirim push") dan `group_promo_bff` (user teknis BFF:
   tanpa ACL dokumen). Record rule `company_id in company_ids`. Semua perubahan teraudit `efn_audit` bila terpasang.
-- Satu promo = milik satu PT (company), ditampilkan untuk **semua brand** (keputusan 27 Okt). Tidak ada harga/diskon di
+- Satu promo = milik satu PT (company). ~~Ditampilkan untuk semua brand (keputusan 27 Okt).~~ **Diperbarui 23 Nov 2026
+  (keputusan pemilik proyek):** web hanya menampilkan promo milik PT tenant (prefiks id `<company_code>-`; tenant
+  `supermarket` = SMD saja, holding `efn` = GL/PB/BCR/BCF/WTZ tanpa SMD). Pembatasan UI di route `/api/promo` (L-33);
+  feed BFF dan push tetap per PT tanpa filter tenant. Tidak ada harga/diskon di
   banner: diskon nyata tetap lewat `sale_loyalty` (§11), banner hanya materi visual + tautan.
 - RPC (lewat `odoo-rpc-gateway`, path baru):
   - #22 `efn.promo.banner/efn_promo_feed(since)` → `{ banners:[...], popups:[...], server_time }`: hanya `active`,
@@ -1939,6 +1947,10 @@ slide utama**; (2) pop-up promo di dalam app/web **dan** push notification; (3) 
   (`platform.push_token`, AAD `efn:push_token.token_enc:v1`); `DELETE /v1/me/push-token`. Job push mengambil popup
   `queued` (#24) dan mengirim ke **member dengan consent `marketing` aktif saja** lewat Expo Push API
   (`https://exp.host/--/api/v2/push/send`, egress allowlist). Tanpa consent = tidak dikirim; pop-up in-app tetap tampil.
+  **Push per brand (keputusan pemilik 23 Nov 2026):** token push hanya berasal dari Super-App EFN (holding), yang tidak
+  memuat supermarket independen. Popup PT `SMD` (konstanta BFF `PROMO_PUSH_EXCLUDED_COMPANIES`) **tidak diklaim** (#24)
+  sehingga tetap `queued` di Odoo dan tidak terkirim ke pengguna Super-App. Pop-up in-app SMD tetap tampil di tenant
+  `supermarket`. Push SMD baru bisa dikirim setelah ada app supermarket sendiri (token per app; belum dibangun).
 - Kill switch: `PROMO_ENABLED` (default false; mati → `GET /v1/promo` 200 `{banners:[],popups:[]}` agar klien tetap
   menampilkan hero lama), `PROMO_PUSH_ENABLED` (default false).
 - Migrasi `15-platform-g27.sql`: `promo_item`, `promo_sync`, `push_token`.
@@ -2424,6 +2436,7 @@ bawah = agregat, tanpa data penjualan klien).
 | `bacha` | Bacha Coffee | `ESB_USER_BACHA` | `esb_core_password_bacha` | `BCF` default; per cabang `BCR` lewat `ESB_BRANCH_COMPANY_OVERRIDES` (Q-ESB3) |
 | `imd` | Im Donut | `ESB_USER_IMD` | `esb_core_password_imd` | `IMD` (**belum ada di Odoo**, dibuat G43; Q-ESB5) |
 | `cup` | Curry Up | `ESB_USER_CUP` | `esb_core_password_cup` | `CUP` (**belum ada di Odoo**, dibuat G43; Q-ESB5) |
+| `ok` | Oriental Kopi (**G70, §34.1**, ADR-040 §6d) | `ESB_USER_OK` | `esb_core_password_ok` | `OK` (PT placeholder, dibuat G70; Q-OMS4). Login Core + OMS Basic terverifikasi pemilik proyek 4 Des 2026 |
 
 - Satu brand = satu user API ESB. Nama user = env non-rahasia (diisi di `.env` host, tidak di repo); password hanya dari
   `/run/secrets/esb_core_password_<brand>` (diisi manual pemilik, **tidak di-generate**). Secret lama
@@ -2436,11 +2449,12 @@ bawah = agregat, tanpa data penjualan klien).
 |---|---|---|
 | `ESB_ENABLED` | `false` | `false` → proses idle (tidak login, tidak memanggil API, tidak menulis ClickHouse); `run` tidur, CLI lain exit 0 dengan pesan "ESB dinonaktifkan" |
 | `ESB_BASE_URL` | `https://services.esb.co.id/core` | Wajib `https`, host persis `services.esb.co.id`, port 443, tanpa kredensial/query; lain → tidak start |
-| `ESB_BRANDS` | (kosong) | Brand aktif, dipisah koma, subset `pb,wtz,bacha,imd,cup` |
-| `ESB_USER_<BRAND>` / `ESB_PASSWORD_<BRAND>_FILE` | — / `/run/secrets/esb_core_password_<brand>` | Wajib untuk setiap brand aktif; kosong/placeholder → brand itu gagal start (fail closed) |
-| `ESB_BRANCH_COMPANY_OVERRIDES` | (kosong) | `brand:branchID=KODE` dipisah koma, mis. `bacha:12=BCR,bacha:15=BCR`; KODE ∈ §12.1 + `IMD`,`CUP` |
-| `ESB_CK_BRANCHES` | `pb:4\|38` | Cabang dapur pusat per brand (`brand:id\|id`, dipisah koma); Q-ESB8 untuk brand lain |
-| `ESB_COMPANY_<BRAND>` | `PB`/`WTZ`/`BCF`/`IMD`/`CUP` | PT default per brand (jarang diubah) |
+| `ESB_BRANDS` | (kosong) | Brand aktif, dipisah koma, subset `pb,wtz,bacha,imd,cup,ok` (`ok` sejak G70) |
+| `ESB_USER_<BRAND>` / `ESB_PASSWORD_<BRAND>_FILE` | — / `/run/secrets/esb_core_password_<brand>` | Wajib untuk setiap brand aktif; kosong/placeholder → brand itu gagal start (fail closed). G70: `ESB_USER_OK` (nama user **tidak** ditulis di repo, SEC-180) / `ESB_PASSWORD_OK_FILE=/run/secrets/esb_core_password_ok` (`scripts/secrets.list` `host:disabled`, diisi manual) |
+| `ESB_BRANCH_COMPANY_OVERRIDES` | (kosong) | `brand:branchID=KODE` dipisah koma, mis. `bacha:12=BCR,bacha:15=BCR`; KODE ∈ §12.1 + `IMD`,`CUP`,`OK` |
+| `ESB_CK_BRANCHES` | `pb:4\|38` | Cabang dapur pusat per brand (`brand:id\|id`, dipisah koma); Q-ESB8 untuk brand lain (`ok` tanpa CK default, G70) |
+| `ESB_COMPANY_<BRAND>` | `PB`/`WTZ`/`BCF`/`IMD`/`CUP`/`OK` | PT default per brand (jarang diubah); `ESB_COMPANY_OK` default `OK` |
+| `ESB_OMS_RETAIL_CATEGORIES` | `ok:MERCHANDISE\|PACKAGING` | (G70, §34.2) Kategori menu OMS yang diperlakukan sebagai barang retail per brand, untuk anomali `retail_sc` |
 | `ESB_NON_STORE_BRANCHES` | (kosong) | Cabang non-toko tambahan (format sama `ESB_CK_BRANCHES`); `is_store=0` juga untuk CK, gudang, head office (dari nama) |
 | `ESB_RATE_PER_SEC` / `ESB_WORKERS` / `ESB_MAX_RETRIES` | `2.0` / `4` / `5` | Token bucket **per brand per proses** (bukan global); paralel per brand; retry |
 | `ESB_MAX_CALLS_PER_RUN` | `20000` | Batas panggilan satu siklus `run` per brand; tercapai → berhenti rapi, `extract_run.status='limit'` |
@@ -2595,7 +2609,18 @@ Semua view fakta membaca `FINAL` **dan** hanya versi slice yang punya checkpoint
   esb-extract), role **`esb_writer`**: `SELECT, INSERT` per tabel (bukan wildcard) pada `efn_esb.raw_doc`,
   `extract_checkpoint`, `extract_run`, `bom_ratio` dan 13 tabel `efn_dwh.*esb*` (§25.5); **tanpa** DDL, `ALTER`, `DROP`,
   `TRUNCATE`, `OPTIMIZE`, akses tabel non-ESB. DDL hanya dijalankan clickhouse-init.
-- Profil `esb_writer_profile`: `readonly=0`, `allow_ddl=0`, `allow_introspection_functions=0` (CONST),
+  **Pengecualian (22 Nov 2026, tabel agregat Insight, `init/20-esb-aggregates.sql`; review SEC-AG-01):** tabel agg
+  `efn_dwh.agg_esb_sales_branch_daily`, `agg_esb_sales_daily`, `agg_esb_flow_daily` → `SELECT, INSERT, ALTER DELETE`
+  (`ALTER TABLE agg REPLACE PARTITION ID .. FROM build` = SELECT sumber + ALTER DELETE|INSERT tujuan; `DROP PARTITION` =
+  ALTER DELETE); build permanen `<agg>_build` → `SELECT, INSERT, TRUNCATE`; `SELECT` 3 view sumber; `SELECT, INSERT`
+  `efn_esb.aggregate_refresh` (kesegaran) dan `efn_esb.aggregate_refresh_lock` (kunci). **Tanpa `CREATE TABLE`/`DROP
+  TABLE`** (dicabut eksplisit): keenam tabel dibuat admin di init (MergeTree, `storage_policy = 'encrypted'`), sehingga
+  esb_writer tidak bisa memilih engine/storage policy; `clickhouse-init.sh` gagal (fail-closed, hak esb_writer dicabut)
+  bila salah satunya bukan MergeTree/encrypted, dan membuat ulang agg/build kosong bila kolomnya tidak sama dengan view
+  sumber. Refresh: `python -m efn_esb refresh-aggregates [--allow-shrink]` + otomatis di akhir siklus `run`/`backfill`
+  yang menulis data; per bulan atomik, kunci heartbeat, pagar penyusutan (runbook `esb-extract.md` §6a).
+- Profil `esb_writer_profile`: `readonly=0`, `allow_ddl=1` (sejak 22 Nov 2026; `allow_ddl=0` menolak juga TRUNCATE/ALTER
+  yang di-grant — batas efektif = grant per tabel di atas), `allow_introspection_functions=0` (CONST),
   `max_execution_time` 300 s (maks 900), `max_memory_usage` 2 GB (maks 4 GB).
 - `metabase_reader` (opsional, analis): `SELECT` 5 view `v_esb_*` + tabel dasarnya (view INVOKER: dimensi, fakta kecuali
   `fact_esb_stock_snapshot`, `extract_checkpoint`, `extract_run`); **tanpa** `raw_doc` (payload mentah) dan `bom_ratio`.
@@ -2857,19 +2882,22 @@ perlu dan dicatat), `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `X
   proses** (`INSIGHT_CH_MAX_CONCURRENCY`, 1..24, **default 12**; harus ≤ 24; antrean maks 200, tunggu maks 20 dtk →
   kartu galat "timeout" pada blok itu, bukan error halaman), sehingga ekspor CSV paralel tetap muat. Profil
   `CREATE ... IF NOT EXISTS` dan `ALTER SETTINGS PROFILE` di `insight-access.sql` wajib identik (deploy lama vs baru).
-- Definer `efn_insight_definer` `NOT IDENTIFIED HOST NONE` dengan `GRANT SELECT` **per objek** (bukan `efn_dwh.*`): 11 view
-  `efn_dwh.v_esb_*` (9 G42 + 2 review 21 Nov 2026), 10 tabel `efn_dwh.*esb*`, `efn_esb.extract_checkpoint`, `efn_esb.extract_run` — tanpa mart Odoo/GL/audit,
+- Definer `efn_insight_definer` `NOT IDENTIFIED HOST NONE` dengan `GRANT SELECT` **per objek** (bukan `efn_dwh.*`): view
+  `efn_dwh.v_esb_*` yang dirujuk wrapper (sejak 22 Nov 2026 tanpa `v_esb_sales_branch_daily`, `v_esb_sales_daily`,
+  `v_esb_menu_mix`; ditambah `v_esb_menu_mix_agg`), 3 tabel agregat `efn_dwh.agg_esb_*`, tabel dasar `efn_dwh.*esb*` yang
+  dirujuk (`fact_esb_sales_line` + `dim_esb_menu` tetap untuk YoY `v_esb_menu_econ_daily`), `efn_esb.extract_checkpoint`,
+  `efn_esb.extract_run` — tanpa mart Odoo/GL/audit,
   `efn_esb.raw_doc`, `bom_ratio` (daftar diuji `test_insight_access.py`); view
   `SQL SECURITY DEFINER` dengan kolom eksplisit; `GRANT SELECT ON efn_insight.* TO insight_reader` (wildcard) —
   `clickhouse-init.sh` memverifikasi **setiap** view `efn_insight` punya row policy dan **mencabut grant + gagal** bila ada yang tidak.
 
 | View `efn_insight.*` | Sumber | Catatan |
 |---|---|---|
-| `v_esb_sales_daily` | `efn_dwh.v_esb_sales_daily` | kolom §25.6; `trx_count` **per menu** — jangan dijumlah lintas menu |
-| `v_esb_sales_branch_daily` | `efn_dwh.v_esb_sales_branch_daily` (baru, G42) | cabang-hari: `trx_count` = struk unik (`uniqExact(sales_num)`), `line_count`, qty, gross, discount, net, cogs; sumber KPI Transaksi / rata-rata per transaksi (Q-INS2) |
+| `v_esb_sales_daily` | **tabel** `efn_dwh.agg_esb_sales_daily` (= `efn_dwh.v_esb_sales_daily`, 22 Nov 2026) | kolom §25.6; `trx_count` **per menu** — jangan dijumlah lintas menu |
+| `v_esb_sales_branch_daily` | **tabel** `efn_dwh.agg_esb_sales_branch_daily` (= `efn_dwh.v_esb_sales_branch_daily` G42, 22 Nov 2026) | cabang-hari: `trx_count` = struk unik (`uniqExact(sales_num)`), `line_count`, qty, gross, discount, net, cogs; sumber KPI Transaksi / rata-rata per transaksi (Q-INS2) |
 | `v_esb_payment_daily` | `efn_dwh.v_esb_payment_daily` | |
-| `v_esb_flow_daily` | `efn_dwh.v_esb_flow_daily` | semantik L-116 |
-| `v_esb_menu_mix` | `efn_dwh.v_esb_menu_mix` | |
+| `v_esb_flow_daily` | **tabel** `efn_dwh.agg_esb_flow_daily` (= `efn_dwh.v_esb_flow_daily`, 22 Nov 2026) | semantik L-116 |
+| `v_esb_menu_mix` | `efn_dwh.v_esb_menu_mix_agg` (= badan `efn_dwh.v_esb_menu_mix` di atas `agg_esb_sales_daily`, 22 Nov 2026) | keluaran sama; `v_esb_menu_mix` asli tetap untuk Metabase |
 | `v_esb_data_quality` | `efn_dwh.v_esb_data_quality_pt` (baru, G42) | baris tingkat brand (`company_code=''`: `data_age_hours`, `last_run_not_ok`) **diperluas** ke kode PT brand secara **dinamis** dari `SELECT DISTINCT brand, company_code FROM dim_esb_branch FINAL` (Bacha → BCF dan BCR; ikut override cabang Q-ESB3; brand tanpa cabang → baris tidak muncul = "Tidak diketahui") — L-123. Pemetaan statis `pb→PB…` pada draf diganti ini |
 | `v_esb_branch_list` | view baru `efn_dwh` dari `dim_esb_branch` | `brand, company_code, branch_id, branch_code, branch_name, is_ck, is_store, active` (filter cabang) |
 | `v_esb_product_list` | view baru `efn_dwh` dari `dim_esb_product` × PT cabang brand | `brand, company_code, product_code, product_name, category, uom, is_fin, active`; PT dari `dim_esb_branch` (bukan `dim_esb_product.company_code` = PT default brand); kategori menu dari `list_categories` (sales_daily) |
@@ -2877,6 +2905,24 @@ perlu dan dicatat), `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `X
 | `v_esb_coverage` (21 Nov 2026) | `efn_dwh.v_esb_coverage` (`init/19-insight-review.sql`) | rentang hari tersedia per brand × PT × entitas harian (`first_day`, `last_day`, `days`) dari `extract_checkpoint` status `done` |
 
 Sepuluh view (rinci kolom & grain: `docs/design/insight-web-queries.md` §2, yang menang atas tabel ini).
+
+**Tabel agregat harian (keputusan pemilik proyek 22 Nov 2026, `docs/design/insight-web.md`; ADR-040/041 Proposed).**
+Setelah data ESB 1 tahun, tiga view efn_dwh di atas (FINAL fakta penuh + filter checkpoint + `uniqExact` + JOIN dimensi
+per query) memicu galat 159 (timeout 30 dtk) dan 241 (memori 2 GB) pada profil `insight_readonly`. Wrapper
+`efn_insight.v_esb_sales_daily`, `v_esb_sales_branch_daily`, `v_esb_flow_daily` kini membaca tabel MergeTree
+`efn_dwh.agg_esb_*` (`init/20-esb-aggregates.sql`; kolom nama + tipe = view sumber, ORDER BY diawali `company_code`,
+PARTITION BY bulan, `storage_policy = 'encrypted'`) — **kolom keluaran tidak berubah** (`insight-web/lib/queries.ts`
+tetap). Agg + build permanen dibuat admin di init; `esb-extract` (`refresh-aggregates`, §25.7) mengganti isi **per bulan**
+(TRUNCATE build → INSERT dari view → pagar penyusutan → `REPLACE PARTITION`; atomik per bulan, tidak lintas bulan) di bawah
+kunci heartbeat `efn_esb.aggregate_refresh_lock`. Bukan refreshable MV (eksperimental di 24.8) dan bukan MV-on-insert
+(dedup `_version` + checkpoint). Kesegaran = potret saat refresh terakhir (`efn_esb.aggregate_refresh`); refresh otomatis
+di akhir siklus ekstraksi yang menulis data. View `efn_dwh.v_esb_*` asli tidak berubah (sumber refresh,
+text2sql/forecast/mig/Metabase). `efn_insight.v_esb_menu_mix` membaca `efn_dwh.v_esb_menu_mix_agg` (badan identik dengan
+`v_esb_menu_mix`, sumber `agg_esb_sales_daily`). **Row policy `efn_insight_scope` tetap pada view `efn_insight`** (loop +
+pagar fail-closed `clickhouse-init.sh` tidak berubah); `insight_reader` tetap tanpa hak di `efn_dwh`; definer mendapat
+`SELECT` pada 3 tabel agg + `v_esb_menu_mix_agg`; objek yang tidak lagi dirujuk dicabut (`v_esb_sales_branch_daily`,
+`v_esb_sales_daily`, `v_esb_menu_mix`; view toko G52 `v_esb_store_sales_daily`/`v_esb_store_menu_daily` ikut membaca agg). Setelah deploy pertama tabel kosong →
+refresh pertama bagian dari prosedur deploy; pemulihan bila tabel hilang/rusak: runbook `esb-extract.md` §6a.
 
 **Review Insight 21 Nov 2026 (ADR-040, ADR-041 — Proposed).** Dua view terakhir ditambahkan karena halaman
 "Produksi vs Penjualan" membingungkan: `v_esb_flow_daily` hanya FIN (semantik L-116 tidak berubah), sehingga CK tampak
@@ -3122,14 +3168,14 @@ berjalan setelah freeze; karena ganti-per-irisan (§27.8a), pengulangan tidak me
 Env `esb-migrate`: `CH_HOST`=`clickhouse`, `CH_PORT`=`8443`, `CH_USER`=`efn_mig`,
 `CH_PASSWORD_FILE`=`/run/secrets/clickhouse_password_mig`, `CH_SECURE`=`true`, `CH_CA_FILE`=`/run/secrets/efn_ca_crt`,
 `MIG_BUNDLE_KEY_FILE`=`/run/secrets/migration_bundle_key`, `MIG_WORKDIR`=`/work` (tmpfs), `MIG_OUT_DIR`=`/out` (volume di
-disk terenkripsi), `APP_ENV`, `EFN_MIG_SALDO_BLOCKED`=`IMD,CUP`, `EFN_MIG_LEGACY_DAYS`=`400` (1..730, di luar → error),
+disk terenkripsi), `APP_ENV`, `EFN_MIG_SALDO_BLOCKED`=`IMD,CUP,OK`, `EFN_MIG_LEGACY_DAYS`=`400` (1..730, di luar → error),
 **(v19.1)** `EFN_MIG_SALES_LINE_MONTHS`=`24` (0..24, di luar → error; nilai efektif sisi Odoo = parameter §27.9),
 `EFN_MIG_SEGMENT_MAX_ROWS`=`500000` (segmen histori > batas → dipecah per gudang, §27.3a),
 `EFN_ALLOW_PLAINTEXT`=`false` (production menolak). `tmpfs /work` ≥ 768 MB (segmen histori terbesar terdekompresi +
 tar). **Sisi Odoo** (overlay `docker-compose.migration.yml`, container `odoo`): `EFN_MIG_BUNDLE_KEY_FILE`=
 `/run/secrets/migration_bundle_key`, `EFN_MIG_EXCHANGE_DIR`=`/mnt/efn-mig` (baca bundel + validasi, tulis hasil 0600),
 `EFN_MIG_CODE_DIR`=`/opt/efn-migration` (`efn_mig` resmi; fallback salinan terkendali di modul), `EFN_MIG_USER_LOGIN`=
-`efn_migration`; `APP_ENV` dan `EFN_MIG_SALDO_BLOCKED` (default `IMD,CUP`) dibaca importer dari env container. Gerbang
+`efn_migration`; `APP_ENV` dan `EFN_MIG_SALDO_BLOCKED` (default `IMD,CUP,OK`; OK sejak G70) dibaca importer dari env container. Gerbang
 `--confirm-brand` **fail closed**: `APP_ENV` kosong/tidak dikenal = production; hanya `dev|development|local|test|ci|
 staging|stg` yang non-production. (`esb-migrate` memakai daftar sendiri `dev|development|local|test|ci`: `staging`
 diperlakukan production = wajib `*_FILE` secret + TLS.)
@@ -3217,7 +3263,7 @@ belum terautentikasi sebelum tag diperiksa.
 - Entitas & `key`: `branch_wh`/`branch_loc`/`branch_pos` (`branch_id`), `category` (path ternormalisasi), `pos_category`
   (path), `uom` (teks ESB), `product` (`product_code`), `menu` (`menu_code`; menu takeaway `" T"` → **xmlid kedua**
   menunjuk record yang sama), `combo` (kode menu paket), `bom` (`bom_id`), `supplier`, `customer` (kode), `payment_term`
-  (`net_<hari>`), `supplierinfo` (`<supplier>_<product>`). Tanpa xmlid: quant (idempoten lewat `inventory_quantity`
+  (`net_<hari>`), `supplierinfo` (`<supplier>|<product>`). Tanpa xmlid: quant (idempoten lewat `inventory_quantity`
   absolut), jurnal pembukaan (`ref = EFN-MIG-OPEN/<CODE>/<cutover>`), histori (**(v19.1)** idempoten lewat
   ganti-per-irisan §27.8a; `flow.daily` & `sales.daily` juga punya kunci unik §27.8).
 
@@ -3266,7 +3312,7 @@ user migrasi):
   memakai nomor dokumen; nomor jurnal valuasi otomatis dari `stock` saat apply quant **[B]** (uji).
 - Gerbang `import` (exit 4 bila gagal): (1) laporan validator untuk `manifest` yang sama (SHA-256 cocok) dengan
   `errors = 0`; (2) langkah `stock`/`opening`/`history`/`cutover-param` ditolak untuk company di
-  `EFN_MIG_SALDO_BLOCKED` (default `IMD,CUP` sampai Q-ESB5); (3) `APP_ENV=production` dan bukan dry-run → wajib
+  `EFN_MIG_SALDO_BLOCKED` (default `IMD,CUP,OK` sampai Q-ESB5; OK sejak G70); (3) `APP_ENV=production` dan bukan dry-run → wajib
   argumen `--confirm-brand <brand>` sama dengan manifest **dan** ADR-042 berstatus Accepted (dicek manusia di runbook,
   bukan kode; **terpenuhi 18 Nov 2026**); "production" = `APP_ENV` kosong/tidak dikenal (fail closed, §27.2); (4) langkah `cutover` dan grup `history` butuh `cutover_date` di manifest;
   **(v19.1)** (5) segmen histori: `segment.month` < bulan `cutover_date`, atau = bulan cutover dengan hari < cutover;
@@ -3552,6 +3598,390 @@ default ADR-042 §3.6 sampai PO menyatakan lain). Lainnya masih terbuka.
   Q-ESB5) = default ADR-042 §3.6.
 - **Q-ESB24** (Finance/DPO) Siapa penandatangan berita acara rekonsiliasi per brand (usulan: Finance + Ops brand + PO),
   dan retensi bundel migrasi maks 90 hari setelah cutover diterima?
+
+### 27.13 (v21.4) G65 — histori pembelian, harga beli supplier, HPP cutover, stok awal (PB; ADR-042 amandemen §0b)
+
+> **Ringkasan manajemen.** Paris Baguette kini juga membawa stok awal (qty + nilai), HPP, harga beli terakhir per
+> supplier, dan arsip histori pembelian 24 bulan ke Odoo. Neraca pembukaan dan utang/piutang **tetap ditunda**
+> (Q-ESB21). Target gladi efn-prod lokal, cutover uji **2026-12-01**. Biaya ±13–16 hari-engineer; jadwal ketat.
+
+Dasar: keputusan user 24 Nov 2026 (G65-1..G65-4, ADR-042 §0b.1), probe GET production PB 24 Nov 2026 (efn-lead),
+fit-gap `docs/fit-gap/G65_MIGRASI_PEMBELIAN_STOK.md` (efn-odoo-functional; **diselaraskan 24 Nov 2026** — bila
+bertentangan, fit-gap menang untuk fakta CE 19, kontrak ini untuk nama berkas/kunci/kolom/jalur ekstraksi; selisih yang
+disengaja: ekstraksi pembelian per **hari** bukan per bulan (§27.13.1), daftar status izin (Q-ESB28), kolom tambahan
+`map_source`), fakta DB efn-prod (lead, 24 Nov 2026). §27.13 **mengubah** §27.2 (langkah 7 dan 11, grup `cutover`/`history`), §27.3 (daftar berkas),
+§27.4 (field milik migrasi supplierinfo/cost), §27.5 (butir 2, butir 5e), §27.6 (`stock`), §27.7, §27.8, §27.11.
+Status: **kontrak, belum dibangun.** Bertanda **[B]** = belum terverifikasi, wajib diuji di dry-run.
+
+Pembagian kerja paralel: **W-A** = esb-extract (§27.13.1–27.13.3, efn-data-ai-engineer); **W-B** = `scripts/migration`
+export + validator + reconcile (§27.13.4–27.13.5); **W-C** = Odoo model + importer (§27.13.6–27.13.7, efn-odoo-engineer).
+Antarmuka W-A↔W-B = tabel ClickHouse §27.13.2; W-B↔W-C = berkas bundel + kunci §27.13.4.
+
+#### 27.13.1 esb-extract: entitas baru
+| Entitas | Mode | Endpoint (GET) | Grain slice (`scope_key`, `day`) | Tabel |
+|---|---|---|---|---|
+| `purchase_line` | **harian + backfill** (`ESB_ENTITIES` opt-in, default **mati**) | `/report/purchase/purchase-recapitulation/purchase?dateFrom=D&dateTo=D&page&limit=1000` **dan** `/purchase/purchase-order?dateFrom=D&dateTo=D&page&limit` | `('*', D)` per brand | `fact_esb_purchase_line` |
+| `stock_opening` | **snapshot** (`snapshot --entity stock_opening --date D`), bukan loop `run` | `/report/stock-movement?startPeriod=D&endPeriod=D&branchCode=<kode>&unitToShow=Base Unit&page&limit=100` | `(<branch_id>, D)` per cabang | `fact_esb_stock_opening` |
+
+**`purchase_line`** (pola slice §25.4: versi slice + checkpoint terakhir, tanggal fakta = hari slice):
+- Satu slice = brand × hari PO. Tarik recap (limit 1000; ±80–100 baris/hari PB → 1 GET) lalu header PO hari yang sama
+  (±40–50 dokumen/hari → 1 GET bila `limit` ≥ 100; batas `limit` header **[B]**, mulai 100). **Jangan** memakai filter
+  cabang recap (`branchID[]` diabaikan server, `branchID=` → 0 baris; probe 24 Nov).
+- Join baris recap → header lewat `purchaseNum` (header hari yang sama). Hasil `branch_id`, `supplier_id` dari header
+  (`map_source='header'`). Header tidak ditemukan → fallback **nama**: `branchName` → `dim_esb_branch.branch_name`,
+  `supplierName` → `dim_esb_supplier.supplier_name` (normalisasi: upper, NFKC, trim, spasi ganda; cocok **tepat satu**)
+  → `map_source='name'`; tidak cocok/ambigu → `branch_id=0` / `supplier_code=''`, `map_source='none'` (baris tetap
+  disimpan, masuk `v_esb_data_quality` cek baru `purchase_unmapped`).
+- `supplier_code` = `dim_esb_supplier.supplier_code` lewat kolom baru `supplier_id` (ALTER §27.13.2; diisi entitas
+  `master` dari `/supplier` `supplierID` **[B]** nama field). `company_code` = `cfg.company_for(branch_id)` (PT cabang;
+  `branch_id=0` → PT default brand).
+- `line_no` stabil per `purchaseNum` (pola L-113): urut `(productCode, uomName, qty, price, total)`, pemecah seri
+  `(discount, vatValue, receiptQty, productName)`, nomor 1..n.
+- Angka: `qty`/`receiptQty` → `Decimal(18,3)`; `price`, `pricelistPrice` → `Decimal(18,4)`; `discount`, `vatValue`,
+  `total` → `Decimal(18,2)` (int/float campur di respons → parse lewat `Decimal(str(x))`, bukan float). Arti `discount`
+  (nominal vs persen) dan apakah `total` termasuk PPN **[B]** — dicatat apa adanya, tidak ditafsirkan di extractor.
+- **PDP (L-110):** whitelist kunci recap `purchaseNum, purchaseDate, requiredDate, branchName, supplierName,
+  productCode, categoryName, subCategoryName, productName, uomName, qty, receiptQty, pricelistPrice, price, discount,
+  vatValue, total, statusName`; header `purchaseNum, purchaseDate, branchID, branchName, supplierID, supplierName,
+  currencyID, currencySign, purchaseTotal, statusID, statusName`. **Dibuang** sebelum `raw_doc`: `notes`, `additionalInfo`,
+  `costCenterName`, `projectName`, `createdBy`, `editedBy`, `authorizer*`, `creator*`, `emailSupplier`, `printedBy`, dan
+  kunci identitas lain (denylist `redact()` tetap berlaku). `supplierName` disimpan (nama perusahaan; supplier
+  perorangan = data pribadi → hanya `esb_writer`/`mig_rw`, §27.13.3).
+- `raw_doc`: `endpoint` `report/purchase-recapitulation` dan `purchase/purchase-order`, `doc_key=<hari>`, semua
+  halaman digabung, ter-whitelist.
+- Jadwal `run`: sama entitas harian lain (H-1, koreksi H-7, gap fill 7 hari). Status PO berubah > 7 hari (Receiving →
+  Finished) ditangkap lewat `backfill --force` bulanan + **wajib** sekali tepat sebelum export cutover (L-114).
+- Beban: ±2–3 GET/hari; backfill 24 bulan ≈ **±1,5–2,2 rb GET** (≈ 15–20 menit pada 2 req/dtk) — satu malam, dalam
+  `ESB_BACKFILL_MAX_CALLS`. Alternatif per bulan (±60 GET recap) **ditolak**: melanggar model slice harian (tanggal fakta
+  = hari slice, ganti-per-hari saat koreksi).
+
+**`stock_opening`** (snapshot G65; **`--date` = tanggal cutover**, berbeda dari P2 lain yang memakai `cutover − 1`):
+- Baris `transactionType="Beginning"` pada `startPeriod=endPeriod=D` = saldo **awal** hari D = saldo akhir `D − 1`.
+  CLI wajib `--date` eksplisit (tanpa default hari ini untuk entitas ini) dan `D ≤ hari ini WIB`; dijalankan **setelah
+  freeze ESB** (runbook). Untuk dry-run boleh tanggal uji lebih awal (mis. 2026-11-25).
+- Semua cabang di `dim_esb_branch` (semua tipe, aktif dan nonaktif): parameter `branchCode` = `dim_esb_branch.branch_code`
+  **[B]** (probe: kode 3 huruf dari baris stock-movement berfungsi, satu cabang ±910 baris; kesamaan dengan `branch_code`
+  `/branch/list/user` diverifikasi extractor: setiap baris respons wajib `branchID` = cabang diminta, selain itu slice
+  `error`). Satu cabang = satu slice + checkpoint (resumable; cabang gagal tidak membatalkan cabang lain).
+- `limit=100` (maks; 200/500 → HTTP 400), `ESB_MAX_PAGES` berlaku per slice. Beban PB ±47,7 rb baris = ±477 GET + ±1
+  GET/cabang ≈ **±4–8 menit** (±0,4 dtk/GET, token bucket 2 req/dtk).
+- Simpan **hanya** `transactionType = "Beginning"` **dan** `qtyBalance ≠ 0` (probe: ±5 % baris Beginning non-nol);
+  baris mutasi hari D dibuang. `raw_doc` (`endpoint` `report/stock-movement`, `doc_key=<D>|<branchID>`) berisi baris yang
+  disimpan saja + ringkasan `{pages, rows_total, rows_beginning, rows_kept}`.
+- Angka: `qtyBalance` (int di probe) → `Decimal(18,3)`; `valuePerUnit` (int/float campur) → `Decimal(18,4)`;
+  `amountBalance` → `Decimal(18,2)` (Rupiah bulat? **[B]**). Satuan = `UOM` baris apa adanya, **wajib** dengan
+  `unitToShow=Base Unit` (G65b, gladi 24 Nov 2026; konstanta `extract_g65.STOCK_MOVEMENT_UNIT`): default endpoint =
+  satuan campur per baris (BOX/PACK/EA…); `Base Unit` (persis, dengan spasi; `Stock Unit`/`baseUnit` → HTTP 400) =
+  semua baris dalam satuan dasar produk ESB (BOX→GR, PACK→PCS), total `amountBalance` identik. Satuan ini menjadi
+  satuan produk export bila `dim_esb_product.uom` kosong (§27.13.4). Snapshot sebelum G65b wajib diambil ulang.
+- PDP: kolom yang dipakai tidak memuat orang; `redact()` tetap dijalankan.
+
+#### 27.13.2 ClickHouse (`infra/clickhouse/init/23-g65-esb-purchase-stock.sql`, idempoten; DDL menang untuk detail)
+Nomor 20 dipakai `20-esb-aggregates.sql` (branch agregat, belum di `main`); 23 = nomor bebas berikut. Semua tabel
+memuat `brand`, `company_code` (`LowCardinality(String)`), `_version DateTime64(3,'UTC')` (= versi slice), `_loaded_at
+DEFAULT now64(3)`.
+
+| Tabel | Kolom bisnis | Engine / ORDER BY | Partisi |
+|---|---|---|---|
+| `efn_dwh.fact_esb_purchase_line` | `purchase_date Date, purchase_num String, line_no UInt32, required_date Nullable(Date), branch_id UInt32, branch_name String, supplier_id UInt64, supplier_code String, supplier_name String, status_id Int32, status_name LowCardinality(String), currency LowCardinality(String), product_code String, product_name String, category_name String, sub_category_name String, uom LowCardinality(String), qty Decimal(18,3), receipt_qty Decimal(18,3), pricelist_price Decimal(18,4), price Decimal(18,4), discount Decimal(18,2), vat_value Decimal(18,2), total Decimal(18,2), map_source LowCardinality(String)` (`header`\|`name`\|`none`) | RMT(`_version`) `(company_code, brand, purchase_date, purchase_num, line_no)` | `toYYYYMM(purchase_date)` |
+| `efn_dwh.fact_esb_stock_opening` | `opening_date Date` (= D = cutover), `branch_id UInt32, branch_code String, location_name String, product_id UInt64, product_detail_id UInt64, product_code String, product_name String, uom LowCardinality(String), value_per_unit Decimal(18,4), qty_balance Decimal(18,3), amount_balance Decimal(18,2)` | RMT(`_version`) `(company_code, brand, opening_date, branch_id, location_name, product_code, product_detail_id, uom)` | `toYYYYMM(opening_date)` |
+| `efn_dwh.dim_esb_supplier` (**ALTER**) | `ADD COLUMN IF NOT EXISTS supplier_id UInt64 DEFAULT 0` | (tetap) | — |
+
+- `company_code` purchase = PT cabang (header `branchID`); stock_opening = PT cabang (`cfg.company_for(branch_id)`).
+- Pembaca (export) memakai pola §25.4: `FINAL` **dan** hanya versi slice ber-checkpoint (`extract_checkpoint` entitas
+  `purchase_line` scope `*`, entitas `stock_opening` scope `<branch_id>`).
+- **View terpisah `efn_dwh.v_esb_g65_quality`** (bukan tambahan `v_esb_data_quality`: view itu INVOKER dan dibaca
+  `metabase_reader`/`efn_insight_definer` yang sengaja tanpa hak atas tabel G65; hanya `mig_rw`; DDL menang) dengan 2 cek:
+  `purchase_unmapped` (30 hari, value = jumlah baris `map_source != 'header'`), `stock_opening_missing_branch` (cabang aktif
+  tanpa checkpoint `stock_opening` pada `opening_date` terakhir). `reconcile` butir 7 membaca kedua view (QA 24 Nov).
+
+#### 27.13.3 Akses ClickHouse & konfigurasi
+- `esb_writer` (§25.7): `SELECT, INSERT` pada `fact_esb_purchase_line`, `fact_esb_stock_opening` (per tabel). Kolom baru
+  `dim_esb_supplier.supplier_id` tidak butuh grant baru.
+- `mig_rw` (§27.10): `SELECT` pada kedua tabel. **Tidak** di-grant ke `efn_insight`, `metabase_reader`, `efn_forecast`
+  (harga beli per dokumen = data komersial sensitif; nama supplier perorangan = PII). Test akses (`test_mig_access.py`,
+  `test_insight_access.py`) wajib menegaskan.
+- Env: `ESB_ENTITIES` menerima `purchase_line` (default daftar **tidak** berubah); `snapshot --entity stock_opening`
+  tidak memerlukan `--allow-unverified` (endpoint diverifikasi probe 24 Nov), tetapi menolak tanpa `--date`.
+- Retensi: ikut DWH (#59); `raw_doc` TTL 36 bulan (L-109).
+
+#### 27.13.4 Mesin migrasi `scripts/migration` (W-B)
+Langkah (perubahan atas §27.2):
+| Langkah | Grup | Sumber | Status |
+|---|---|---|---|
+| `supplierinfo` | `master` (#7) | `fact_esb_purchase_line` | **dibangun G65** (sebelumnya tanpa sumber) |
+| `cost` | `master` (#7) | urutan sumber di bawah | diperluas |
+| `legacy_purchase_line` | `history` (#10a, setelah `legacy_sales_line`) | `fact_esb_purchase_line` | **baru** |
+| `stock` | `cutover` (#11) | `fact_esb_stock_opening` + `cost` | **dibangun G65** (keluar dari `NOT_BUILT`) |
+| `opening` | `cutover` (#12) | — | **tetap `NOT_BUILT`** (Q-ESB21); grup `cutover` = `stock`, `history`, `cutover-param` |
+
+**`supplierinfo`** (berkas `supplierinfo.jsonl`, satu baris per company × supplier × produk):
+- Acuan `ref` = `--cutover-date` bila ada, selain itu hari ini WIB; jendela `[ref − 12 bulan, ref)`.
+- Baris dihitung: `status_name ∈ PURCHASE_PRICE_STATUSES` (default `Authorized, Receiving, Finished, Closed`; konstanta +
+  opsi export `--purchase-statuses`, nilai efektif dicatat di manifest; Q-ESB28), `map_source != 'none'`,
+  `supplier_code != ''`, `qty > 0`, `price > 0`, `currency` = IDR (lain → dilewati + `skipped.currency`).
+- Per kunci `(company_code, supplier_code, product_code)`: baris dengan `purchase_date` terbaru, seri → `purchase_num`
+  terbesar → `line_no` terbesar. `price` = kolom `price` (harga satuan sebelum diskon, tanpa PPN **[B]**, Q-ESB26).
+- `sequence` per company × produk: 1..n urut `date_start` menurun (supplier terbaru = 1).
+- `discount` (%): opsi export `--purchase-discount-mode {nominal,percent}` (default `nominal`, Q-G65-2): `nominal` →
+  `discount / (price × qty) × 100` (dibulatkan 2 desimal, dibatasi 0..100); `percent` → apa adanya. Mode dicatat di
+  manifest.
+- `esb_key` = `<supplier_code>|<product_code>`; xmlid = `xmlid(brand, company, "supplierinfo",
+  esb_key)` (normalisasi + hash §27.4; `|` selalu memicu hash kode utuh sehingga `A_B`+`C` ≠ `A`+`B_C`, QA G65 P3; validator menolak xmlid ganda `DUPLICATE_XMLID`).
+- `DATA_KEYS["supplierinfo"]` = `{partner_key, product_key, supplier_code, product_code, price, discount, currency,
+  min_qty, sequence, date_start, uom_esb, uom_xmlid, source_purchase_num}` (`min_qty` = 0, `date_start` = tanggal PO
+  terakhir, `date_end`/`product_id` kosong). Field milik migrasi (meralat §27.4 baris `product.supplierinfo`, fit-gap
+  §2.2): `price`, `discount`, `date_start`, `product_uom_id`, `sequence`, `min_qty`, `currency_id`.
+- Satuan beli (fit-gap §2.2, [V] `product_uom_id` di CE 19): `uom_name` ESB terpetakan di `uom_map.csv` →
+  `product_uom_id` = UoM itu dan harga per UoM itu (CE mengonversi saat RFQ **[B]** perilaku RFQ); tak terpetakan →
+  harga dikonversi ke UoM produk dengan `convert_price` (`ea_factor`) + peringatan; tak bisa keduanya → dilewati.
+- Supplier/produk tanpa xmlid di bundel master **atau** Odoo → dilewati + `skipped.supplierinfo_unmapped` (peringatan).
+
+**`cost`** (berkas `cost.jsonl`; `DATA_KEYS["cost"]` += `source`, `as_of`): per company × produk, sumber pertama yang
+menghasilkan nilai > 0:
+1. `stock_opening` (hanya bila `--cutover-date`): Σ `amount_balance` / Σ `qty_balance` atas baris `qty_balance > 0`
+   produk itu di semua cabang company, `opening_date = cutover`, dalam satuan produk (aturan satuan di bawah);
+2. `bom_last_hpp`: perilaku lama `build_costs` (`lastHpp` komponen BOM terbesar);
+3. `purchase_last`: `price` baris supplierinfo terbaru produk itu (satuan produk);
+4. tidak ada → tidak ada baris `cost` (validator: error bila produk punya baris `quant`). **Pengecualian eksplisit
+   `--allow-zero-cost`** (G65b, keputusan user 24 Nov 2026; `ExportOptions.allow_zero_cost`, default mati): produk
+   yang punya baris saldo awal dimuat dengan qty > 0 dan **semua** `amount_balance` barisnya tepat 0 → baris `cost`
+   `standard_price = 0`, `source = stock_opening`, `as_of = cutover` (`mapping.zero_value_codes`). Manifest:
+   `export_options.allow_zero_cost` + `zero_cost_products` (`<PT>|<kode>`, langkah `cost` dan `stock`). Produk dengan
+   nilai ≠ 0 di baris mana pun tetap tanpa cost (`QUANT_NO_COST` error). **[B]** importer Odoo menerima
+   `standard_price = 0` (paket W-C).
+`as_of` = cutover atau tanggal export. Langkah `cost` wajib dijalankan ulang **dengan** `--cutover-date` sebelum
+`stock`; importer `cost` (run nyata) menulis `efn_mig_esb.cost_as_of.<CODE>` = `as_of`, dan langkah `stock` menolak
+(exit 4) bila nilainya ≠ cutover.
+
+**Aturan satuan (stok & harga):** `uom` ESB baris dinormalisasi `norm_uom`. Sama dengan `uom_esb` produk → apa adanya.
+Beda → export mengirim `uom_esb` + `uom_xmlid` (dari `uom_map.csv`) dan **importer** mengonversi ke UoM produk
+(`_compute_quantity`/`_compute_price` antar-UoM berreferensi sama, **[B]** API Odoo 19). Tidak ada di `uom_map` →
+error validator; tidak dapat dikonversi di Odoo → `failed` (`uom_incompatible`). Tidak ditebak. Opsi eksplisit
+`--skip-unconvertible-stock` (G65b, `ExportOptions.skip_unconvertible_stock`, default mati): baris stok tanpa faktor
+tetap **tidak dimuat** dan tetap di `skipped.uom_unconvertible`; validator menurunkan `STOCK_UOM_UNCONVERTIBLE` menjadi
+peringatan `STOCK_UOM_SKIPPED` (opsi dibaca dari manifest `export_options`, ikut laporan bertanda tangan). Untuk `cost` sumber
+`stock_opening`/`purchase_last` dengan satuan beda, export mengirim nilai per satuan ESB + `source_uom`; importer
+mengonversi (field `source_uom` sudah ada).
+
+**Satuan produk efektif (G65b, gladi efn-prod 24 Nov 2026):** `dim_esb_product.uom` kosong untuk semua produk PB → dulu
+534 baris `STOCK_UOM_UNCONVERTIBLE` + 709 item `cost_uom_unconvertible` (`uom=''`). Aturan export
+(`mapping.opening_uoms`): produk yang satuannya kosong (`dim_esb_product.uom` + fallback BOM) memakai satuan dasar dari
+baris `fact_esb_stock_opening` SELURUH brand pada cutover (extract `unitToShow=Base Unit` §27.13.1 → satu satuan per
+produk). Satuan efektif ini dipakai `to_product_qty`, HPP `stock_opening` (per satuan efektif), `quant.uom_esb`/
+`uom_xmlid`. Produk itu dengan > 1 satuan di snapshot → **ditolak** (tidak ada quant; `skipped.uom_conflict =
+{count, items:[{product_code, uoms}]}`, error validator `STOCK_UOM_CONFLICT`; HPP `stock_opening` dilewati →
+`cost_uom_unconvertible` dengan `uom` = satuan baris dipisah koma). Produk yang satuannya sudah terisi tidak berubah.
+**[B]** master `product` (uom.jsonl/product.jsonl) belum memakai satuan efektif ini — UoM produk Odoo (`default_uom`)
+bisa berbeda dari `quant.uom_xmlid`; importer wajib memeriksa/mengonversi (`uom_incompatible`).
+
+**`stock`** (berkas `quant.jsonl`, bundel cutover tunggal §27.3a):
+- Sumber: `fact_esb_stock_opening` `opening_date = cutover`. Gerbang export: setiap cabang non-`skip` di `branch_map`
+  punya checkpoint `stock_opening` pada tanggal itu, selain itu exit 1 (daftar cabang hilang di manifest).
+- Lokasi: cabang → `branch_loc` (cabang tipe `location` → lokasi induk `parent_branch_id`). Nama lokasi ESB
+  (`location_name`) dipetakan lewat tabel klien baru **`location_map.csv`** (opsional, di `--maps`, hash di manifest;
+  fit-gap §4.2): kolom wajib `brand,branch_id,esb_location_name,action` dengan `action ∈ {stock, skip, quarantine}`.
+  Default (tidak ada di map) = `stock` → dijumlahkan ke `lot_stock_id` gudang cabang + peringatan `location_unmapped`.
+  Nama cocok `/(damage|rusak|expired|kadaluar?sa|temporary|sementara|reject)/i` tanpa entri map → peringatan **khusus**
+  di non-production, **error** di `APP_ENV=production` (Q-ESB25). `quarantine` **didukung** (G65b, keputusan user
+  24 Nov 2026): baris lokasi itu menjadi quant **terpisah** dengan `location_key` = `xmlid(brand, company,
+  "branch_quarantine", branch_id)` (entity baru di `xmlid.py`) dan kolom data opsional `quarantine_of` = xmlid
+  `branch_wh` gudang (induk) cabang; qty/konversi satuan/HPP sama dengan stok biasa (ikut rata-rata HPP
+  `stock_opening`). `esb_key` tetap `<branch_id>|<product_code>` (identitas quant = company × lokasi × produk; satu
+  cabang × produk bisa punya baris stok + baris karantina). Manifest: `quarantine_rows` (jumlah baris sumber yang dimuat
+  ke karantina) menggantikan `skipped.quarantine`.
+  **Antarmuka importer (W-C):** baris dengan `quarantine_of` → importer membuat/menemukan lokasi internal karantina
+  (xmlid = `location_key`, induk = gudang `quarantine_of`, company baris) lalu memuat quant ke sana; `quarantine_of`
+  hanya ada di baris karantina (validator: `QUANT_QUARANTINE_OF`, `QUANT_LOCATION` untuk xmlid karantina cabang lain).
+  Salinan `esb_import/efn_mig/xmlid.py` wajib disalin ulang (entity `branch_quarantine`).
+- Hanya produk `is_storable=True`; non-storable dilewati + dihitung (`skipped.non_storable`).
+- Agregasi: Σ `qty_balance` per company × lokasi Odoo × produk (beberapa lokasi ESB `stock` → satu lokasi Odoo).
+  Hasil < 0 → **tidak diekspor**, dicatat `skipped.negative_stock` (jumlah + daftar kode produk × cabang) → peringatan
+  validator + laporan Ops (Q-ESB27). Hasil = 0 → tidak diekspor.
+- Baris: `{"entity":"quant","company_code","esb_key":"<branch_id>|<product_code>","xmlid":null,"data":{…}}`,
+  `DATA_KEYS["quant"]` = `{location_key, product_key, product_code, quantity, uom_esb, uom_xmlid, esb_branch_id,
+  esb_locations, amount, accounting_date, quarantine_of}` (`esb_locations` = daftar nama lokasi ESB yang dijumlah;
+  `amount` = Σ `amount_balance` untuk rekonsiliasi; `accounting_date` = `cutover − 1`; `quarantine_of` **opsional**,
+  hanya baris karantina, G65b).
+- Produk `tracking != none` di Odoo → error (ESB tanpa lot; Q-34).
+
+**`legacy_purchase_line`** (berkas `legacy_purchase_line.jsonl.gz` dalam bundel segmen histori company × bulan §27.3a;
+bila segmen dipecah per gudang karena berkas histori lain, seluruh baris pembelian bulan itu ikut **part 1**):
+- Rentang: `[awal bulan(cutover) − 24 bulan, cutover − 1]` (sama `sales.daily`; tanpa parameter baru — ±60 rb baris PB).
+  Semua status PO dimuat (status disimpan).
+- `HISTORY_KEYS["legacy_purchase_line"]` = `("purchase_num", "line_no", "date", "date_required", "branch_key",
+  "branch_name", "supplier_key", "supplier_name", "product_key", "esb_branch_id", "esb_supplier_code",
+  "esb_product_code", "uom_name", "qty", "receipt_qty", "pricelist_price", "price_unit", "discount", "vat_value",
+  "total", "status", "map_source")`; `HISTORY_OPTIONAL_KEYS` = `{"product_name", "category_name",
+  "sub_category_name"}` (identik di importer Odoo `esb_import/mapping.py`). `esb_branch_id`/`esb_supplier_code` = jejak
+  sumber di bundel (rekonsiliasi), tidak disimpan model.
+- **Semua** baris dimuat (arsip lengkap, semua status): `branch_key`/`supplier_key`/`product_key` boleh `null`
+  (cabang `skip`/HO/tak terpetakan → `warehouse_id` kosong; `map_source='none'` tetap dimuat, dihitung di rekonsiliasi).
+  Baris `currency ≠ IDR` → tidak diekspor, `skipped.currency`.
+- `company_code` = `segment.company_code` (PT cabang; `branch_id=0` → PT default brand). Segmen dipecah per gudang
+  **tidak** berlaku untuk berkas ini (irisan company × bulan, ±2,5 rb baris/bulan PB).
+
+**Manifest** (+): `source.snapshot.fact_esb_stock_opening` = `{"opening_date", "max_version", "branches_checkpointed"}`;
+`source.snapshot.fact_esb_purchase_line` = max `_version` + hari checkpoint terakhir; `purchase_statuses`;
+`purchase_discount_mode`; `skipped.{negative_stock, non_storable, supplierinfo_unmapped, currency, location_unmapped,
+uom_conflict}`; `quarantine_rows` (G65b). `ENTITY_FILES` += `supplierinfo`,
+`quant`, `legacy_purchase_line`. `MAP_FILES` += `location_map.csv`. Catatan manifest lama "supplierinfo: belum ada sumber
+ESB" dihapus.
+
+**Urutan PB gladi (runbook `migrasi-esb-odoo.md` diperbarui W-B):** (1) `backfill --entity purchase_line` 24 bulan +
+`backfill --force` 30 hari terakhir; (2) setelah freeze pada/setelah 2026-12-01: `snapshot --entity stock_opening --date
+2026-12-01`; (3) `export --step master --cutover-date 2026-12-01` (`supplierinfo` + `cost` sumber stok); (4) `export
+--step history --cutover-date 2026-12-01 --months 2026-11` (November ulang: flow, sales.daily, sales.line, purchase) +
+`--step legacy_purchase_line` untuk 23 bulan sebelumnya; (5) `export --step stock --cutover-date 2026-12-01`;
+(6) `cutover-param`. Setiap bundel: validasi → dry-run → nyata.
+
+#### 27.13.5 Validator & rekonsiliasi (W-B)
+Tambahan §27.7:
+| Pemeriksaan | Tingkat |
+|---|---|
+| Kunci `data`/baris di luar whitelist `supplierinfo`, `quant`, `cost`, `legacy_purchase_line` | Error (PII fail closed) |
+| `supplierinfo`: `price ≤ 0`, `currency ≠ IDR`, duplikat `(company, supplier_code, product_code)`, `sequence` tidak 1..n | Error |
+| `cost.source ∉ {stock_opening, bom_last_hpp, purchase_last}`; `as_of` ≠ cutover untuk `source=stock_opening` | Error |
+| `quant`: qty ≤ 0, lokasi bukan milik PT, produk tanpa `cost` (dan tanpa `standard_price` di Odoo), satuan tanpa `uom_map`, produk tanpa satuan dengan > 1 satuan saldo awal (`STOCK_UOM_CONFLICT`, G65b), `quarantine_of` hilang/salah atau ada di baris non-karantina (`QUANT_QUARANTINE_OF`, G65b) | Error |
+| `quant`: lokasi berpola damage/expired tanpa `location_map` | Peringatan (non-production) / Error (production) |
+| `supplierinfo`: `discount` di luar 0..100 | Error |
+| `quant`: `fact_esb_stock_opening.opening_date ≠ manifest.cutover_date`; cabang non-`skip` tanpa checkpoint | Error (exit 4 di importer) |
+| `skipped.negative_stock` > 0; `location_unmapped` > 0; `supplierinfo_unmapped` > 0 | Peringatan |
+| G65b `--allow-zero-cost`: produk di `zero_cost_products` (`QUANT_ZERO_COST`); `--skip-unconvertible-stock`: `skipped.uom_unconvertible` > 0 (`STOCK_UOM_SKIPPED`, tanpa opsi = Error `STOCK_UOM_UNCONVERTIBLE`) | Peringatan (hanya bila opsi tercatat di `export_options`) |
+| `cost.standard_price ≤ 0` tanpa `allow_zero_cost` atau produk tidak di `zero_cost_products`; `zero_cost_products` tanpa opsi (`COST_ZERO_WITHOUT_OPTION`) | Error |
+| `legacy_purchase_line`: duplikat `(purchase_num, line_no)` per segmen; tanggal di luar segmen/rentang | Error |
+| `legacy_purchase_line`: `map_source='name'` | Peringatan |
+
+Rekonsiliasi (§27.5) — **mengubah butir 2 dan 4, menambah 1a dan 5e:**
+| # | Butir | Pemblokir? |
+|---|---|---|
+| 1a | Jumlah `supplierinfo` & `cost` (per `source`) bundel vs Odoo dibuat/diperbarui/konflik/gagal | Ya bila gagal > 0 |
+| 2 | **(G65)** Σ qty per company × lokasi Odoo × produk: `quant.jsonl` vs `stock.quant.quantity` setelah apply = 0 selisih; Σ qty `fact_esb_stock_opening` (non-negatif, non-`skip`) vs Σ `quant.jsonl` per cabang = 0 selain `skipped`; **nilai**: Σ (qty × `standard_price`) per lokasi vs Σ `amount_balance` per lokasi + total per company (selisih karena HPP rata-rata company) | qty: **Ya**; nilai: laporan Finance (peringatan bila > 1 % per company) |
+| 4 | Neraca pembukaan / kliring = 0 | **Tidak dievaluasi di G65** (`opening` NOT_BUILT); tetap pemblokir cutover production |
+| 5e | Jumlah baris + Σ `qty`, `total` per company × bulan × cabang (`branch_name`) `efn.legacy.purchase.line` vs `fact_esb_purchase_line` (versi ber-checkpoint, semua status, IDR); `skipped.currency` dan jumlah baris `map_source ≠ header` dilaporkan terpisah; query pemeriksa 5d juga untuk tabel ini | Ya |
+| 2b | Opname ESB (`fact_esb_stock_opname`, bila ada di sekitar cutover) vs saldo stok awal per produk — validator, bukan sumber (fit-gap §4.2) | Peringatan |
+
+#### 27.13.6 Odoo: model `efn.legacy.purchase.line` (W-C; **diselaraskan dengan fit-gap G65 §1.2**, 24 Nov 2026)
+Di `efn_legacy_history` (versi **19.0.1.1.0**; depends **+ `purchase`** — fit-gap §1.2; `purchase`, `purchase_stock`,
+`stock_account`, `efn_legacy_history` berstatus *installed* di DB efn-prod, dicek lead 24 Nov). Aturan bersama §27.8
+berlaku (read-only, `_check_company_auto`, rule global multi-company `noupdate=1`, ACL hanya read, create/write/unlink
+lewat `check_import_allowed`, label "arsip sistem lama — bukan transaksi Odoo", tanpa relasi ke
+`purchase.order`/`stock.move`/`account.move`, **tidak** dibaca `purchase.report`/ETL `fact_dc_purchase_line`).
+`_log_access = False`, `_order = "date desc, id desc"`, `_rec_name = "purchase_num"`, semua field `readonly=True`.
+
+| Field | Tipe | Kunci bundel (`HISTORY_KEYS`) | Catatan |
+|---|---|---|---|
+| `company_id` | M2o `res.company`, required | `segment.company_code` | PT cabang |
+| `date` | Date, required | `date` | `purchaseDate`; kunci irisan |
+| `date_required` | Date | `date_required` | `requiredDate` |
+| `purchase_num` | Char(32), required | `purchase_num` | nomor PO ESB (ID dokumen, bukan PII) |
+| `line_no` | Integer, required | `line_no` | §27.13.1 (stabil per `purchaseNum`) |
+| `warehouse_id` | M2o `stock.warehouse`, **nullable**, `check_company` | `branch_key` | HO/cabang `skip`/tak terpetakan → kosong |
+| `branch_name` | Char(64) | `branch_name` | teks asli, selalu diisi |
+| `supplier_id` | M2o `res.partner`, nullable, `check_company`, `ondelete set null` | `supplier_key` | xmlid `supplier` |
+| `supplier_name` | Char(128) | `supplier_name` | nama perusahaan (L-110); supplier perorangan = PII tak terenkripsi → dicatat ke DPO (inventaris PDP §2.8.14) |
+| `product_id` | M2o `product.product`, nullable, `check_company`, `ondelete set null` | `product_key` | |
+| `esb_product_code` | Char(32), required | `esb_product_code` | |
+| `product_name` | Char(128) | `product_name` | |
+| `category_name`, `sub_category_name` | Char(64) | sama | kategori ESB asli |
+| `uom_name` | Char(16) | `uom_name` | teks ESB, **tidak** dikonversi |
+| `qty`, `receipt_qty` | Float (16,3) | sama | satuan = `uom_name` |
+| `pricelist_price` | Float (16,2) | sama | |
+| `price_unit` | Float (16,2), `aggregator="avg"` | `price_unit` | `price` ESB |
+| `discount` | Float (16,2) | `discount` | nominal atau % **[B]** (Q-G65-2) |
+| `vat_value`, `total` | Float (16,2) | sama | |
+| `status` | Char(32) | `status` | `statusName` (Char, bukan Selection) |
+| `map_source` | Char(8) | `map_source` | `header`\|`name`\|`none` (tambahan architect, jejak pemetaan §27.13.1) |
+| `cost_center` | Char(64) | — | disediakan fit-gap; **tidak diisi** G65 (`costCenterName` dibuang extractor, §27.13.1) |
+- **Tanpa** constraint unik (fit-gap). Indeks `(company_id, date)`, `(company_id, product_id, date)`,
+  `(company_id, supplier_id, date)`, `purchase_num` btree.
+- Irisan ganti = **company × bulan** (bukan per gudang, karena `warehouse_id` nullable): `bulk.py` mendapat varian
+  irisan tanpa gudang (`warehouse_id=None` = seluruh PT), bukan gudang dummy (fit-gap §1.2).
+- ACL: `purchase.group_purchase_user` baca saja (`1,0,0,0`); tidak ada grup tulis. Menu baru **Purchase › Histori ESB
+  (arsip)** (parent `purchase.menu_purchase_root`, sequence 98, grup `purchase.group_purchase_user`); entri Inventaris
+  hanya bila Q-G65-4 meminta. View list + pivot + graph, filter default 3 bulan terakhir.
+- Mata uang: tanpa kolom per baris (IDR); header `currencySign` (probe 24 Nov: `currencyID` 1 = `IDR`, 2 = `USD`) ≠ IDR → baris ditolak export + dilaporkan.
+
+#### 27.13.7 Odoo: importer `odoo_import_esb.py` / `esb_import` (W-C)
+| Handler | Perilaku | Idempotensi |
+|---|---|---|
+| `_do_supplierinfo` | upsert `product.supplierinfo`: saat create `partner_id` (dari `partner_key`), `product_tmpl_id` (dari `product_key`), `company_id`; field milik migrasi §27.13.4 (`price`, `discount`, `date_start`, `product_uom_id`, `sequence`, `min_qty`, `currency_id`); supplier yang tidak muncul lagi → **tidak** dihapus, dilaporkan | xmlid §27.4; konflik bila diubah pengguna (L-131) |
+| `_do_cost` | (ada) tulis `standard_price` per company; pertahankan penolakan `conflict_has_stock` (HPP produk berstok tidak diubah); catat `source` di laporan; tulis `efn_mig_esb.cost_as_of.<CODE>` = `as_of` (run nyata) | absolut |
+| `_do_stock` | fit-gap §4.3: per (lokasi, produk) quant `(product_id, location_id, lot/package/owner kosong)` konteks `inventory_mode=True` → `inventory_quantity` = target absolut (UoM produk) + **`accounting_date = cutover − 1`**; apply hanya quant `inventory_diff_quantity ≠ 0` lewat **`action_apply_inventory(date=<cutover − 1, 23:59:59 WIB dalam UTC>)`** (agar `stock.move.date` = cutover − 1; `accounting_date` saja tidak mengubah tanggal move), konteks `inventory_name="Saldo awal ESB <cutover − 1>"`; hasil berupa dict aksi (wizard konflik) → **error**; produk di Odoo tapi tidak di snapshot → dilaporkan (flag `zero_missing` hanya non-production, gladi ulang) | absolut (`inventory_quantity`); ulang data sama = 0 move |
+| `legacy_purchase_line` | loader bulk `bulk.py`, irisan company × bulan tanpa gudang (§27.13.6) | ganti-per-irisan |
+
+`esb_import/mapping.py`: `OPENING_STEPS` dipecah — `stock` dibangun, `opening` tetap ditolak (`import_opening_balances`
+hanya untuk `opening`). Gerbang tambahan langkah `stock` (exit 4): (a) company tidak di `EFN_MIG_SALDO_BLOCKED`;
+(b) **tidak ada** `stock.move` `state='done'` dengan `is_inventory=False` di lokasi target dengan `date ≥ cutover`, dan
+tidak ada sesi POS PB terbuka (cegah menimpa transaksi nyata); (c) `efn_mig_esb.cost_as_of.<CODE>` = cutover;
+(d) manifest `opening_date` = `cutover_date`; (e) produk `tracking != none` → error (fakta efn-prod 24 Nov: semua
+produk PB `tracking=none`, jadi lot dummy fit-gap §4.4 **tidak** dibangun G65).
+
+**Valuasi (fakta efn-prod 24 Nov: 13 kategori PB `property_cost_method=average`, 67 default; `property_valuation`
+kosong semua = periodik):** apply **tidak** membuat jurnal (fit-gap §4.1). Pengakuan nilai = `res.company.
+action_close_stock_valuation(at_date=cutover − 1, auto_post=False)` → jurnal **draft** "Stock Closing"; dijalankan
+**runbook** (bukan importer) setelah `valuation_account_id` lokasi *Inventory adjustment* PB diarahkan ke akun "Saldo
+Awal – Kliring" (Finance, Q-ESB16/Q-G65-6); posting oleh Finance. Cron closing tidak diaktifkan sebelum akun dikonfirmasi.
+Filter `at_date` terhadap `stock.move.date` **[B]**.
+
+#### 27.13.8 Parameter `efn_mig_esb.cutover_date.PB` (geser 2026-11-17 → 2026-12-01)
+- Ditulis langkah `cutover-param` (run nyata). Menggeser **maju** diizinkan di `APP_ENV` non-production bila irisan
+  histori `[cutover lama, cutover baru − 1]` sudah dimuat untuk setiap langkah histori yang pernah dimuat company itu
+  (importer memeriksa `import_report` tersimpan / jumlah baris per bulan; kurang → exit 4). Menggeser **mundur** → exit 4
+  (baris histori ≥ cutover baru melanggar §27.5 (5)); hapus irisan dulu (runbook).
+- Production: perubahan parameter setelah cutover nyata = di luar kontrak (berita acara + keputusan user).
+  **Override eksplisit** (keputusan user 24 Nov 2026, dasar untuk gladi `efn-prod` lokal PB 2026-11-17 → 2026-12-01):
+  opsi importer `allow_cutover_shift` = string persis `<CODE>:<lama>:<baru>` (`run-import.sh --allow-cutover-shift
+  PB:2026-11-17:2026-12-01`, wajib di setiap run yang bundelnya ber-cutover baru sampai `cutover-param` tertulis).
+  Diterima hanya bila cocok persis dengan PT, parameter lama di DB, dan `cutover_date` manifest; hanya maju; syarat
+  irisan histori di atas tetap berlaku. Tanpa opsi / tidak cocok → exit 4 (format salah → exit 2). Nilai dicatat di
+  `import_report.cutover_shift_override`. Production nyata tetap butuh berita acara di samping opsi ini.
+- Efek forecast: batas hook `_efn_legacy_outflow` ikut 2026-12-01; `stock.move` PB < 2026-12-01 (data demo) tidak
+  dibaca forecast.
+- Parameter baru `efn_mig_esb.cost_as_of.<CODE>` (§27.13.4/§27.13.7) — diisi importer, gerbang `stock`.
+
+#### 27.13.9 Keputusan (L-250..L-258) dan pertanyaan klien (Q-ESB25..Q-ESB29)
+| # | Keputusan |
+|---|---|
+| L-250 | Stok awal = baris `Beginning` `/report/stock-movement` start=end=cutover per cabang, simpan hanya qty ≠ 0 (`fact_esb_stock_opening`); stock opname/stock-list bukan sumber qty (ADR-042 §0b.4). |
+| L-251 | `stock_opening --date` = tanggal **cutover** (pengecualian konvensi P2 `cutover − 1`), wajib eksplisit, dijalankan setelah freeze. |
+| L-252 | HPP cutover: `stock_opening` rata-rata tertimbang per company → `bom_last_hpp` → `purchase_last`; `cost` dijalankan ulang dengan `--cutover-date` sebelum `stock` (gerbang `cost_as_of`). |
+| L-253 | `supplierinfo` = harga baris PO terakhir 12 bulan per company × supplier × produk, status `Authorized/Receiving/Finished/Closed` (konfigurabel), `sequence` = supplier terbaru dulu. |
+| L-254 | `purchase_line` = slice harian brand × hari (recap + header PO, join `purchaseNum`); filter cabang recap tidak dipakai; fallback nama berlabel `map_source`. |
+| L-255 | Histori pembelian = `efn.legacy.purchase.line` read-only 24 bulan (field = fit-gap G65 §1.2 + `map_source`), depends `purchase`, baca `purchase.group_purchase_user`, bulk ganti-per-irisan company × bulan; `purchase.order` histori ditolak. |
+| L-256 | `stock` dibangun (keluar `NOT_BUILT`): `inventory_quantity` absolut + `accounting_date = cutover − 1` + `action_apply_inventory(date=cutover − 1 23:59:59 WIB)`; valuasi periodik → closing draft `action_close_stock_valuation(auto_post=False)` lewat runbook; `opening` tetap `NOT_BUILT` (Q-ESB21); butir rekonsiliasi 4 tidak dievaluasi di gladi, tetap pemblokir production. |
+| L-257 | Stok negatif ESB tidak dimigrasi (dilaporkan); `location_map.csv` opsional (default `stock`), lokasi berpola damage/expired tanpa peta = peringatan di non-production, error di production. |
+| L-258 | Tabel G65 hanya untuk `esb_writer` + `mig_rw`; tidak ke Insight/Metabase/forecast. DDL `23-g65-esb-purchase-stock.sql`. |
+
+- **Q-ESB25** (Ops PB) Lokasi Damage/Expired/Temporary (dan sejenis) di saldo ESB: dimigrasi ke lokasi utama, lokasi
+  karantina, atau tidak dimigrasi (dihapusbukukan di ESB sebelum freeze)? Default kontrak: **error sampai dipetakan**.
+- **Q-ESB26** (Finance) HPP cutover = rata-rata tertimbang nilai buku ESB per PT (bukan per lokasi) diterima? Harga
+  supplierinfo = harga satuan PO sebelum diskon, tanpa PPN?
+- **Q-ESB27** (Ops/Finance) Saldo stok **negatif** di ESB pada tanggal cutover: diterima dinolkan di Odoo (daftar
+  dikirim ke Ops untuk koreksi di ESB sebelum freeze)?
+- **Q-ESB28** (Purchasing) Status PO yang mewakili harga beli sah: `Authorized, Receiving, Finished, Closed`? Ada status
+  lain di ESB PB?
+- **Q-ESB29** (PO) efn-prod: parameter cutover PB masih 2026-11-17 dan stok internal PB = 0 (dicek lead 24 Nov).
+  Transaksi demo PB sebelum 1 Des tidak memblokir gerbang `stock` (b), tetapi transaksi PB **pada/setelah 1 Des sebelum
+  stok awal dimuat** akan memblokirnya. Setuju: tidak ada transaksi PB di efn-prod mulai 1 Des sampai langkah `stock`
+  selesai (rekomendasi), atau reset Odoo efn-prod (`docs/runbooks/efn-prod-odoo-reset.md`) sebelum gladi?
+
+Pemetaan ke pertanyaan fit-gap G65: Q-ESB26 ⊃ Q-G65-6 (HPP rata-rata, akun kliring); Q-ESB28 = Q-G65-3 (default kontrak =
+**daftar izin** `Authorized, Receiving, Finished, Closed` dari probe, lebih ketat dari default fit-gap "semua kecuali
+Cancel/Draft/Reject" — status tak dikenal tidak menjadi harga); Q-G65-1 (join `purchaseNum`, dipakai), Q-G65-2 (arti
+`discount`, opsi `--purchase-discount-mode`), Q-G65-4 (pembaca histori), Q-G65-5 (lot — **gugur**: PB tanpa tracking)
+tetap di fit-gap.
+
+**Belum terverifikasi [B]:** nama field `supplierID` di `/supplier`; batas `limit` header PO; kesamaan `branchCode`
+stock-movement dengan `dim_esb_branch.branch_code`; arti default `unitToShow`; `amountBalance` bulat; arti `discount`/
+`total` (PPN); perilaku RFQ dengan `product_uom_id` ≠ UoM produk; `create` quant mode inventaris pada quant yang sudah
+ada; efek `date` mundur pada AVCO; filter `at_date` closing valuasi; apakah `dateFrom/dateTo` recap dan header PO
+sama-sama memfilter `purchaseDate`. **Terverifikasi (fit-gap G65, source 19.0):** `product.supplierinfo.product_uom_id`,
+`discount` (%), `stock.quant.accounting_date` + `action_apply_inventory(date=…)`, `action_close_stock_valuation`.
+**Fakta efn-prod (lead, 24 Nov):** modul `purchase`/`purchase_stock`/`stock_account`/`efn_legacy_history` installed;
+PB company id 4, 37 gudang, stok internal 0, kategori 13 `average` + 67 default, valuasi periodik, tracking none;
+parameter `cutover_date.PB`=2026-11-17, `sales_line_months`=24, `legacy_days`=400.
+
 ## 28. Supermarket — forecast, replenishment DC, assortment, perilaku visitor, kampanye, kanal email & WA unofficial (ADR-041 rev, ADR-044..048, Proposed) (v20.0, 18 Nov 2026)
 
 > **Penomoran.** §27 dan **L-127..L-143** dicadangkan untuk G43 (migrasi ESB → Odoo, branch terpisah yang belum masuk
@@ -5860,3 +6290,1942 @@ Halaman `/forecast` untuk PT brand F&B (kode ESB: PB, WTZ, BCF, BCR, IMD, CUP). 
 - **Belum**: WAPE backtest per run belum ada di mart (`dim_forecast_run` tanpa metrik; nilai ada di Odoo
   `efn.forecast.run.metric_wape_backtest`) dan evaluasi aktual vs forecast F&B butuh penjualan ESB harian setelah
   cutover; penanda DC di Odoo (`stock.warehouse.efn_is_dc`) untuk PB belum diisi.
+
+## 29. Login gateway staf (G62, ADR-050)
+
+Halaman masuk bermerek EFN: staf memilih tujuan (ERP Odoo / Insight) lalu diarahkan ke formulir login Odoo. Service
+**tidak menerima/menyimpan password**, tanpa cookie sesi, tanpa secret aplikasi. Runbook: `docs/runbooks/login-gateway.md`.
+
+- **Host:** `login.${TRAEFIK_DOMAIN}` hanya di entrypoint `wg-https` (dev `https://login.efn.local:9443`); router Traefik
+  `login`, middleware `internal-only` (subnet outlet + staf, sama dengan `erp.`), `secure-headers-insight`
+  (Referrer-Policy `no-referrer`), `ratelimit-login` (10/s, burst 40, RemoteAddr). CSP dikirim aplikasi.
+- **Container:** `login-gateway` (Next.js standalone, non-root, `read_only`, tmpfs `/tmp` + `/app/.next/cache`,
+  `cap_drop: [ALL]`, 256M, replika 1) listen **plaintext `127.0.0.1:3005`** (loopback namespace saja) +
+  `login-gateway-tls` (ghostunnel `0.0.0.0:3443` → `127.0.0.1:3005`, leaf `tls_login_gateway_*`, `--allow-cn=traefik`,
+  `--allow-cn=blackbox-exporter`, status `127.0.0.1:6077`). Traefik → sidecar: HTTPS + serversTransport
+  `efn-login-gateway` (serverName `login-gateway`, CA internal, sertifikat klien `traefik`). Sidecar
+  `depends_on: { login-gateway: { condition: service_started, restart: true } }` (recreate app = restart sidecar).
+- **Profil compose:** `core`. **Network:** `login-ingress` (`<EFN_SUBNET_BASE>.22.0/24`, internal) beranggota hanya
+  `traefik`, `login-gateway`, `blackbox-exporter`. Tanpa `internal`/`data`/`egress`/`insight-*`: gateway tidak menjangkau
+  Odoo, DB, broker, ClickHouse, maupun internet.
+- **Env (non-rahasia):** `NODE_ENV=production`, `HOSTNAME=127.0.0.1`, `PORT=3005`, `NEXT_TELEMETRY_DISABLED=1`,
+  `LOGIN_GATEWAY_ERP_URL` (default `https://erp.${TRAEFIK_DOMAIN}/web/login`), `LOGIN_GATEWAY_INSIGHT_URL` (default
+  `https://insight.${TRAEFIK_DOMAIN}/`). Dev overlay menambah port `:9443`; gladi lokal non-443 mengisi keduanya di `.env`.
+- **Allowlist redirect:** `GET /go/{erp|insight}` → 302 ke URL env persis. Segmen path hanya kunci allowlist; query, body,
+  header, dan Referer tidak pernah menjadi tujuan (cegah open redirect). URL kosong/bukan `https://` absolut/memuat
+  kredensial → tujuan nonaktif (503), log startup menyebut nama variabel saja.
+- **Health:** `GET /healthz` → 200 `{"status":"ok"}` tanpa detail. Prometheus job `probe-login`
+  (`https://login-gateway:3443/healthz`, mTLS CN `blackbox-exporter`); alert `EfnLoginGatewayDown` (warning, 15 menit).
+- **Gerbang:** `scripts/check-encryption.sh` §6b4b (tanpa secret, network tunggal, hardening, URL https, CN sidecar,
+  kunci TLS hanya sidecar). Image ikut build/scan/sign (`build-push.yml`) dan rantai rilis bertanda tangan
+  (`IMAGE_LOGIN_GATEWAY`: deploy.yml, `efn-deploy`, `deploy.sh`). Staging/prod: terbitkan ulang intermediate PKI dan pasang
+  ulang wrapper `efn-deploy` sebelum rilis pertama G62; DNS split `login.` → IP WireGuard; SAN `login.` di `ACME_DOMAINS`.
+
+## 30. Production planning di atas ESB (G66, ADR-051)
+
+Status: **kontrak, belum dibangun**. ADR-051 Proposed. Prototipe PB, CK cabang 4 (`simple-manufacturing`). Tahap 1 = baca +
+rencana (`PRODPLAN_WRITE_ENABLED=false`); tahap 2 = tulis ke **staging ESB**. Tulis ke ESB production terkunci di kode
+(§30.4). Pemilik: `services/prodplan` (engineer Python), `services/insight-web` halaman `/produksi` (frontend), overlay
+compose + PKI + pg role (devsecops), grup Odoo di `efn_insight` (Odoo engineer, kecil). Tidak mengulang ADR-040/041.
+
+> **Amandemen 25 Nov 2026:** identitas pindah ke **login per pengguna ESB** (akun service ESB dihapus, asersi `ppa2`,
+> cookie `__Host-epp`, peran dari izin ESB, provisioning JIT Odoo) — **§30.17 menang** atas §30.2–§30.12 dan §30.16.
+
+### 30.1 Komponen & jaringan
+
+| Komponen | Isi | Network |
+|---|---|---|
+| `prodplan` (baru, Python 3.12, paket `efn_prodplan`, `python -m efn_prodplan serve`) | API HTTP **plaintext `127.0.0.1:8080`** (loopback namespace) + worker job + worker outbox (thread dalam proses yang sama, replika 1) | `prodplan-db`, `insight-plan`, `egress-prodplan` |
+| `prodplan-tls` (ghostunnel server, `network_mode: service:prodplan`) | `--listen=0.0.0.0:8443 --target=127.0.0.1:8080`, leaf `tls_prodplan_*`, `--cacert efn_ca_crt`, `--allow-cn=insight-web-pp`, `--allow-cn=prometheus`, status `127.0.0.1:6078` | (namespace prodplan) |
+| `insight-web-pp-tls` (ghostunnel **client**, `network_mode: service:insight-web`) | `client --listen=127.0.0.1:7443 --target=prodplan:8443 --override-server-name=prodplan --verify-cn=prodplan`, leaf `tls_insight_web_pp_*` (CN `insight-web-pp`, EKU clientAuth), status `127.0.0.1:6079` | (namespace insight-web) |
+| `insight-web` (ada) | tambah network `insight-plan`; memanggil `http://127.0.0.1:7443` (loopback ke sidecar) | + `insight-plan` |
+| `postgres` (ada) | tambah network `prodplan-db`; DB `efn_prodplan` | + `prodplan-db` |
+| `prometheus` (ada) | scrape `https://prodplan:8443/metrics` (mTLS CN `prometheus`) | + `insight-plan` |
+
+- Overlay **`infra/compose/docker-compose.prodplan.yml`**, profil `data` (sama dengan insight-web; K25-02: bila stack data
+  pindah mesin, `prodplan-db` menjadi lintas host lewat WireGuard → tinjau ulang). Tanpa overlay tidak ada perubahan base.
+- Network baru (K25-06, nama `${EFN_STACK}_<key>`, oktet 23–25 dicatat di peta oktet `docker-compose.yml`):
+  `prodplan-db` (internal, `.23.0/24`, anggota **hanya** `postgres` + `prodplan`), `insight-plan` (internal, `.24.0/24`,
+  anggota hanya `insight-web`, `prodplan`, `prometheus`), `egress-prodplan` (bridge, `enable_icc=false`, `.25.0/24`,
+  anggota hanya `prodplan`).
+- `prodplan` **tidak** di `data`, `internal`, `esb`, `insight-data`, `egress`: tidak menjangkau RabbitMQ, ClickHouse,
+  Odoo, MinIO, Loki. Tidak ada router Traefik (tidak terekspos).
+- `pg_hba.conf`: tambah `hostssl efn_prodplan efn_prodplan samenet scram-sha-256` sebelum baris `reject`. Karena postgres
+  kini di dua network, `samenet` mencakup subnet `prodplan-db` untuk semua baris role (L-252, diterima di ADR-051 §4.2);
+  `check-encryption.sh` diubah: postgres boleh tepat `[data, prodplan-db]`, anggota `prodplan-db` tepat {postgres, prodplan}.
+- Hardening `prodplan`: non-root `65534:65534`, `read_only`, tmpfs `/tmp`, `cap_drop: [ALL]`, `no-new-privileges`,
+  limit 1 CPU / 384M, logging json-file 20m×5, healthcheck
+  `python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3).status==200 else 1)"`.
+
+### 30.2 Secret & PKI
+
+| Secret | Generator (`scripts/secrets.list`) | Mount (dicek check-encryption) |
+|---|---|---|
+| `pg_password_prodplan` | `random` | `postgres` (00-roles.sh) + `prodplan` |
+| `prodplan_assert_key` | `hex32` (≥ 64 hex) | `insight-web` (penanda tangan `ppa1`) + `prodplan` (pemverifikasi) **saja** |
+| `esb_prodplan_password_<brand>` (v1: `pb`) | `host:disabled` (diisi operator; staging dan production = file berbeda per host) | `prodplan` saja |
+| `tls_prodplan_crt` / `tls_prodplan_key` | `pki` (leaf `prodplan|server`) | `prodplan-tls` saja (kunci) |
+| `tls_insight_web_pp_crt` / `tls_insight_web_pp_key` | `pki` (leaf `insight-web-pp|client`) | `insight-web-pp-tls` saja (kunci) |
+| `efn_ca_crt` | ada | prodplan, kedua sidecar |
+
+- `gen-pki.sh` `PKI_SERVICES`: tambah `"prodplan|server"` dan `"insight-web-pp|client"` → **intermediate staging/prod wajib
+  diterbitkan ulang** (nameConstraints; runbook internal-pki#service-baru).
+- Password ESB prodplan **terpisah** dari `esb_core_password_<brand>` walau isinya sementara sama (akun admin, R-S17) —
+  agar rotasi ke akun non-admin (Q-PP1) tidak menyentuh esb-extract. Username **tidak** di repo (SEC-180).
+- `infra/postgres/init/00-roles.sh`: entri `efn_prodplan:pg_password_prodplan:LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+  NOREPLICATION`. Migrasi `infra/postgres/init/23-prodplan-g66.sql` (idempoten; `CREATE DATABASE` via `\gexec` di luar
+  transaksi, isi skema dalam `BEGIN … COMMIT`), dijalankan loop migrasi `deploy.sh` (tidak masuk daftar wajib).
+
+### 30.3 Environment variable
+
+**prodplan**
+
+| Var | Default | Aturan |
+|---|---|---|
+| `APP_ENV` | `production` | |
+| `PRODPLAN_ENABLED` | `false` | Hanya `true` persis aktif. `false` → `/healthz` 200, semua `/v1/*` 503 `disabled`, worker idle, **tidak ada** panggilan ESB/PG selain readiness |
+| `PRODPLAN_WRITE_ENABLED` | `false` | `false` → `POST /v1/plans/{id}/post` 409 `write_disabled`; worker outbox tidak mengirim |
+| `PRODPLAN_ESB_BASE_URL` | `https://stg7.esb.co.id/core-stg` | ∈ {`https://services.esb.co.id/core` → `esb_env=production`, `https://stg7.esb.co.id/core-stg` → `esb_env=staging`}; nilai lain → exit 2 |
+| `PRODPLAN_ESB_MFG_MODE` | `actual` | `actual` → `…/assembly-actual`; `standard` → `…/assembly` (Q-PP3) |
+| `PRODPLAN_BRANDS` | `pb` | ⊆ {pb,wtz,bacha,imd,cup}; v1 hanya `pb` diuji |
+| `PRODPLAN_ESB_USER_<BRAND>` | kosong | dari `.env` lokal/config rilis; brand aktif tanpa user → exit 2 |
+| `PRODPLAN_ESB_PASSWORD_<BRAND>_FILE` | `/run/secrets/esb_prodplan_password_<brand>` | |
+| `PRODPLAN_CK_BRANCHES` | `pb:4=7` | `brand:branch=locationProduksi[|…];…` — cabang + lokasi produksi yang boleh direncanakan/ditulis |
+| `PRODPLAN_SOURCE_LOCATIONS` | kosong | `brand:branch=loc|loc;branch=loc` — allowlist lokasi sumber transfer (Q-PP6). Kosong → tanpa usulan transfer (hanya `shortage`) |
+| `PRODPLAN_APPLY_YIELD` | `false` | `true` → kebutuhan dibagi `yieldPercent/100` bila 0 < yield < 100 (Q-PP5) |
+| `PRODPLAN_STOCK_MAX_AGE_MINUTES` | `30` | 5..240; umur snapshot maksimum saat `submit` dan `post` |
+| `PRODPLAN_POST_MAX_DOCS` | `60` | 1..200 dokumen ESB per rencana |
+| `PRODPLAN_POST_DATE_WINDOW_DAYS` | `-1,7` | tanggal produksi ∈ [hari ini WIB − 1, + 7] saat posting |
+| `PRODPLAN_ESB_RATE_PER_SEC` | `2.0` | token bucket per brand (0.2..4) |
+| `PRODPLAN_JOB_MAX_CALLS` | `2000` | batas panggilan ESB per job |
+| `PRODPLAN_ESB_TIMEOUT_SECONDS` | `30` | |
+| `PRODPLAN_ESB_MAX_RESPONSE_BYTES` | `16777216` | |
+| `PRODPLAN_OUTBOX_POLL_SECONDS` | `10` | |
+| `PRODPLAN_RECONCILE_GRACE_SECONDS` | `300` | jeda sebelum `unknown` boleh dinyatakan tidak ditemukan |
+| `PRODPLAN_RETENTION_DAYS` | `730` | 400..1825 (§30.10) |
+| `PRODPLAN_ASSERT_KEY_FILE` | `/run/secrets/prodplan_assert_key` | |
+| `PG_HOST`/`PG_PORT`/`PG_DB`/`PG_USER` | `postgres`/`5432`/`efn_prodplan`/`efn_prodplan` | |
+| `PG_PASSWORD_FILE` | `/run/secrets/pg_password_prodplan` | |
+| `PG_SSLMODE` / `PG_SSLROOTCERT` | `verify-full` / `/run/secrets/efn_ca_crt` | selain `verify-full` → exit 2 |
+
+**Kunci kode (fail-closed, L-250):** konstanta `PROD_WRITE_UNLOCKED = False` di `efn_prodplan/config.py`. Bila
+`PRODPLAN_WRITE_ENABLED=true` dan `esb_env=production` dan konstanta `False` → log `prodplan_config_error
+reason=prod_write_locked` lalu **exit 2** (tidak start). Test wajib memastikan konstanta `False` sampai ADR-051 Accepted +
+Q-PP1; mengubahnya = PR terpisah dengan review security.
+
+**insight-web** (tambahan): `INSIGHT_PRODPLAN_ENABLED` (default `false`, hanya `true` persis), `PRODPLAN_URL`
+(tetap `http://127.0.0.1:7443`; selain host `127.0.0.1` port `7443` → fitur nonaktif; pengecualian loopback dicatat di
+check-encryption seperti sidecar lain), `PRODPLAN_ASSERT_KEY_FILE=/run/secrets/prodplan_assert_key`.
+
+### 30.4 Allowlist HTTP ke ESB (ditegakkan klien `efn_prodplan.esb`, sebelum socket dibuka)
+
+| Method | Path (template, relatif base) | Dipakai untuk |
+|---|---|---|
+| POST | `/auth/login` | token (`result.accessToken`; 401 → login ulang sekali) |
+| GET | `/product/bom`, `/product/bom/detail/{bomID}`, `/product/branch-stock`, `/location/branch/{branchID}`, `/purchase/purchase-request`, `/purchase/purchase-request/{num}`, master produk (endpoint sama dengan entitas `master` esb-extract), `/simple-transfer`, `/simple-transfer/{num}`, `/inventory/goods-transfer-request`, `/inventory/goods-transfer-request/{num}`, `/production/simple-manufacturing`, `/production/simple-manufacturing/{num}` | baca + rekonsiliasi |
+| POST | `/simple-transfer`, `/inventory/goods-transfer-request`, `/production/simple-manufacturing/assembly-actual` (mode `actual`) **atau** `/production/simple-manufacturing/assembly` (mode `standard`; hanya satu yang diizinkan per proses) | tulis (hanya worker outbox, hanya `PRODPLAN_WRITE_ENABLED=true`) |
+| DELETE | `/simple-transfer/{num}`, `/inventory/goods-transfer-request/{num}`, `/production/simple-manufacturing/{num}` | pembatalan (worker outbox) |
+
+Segmen `{num}` di-URL-encode (`"SM202611240001 - 1"` → `SM202611240001%20-%201`), regex nomor `^[A-Za-z0-9 ._/-]{1,40}$`
+sebelum encode. Path apa pun di luar tabel (termasuk `…/authorize`, `…/import`, `…/push`) → `EsbForbiddenCall` + test.
+
+### 30.5 Aturan perhitungan (deterministik)
+
+Aritmetika `decimal.Decimal` (prec 28); disimpan/dikirim dibulatkan **4 desimal ROUND_HALF_UP** hanya pada keluaran.
+Satuan = satuan dasar produk di ESB (`uomName`); baris BOM yang `uomName`-nya beda dari master produk → flag
+`uom_mismatch`, dikeluarkan dari kemasan & transfer (tetap tampil).
+
+1. **Permintaan** `D` = baris `plan_demand` (produk hasil + `bom_id` Assembly `bomTypeID=1` + qty > 0, sumber
+   `pr|manual|suggestion`). Produk tanpa BOM Assembly → ditolak 422 `bom_not_assembly` (manual) / masuk `unmapped` (impor PR).
+2. **Ledakan BOM**: untuk tiap produk hasil `x` dengan qty `Q` dan baris BOM `(c, q)`: `kebutuhan(c) += Q × q`
+   (÷ `yield/100` bila `PRODPLAN_APPLY_YIELD`). Bila `c` punya BOM Assembly → `c` menjadi **baris produksi** (level +1,
+   qty = total kebutuhan `c`, **tanpa netting stok WIP**, L-253) dan diledakkan lagi; selain itu `c` = **bahan**.
+   Kedalaman maks 10 (`bom_too_deep`); siklus dideteksi lewat stack DFS → 422 `bom_cycle` dengan jalur `productCode`.
+   Level: hasil permintaan = 1; urutan posting = level menurun (WIP dulu).
+3. **Kemasan utuh** (bahan dengan `pack_rule` aktif): `packs = ceil(need / pack_qty)`, `leftover = packs × pack_qty − need`,
+   `need_eff = packs × pack_qty`; bahan lain `need_eff = need`.
+4. **Usulan batch tambahan** (bila `leftover > 0`): untuk tiap baris produksi `b` (level berapa pun) yang BOM-nya memuat
+   bahan itu langsung dengan `q_eff > 0`: `extra_units = floor(leftover / q_eff)`; `extra_units ≥ 1` → `plan_suggestion`
+   (`open`). Usulan adalah **alternatif**: menerima satu → usulan lain bahan itu `superseded`, baris permintaan
+   `source=suggestion` ditambah, rencana `calc_status=stale` (wajib hitung ulang). Permintaan asal tidak pernah dikurangi.
+5. **Stok**: `stok(loc) = max(0, stockQty)` dari snapshot job terakhir (negatif → 0 + flag `negative_stock`; tanpa data →
+   0 + flag `no_stock_data`). `pendingQty` transfer berjalan **tidak** dikurangi (L-254).
+6. **Kekurangan** di lokasi produksi `short = max(0, need_eff − stok(loc_prod))`.
+7. **Usulan transfer**: sumber = `PRODPLAN_SOURCE_LOCATIONS`; urutan: cabang produksi dulu, lalu cabang lain (branch_id
+   naik); dalam satu cabang stok tersedia **terbesar** dulu, seri → location_id naik (**bukan FEFO**: ESB tanpa lot
+   kedaluwarsa, L-255). Ambil `take = min(sisa, stok_src)`; bahan kemasan: `take = min(ceil(sisa/pack_qty)×pack_qty,
+   floor(stok_src/pack_qty)×pack_qty)`. Berhenti saat `sisa ≤ 0`. Sisa > 0 = `shortage_qty` (merah, tidak memblokir simpan
+   maupun submit; posting produksi diblokir 409 `shortage_open` kecuali body `accept_shortage=true` yang dicatat di audit).
+   Baris transfer dikelompokkan per (lokasi asal, lokasi tujuan): cabang sama → `simple_transfer`, beda cabang →
+   `goods_transfer_request`.
+
+**Contoh angka (wajib jadi test vektor):**
+- Susu segar `RMT000021` (ML), `pack_qty=1000`. Permintaan FIN-A 30 pcs (45 ml/pcs) + FIN-B 20 pcs (30 ml/pcs) →
+  `need = 1350 + 600 = 1950`, `packs = 2`, `leftover = 50`, `need_eff = 2000`. Usulan: FIN-A `floor(50/45)=1`, FIN-B
+  `floor(50/30)=1` (alternatif).
+- Stok susu: lokasi produksi 7 = 700 → `short = 1300`. Sumber cabang 4: loc 8 = 1500, loc 9 = 400; cabang 13 loc 21 = 5000.
+  loc 8: `min(2000, 1000) = 1000` → sisa 300; loc 9: `min(1000, 0) = 0`; cabang 13 loc 21: `min(1000, 5000) = 1000` → sisa
+  −700 (kelebihan karena kemasan utuh) → `shortage = 0`. Hasil: `simple_transfer` 8→7 1000 ML, `goods_transfer_request`
+  13/21→4/7 1000 ML.
+- Tepung (KG, tanpa kemasan): `need = 12.5`, stok loc 7 = 4 → `short = 8.5`; loc 8 = 6 → ambil 6; cabang 13 loc 21 = 10 →
+  ambil 2.5 → `shortage = 0`.
+- Multi-level: FIN-C 10 pcs memakai 0.2 KG WIP-D (BOM Assembly) dan WIP-D memakai 0.5 KG tepung per KG → baris produksi
+  WIP-D level 2 qty 2.0000, FIN-C level 1 qty 10; tepung `need = 1.0`.
+
+### 30.6 Skema PostgreSQL (`efn_prodplan`, skema `prodplan`)
+
+Pemilik skema `efn_prodplan_owner` (NOLOGIN, migrasi `SET ROLE` oleh superuser, pola SEC-39). `efn_prodplan` (login) hanya
+DML: `SELECT, INSERT, UPDATE, DELETE` pada semua tabel kecuali `audit_event` (`SELECT, INSERT` saja); `USAGE` sequence.
+`REVOKE ALL ON DATABASE efn_prodplan FROM PUBLIC`; `GRANT CONNECT … TO efn_prodplan`. Tidak ada role lain (ETL/Metabase
+**tidak** membaca DB ini di G66). Kolom umum di tabel induk: `company_code text NOT NULL CHECK (company_code IN
+('PB','WTZ','BCF','BCR','IMD','CUP'))`, `esb_brand text NOT NULL CHECK (esb_brand IN ('pb','wtz','bacha','imd','cup'))`,
+`esb_env text NOT NULL CHECK (esb_env IN ('staging','production'))`. Aktor = `*_sub integer` (uid Odoo dari klaim) +
+`*_name varchar(64)`. Semua waktu `timestamptz`.
+
+```sql
+CREATE TABLE prodplan.pack_rule (
+  id bigserial PRIMARY KEY, company_code text NOT NULL, esb_brand text NOT NULL,
+  product_code varchar(40) NOT NULL, product_detail_id bigint, base_uom varchar(20) NOT NULL,
+  pack_qty numeric(18,4) NOT NULL CHECK (pack_qty > 0),
+  opened_shelf_life_hours integer CHECK (opened_shelf_life_hours BETWEEN 1 AND 720),
+  notes varchar(500), active boolean NOT NULL DEFAULT true,
+  created_by_sub integer NOT NULL, created_by_name varchar(64) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  updated_by_sub integer NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), row_version integer NOT NULL DEFAULT 1,
+  UNIQUE (esb_brand, product_code));
+
+CREATE TABLE prodplan.plan (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), plan_no varchar(32) NOT NULL,  -- PP-<CODE>-<YYYYMMDD>-<NNN>
+  company_code text NOT NULL, esb_brand text NOT NULL, esb_env text NOT NULL,
+  branch_id integer NOT NULL, production_location_id integer NOT NULL, production_date date NOT NULL,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','approved','posted','cancelled')),
+  calc_status text NOT NULL DEFAULT 'none' CHECK (calc_status IN ('none','stale','fresh','failed')),
+  calculated_at timestamptz, stock_snapshot_id uuid, notes varchar(1000),
+  created_by_sub integer NOT NULL, created_by_name varchar(64) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  submitted_by_sub integer, submitted_by_name varchar(64), submitted_at timestamptz,
+  approved_by_sub integer, approved_by_name varchar(64), approved_at timestamptz,
+  posted_by_sub integer, posted_by_name varchar(64), posted_at timestamptz,
+  cancelled_by_sub integer, cancelled_at timestamptz, cancel_reason varchar(500),
+  row_version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (esb_env, plan_no),
+  CHECK (approved_by_sub IS NULL OR (approved_by_sub <> created_by_sub AND approved_by_sub <> submitted_by_sub)));
+CREATE INDEX ix_plan_brand_date ON prodplan.plan (esb_env, esb_brand, production_date DESC);
+CREATE INDEX ix_plan_status ON prodplan.plan (status) WHERE status IN ('draft','submitted','approved');
+
+CREATE TABLE prodplan.plan_demand (
+  id bigserial PRIMARY KEY, plan_id uuid NOT NULL REFERENCES prodplan.plan(id) ON DELETE CASCADE,
+  product_detail_id bigint NOT NULL, product_code varchar(40) NOT NULL, product_name varchar(200) NOT NULL,
+  bom_id bigint NOT NULL, uom_name varchar(20) NOT NULL, qty numeric(18,4) NOT NULL CHECK (qty > 0),
+  source text NOT NULL CHECK (source IN ('pr','manual','suggestion')), pr_nums text[] NOT NULL DEFAULT '{}',
+  suggestion_id bigint, created_by_sub integer NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (plan_id, product_detail_id, source));
+
+CREATE TABLE prodplan.plan_unmapped (          -- baris PR tanpa BOM Assembly (tampil, bukan permintaan)
+  id bigserial PRIMARY KEY, plan_id uuid NOT NULL REFERENCES prodplan.plan(id) ON DELETE CASCADE,
+  pr_num varchar(40) NOT NULL, product_code varchar(40) NOT NULL, product_name varchar(200), qty numeric(18,4) NOT NULL,
+  reason text NOT NULL CHECK (reason IN ('no_assembly_bom','unknown_product','uom_mismatch')));
+
+CREATE TABLE prodplan.plan_production_line (
+  id bigserial PRIMARY KEY, plan_id uuid NOT NULL REFERENCES prodplan.plan(id) ON DELETE CASCADE,
+  level smallint NOT NULL CHECK (level BETWEEN 1 AND 10), bom_id bigint NOT NULL, product_detail_id bigint NOT NULL,
+  product_code varchar(40) NOT NULL, product_name varchar(200) NOT NULL, uom_name varchar(20) NOT NULL,
+  qty numeric(18,4) NOT NULL CHECK (qty > 0), is_demand boolean NOT NULL,
+  materials jsonb NOT NULL,                     -- [{product_detail_id, product_code, qty_per_unit, total_qty}] (snapshot BOM)
+  UNIQUE (plan_id, bom_id));
+
+CREATE TABLE prodplan.plan_requirement (
+  id bigserial PRIMARY KEY, plan_id uuid NOT NULL REFERENCES prodplan.plan(id) ON DELETE CASCADE,
+  product_detail_id bigint NOT NULL, product_code varchar(40) NOT NULL, product_name varchar(200) NOT NULL,
+  uom_name varchar(20) NOT NULL, need_qty numeric(18,4) NOT NULL, pack_qty numeric(18,4), packs integer,
+  leftover_qty numeric(18,4), need_eff_qty numeric(18,4) NOT NULL, stock_prod_qty numeric(18,4) NOT NULL,
+  transfer_qty numeric(18,4) NOT NULL DEFAULT 0, shortage_qty numeric(18,4) NOT NULL DEFAULT 0,
+  flags text[] NOT NULL DEFAULT '{}',          -- uom_mismatch | no_stock_data | negative_stock | pack_rule_on_wip
+  UNIQUE (plan_id, product_detail_id));
+
+CREATE TABLE prodplan.plan_suggestion (
+  id bigserial PRIMARY KEY, plan_id uuid NOT NULL REFERENCES prodplan.plan(id) ON DELETE CASCADE,
+  material_detail_id bigint NOT NULL, bom_id bigint NOT NULL, product_detail_id bigint NOT NULL,
+  extra_units integer NOT NULL CHECK (extra_units >= 1), uses_qty numeric(18,4) NOT NULL, leftover_qty numeric(18,4) NOT NULL,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','rejected','superseded')),
+  decided_by_sub integer, decided_at timestamptz);
+
+CREATE TABLE prodplan.plan_transfer (
+  id bigserial PRIMARY KEY, plan_id uuid NOT NULL REFERENCES prodplan.plan(id) ON DELETE CASCADE,
+  doc_type text NOT NULL CHECK (doc_type IN ('simple_transfer','goods_transfer_request')),
+  origin_branch_id integer NOT NULL, origin_location_id integer NOT NULL,
+  dest_branch_id integer NOT NULL, dest_location_id integer NOT NULL,
+  status text NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','approved','rejected','superseded')),
+  decided_by_sub integer, decided_by_name varchar(64), decided_at timestamptz, reject_reason varchar(500),
+  UNIQUE (plan_id, origin_location_id, dest_location_id),
+  CHECK ((doc_type = 'simple_transfer') = (origin_branch_id = dest_branch_id)));
+CREATE TABLE prodplan.plan_transfer_line (
+  transfer_id bigint NOT NULL REFERENCES prodplan.plan_transfer(id) ON DELETE CASCADE,
+  product_detail_id bigint NOT NULL, product_code varchar(40) NOT NULL, uom_name varchar(20) NOT NULL,
+  qty numeric(18,4) NOT NULL CHECK (qty > 0), PRIMARY KEY (transfer_id, product_detail_id));
+
+CREATE TABLE prodplan.stock_snapshot (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_code text NOT NULL, esb_brand text NOT NULL, esb_env text NOT NULL,
+  fetched_at timestamptz NOT NULL DEFAULT now(), esb_calls integer NOT NULL DEFAULT 0);
+CREATE TABLE prodplan.stock_snapshot_line (
+  snapshot_id uuid NOT NULL REFERENCES prodplan.stock_snapshot(id) ON DELETE CASCADE,
+  branch_id integer NOT NULL, location_id integer NOT NULL, product_detail_id bigint NOT NULL,
+  stock_qty numeric(18,4) NOT NULL, source text NOT NULL CHECK (source IN ('bom_detail','branch_stock')),
+  PRIMARY KEY (snapshot_id, branch_id, location_id, product_detail_id));
+-- plan.stock_snapshot_id REFERENCES stock_snapshot(id) ON DELETE SET NULL
+
+CREATE TABLE prodplan.job (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_code text NOT NULL,
+  plan_id uuid NOT NULL REFERENCES prodplan.plan(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('pr_import','calculate')),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','failed')),
+  params jsonb NOT NULL DEFAULT '{}', result jsonb, error_code varchar(40), esb_calls integer NOT NULL DEFAULT 0,
+  requested_by_sub integer NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), started_at timestamptz, finished_at timestamptz);
+CREATE UNIQUE INDEX ux_job_active ON prodplan.job (plan_id) WHERE status IN ('queued','running');
+
+CREATE TABLE prodplan.outbox (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_code text NOT NULL, esb_brand text NOT NULL, esb_env text NOT NULL,
+  plan_id uuid NOT NULL REFERENCES prodplan.plan(id) ON DELETE RESTRICT,
+  seq smallint NOT NULL, phase text NOT NULL CHECK (phase IN ('transfers','production')),
+  doc_kind text NOT NULL CHECK (doc_kind IN ('simple_transfer','goods_transfer_request','simple_manufacturing')),
+  source_transfer_id bigint, source_line_id bigint,
+  marker varchar(16) NOT NULL CHECK (marker ~ '^pp:[0-9a-f]{12}$'),
+  request_body jsonb NOT NULL,                 -- body persis yang dikirim (tanpa kredensial)
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sending','sent','confirmed','unknown','failed',
+                                                             'delete_pending','deleting','deleted','delete_failed')),
+  attempts smallint NOT NULL DEFAULT 0, esb_doc_number varchar(40), esb_status_id integer,
+  last_http_status integer, last_error_code varchar(40), next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz, confirmed_at timestamptz, deleted_at timestamptz,
+  created_by_sub integer NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (plan_id, seq), UNIQUE (marker));
+CREATE UNIQUE INDEX ux_outbox_docnum_live ON prodplan.outbox (esb_env, doc_kind, esb_doc_number) WHERE esb_doc_number IS NOT NULL AND status <> 'deleted';  -- §30.16
+CREATE INDEX ix_outbox_work ON prodplan.outbox (next_attempt_at)
+  WHERE status IN ('pending','sending','sent','unknown','delete_pending','deleting');
+
+CREATE TABLE prodplan.audit_event (
+  id bigserial PRIMARY KEY, company_code text NOT NULL, plan_id uuid, actor_sub integer, actor_name varchar(64),
+  action varchar(40) NOT NULL, detail jsonb NOT NULL DEFAULT '{}', request_id varchar(36), created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX ix_audit_plan ON prodplan.audit_event (plan_id, created_at);
+```
+
+Penguncian: setiap mutasi rencana `SELECT … FOR UPDATE` baris `plan` + cek `row_version` (body) → 409 `conflict_version`.
+Worker mengambil kerja dengan `FOR UPDATE SKIP LOCKED`. `outbox.plan_id` `ON DELETE RESTRICT`: rencana ber-outbox tidak
+dihapus purge sebelum outbox-nya kedaluwarsa (§30.10).
+
+### 30.7 Identitas: insight-web → prodplan (`ppa1`) dan peran
+
+**Peran (revisi token `eit3`/sesi `eis3`, bukan format baru; L-251):** `roles` boleh memuat `pp_planner` dan/atau
+`pp_warehouse` (konstanta `PP_ROLES`, identik di Odoo `insight_token.py` dan insight-web `lib/claims.ts`). Urutan ASCII
+`all_brands < category < dc < exec < marketing < pp_planner < pp_warehouse < store < user`; panjang `roles` maks 8.
+Aturan baru (pembuat **dan** penerima; gagal = `bad_claims`): **T9** `PP ∩ roles ≠ ∅ ⇒ codes ∩ ESB_CODES ≠ ∅ ∧ brs = []`.
+PP bukan persona → `SQL_efn_personas` dan sig v1/v2/v3 tidak berubah. **Urutan rilis: insight-web dulu, lalu Odoo**
+(insight-web lama menolak token ber-PP).
+
+**Odoo `efn_insight` (19.0.3.1.0):** grup `efn_insight.group_prodplan_planner` ("Insight: Production planner CK") dan
+`efn_insight.group_prodplan_warehouse` ("Insight: Kepala gudang (persetujuan transfer)"), keduanya `implied_ids`
+`group_insight_user`, tidak ikut sinkron jabatan. Token: grup → peran; user dengan `brs` tidak kosong (kepala toko
+ber-cabang) → peran PP **dibuang** + log `insight_pp_conflict uid=<id>`. Satu user boleh memegang keduanya; SoD ditegakkan
+per dokumen di prodplan.
+
+**Header asersi** (dibuat insight-web per request, hanya dari sesi terverifikasi, hanya bila sesi memuat peran PP):
+`X-EFN-Actor: ppa1.<payload_b64url>.<sig_b64url>`; `sig = HMAC-SHA256(key = byte ASCII string hex prodplan_assert_key,
+msg = "ppa1." + payload_b64url)`; base64url tanpa padding; header ≤ 2048 byte, regex `^ppa1\.[A-Za-z0-9_-]{16,1800}\.[A-Za-z0-9_-]{43}$`.
+Payload = JSON tanpa spasi, **tepat 11 kunci dengan urutan**: `aud` (`"prodplan"`), `bh` (base64url SHA-256 byte body;
+body kosong = hash string kosong), `codes` (sesi `codes ∩ ESB_CODES`, urut, 1..6), `exp` (= `iat + 60`), `iat`, `jti`
+(16 byte acak base64url, 22 char), `m` (method huruf besar), `name` (≤ 64), `p` (path + query persis yang dikirim, awalan
+`/v1/`), `roles` (sesi `roles ∩ PP_ROLES`, urut, 1..2), `sub` (uid Odoo).
+
+prodplan memverifikasi berurutan (gagal → 401 `actor_invalid`, tanpa detail): regex → HMAC (constant-time) → kunci tepat
+→ `aud` → `iat ≤ now+30`, `now < exp`, `exp − iat = 60` → `m`/`p` sama dengan request → `bh` sama → `jti` belum dipakai
+(cache memori TTL 120 dtk) → tipe klaim. Otorisasi: `esb_brand` target harus ∈ `PRODPLAN_BRANDS` dan kode PT-nya ∈ `codes`
+(else 403 `forbidden`). Browser tidak pernah menerima/mengirim `ppa1`.
+
+### 30.8 API prodplan (lewat `prodplan-tls`, JSON UTF-8)
+
+Respons galat: `{"error": {"code": "<kode>", "message": "<pesan Indonesia singkat>", "details": {…}?}}`; tidak pernah memuat
+SQL, stack, URL ESB, atau body ESB. `details` hanya untuk `bom_cycle` (jalur kode produk), `conflict_version`
+(`row_version` terkini), `transfers_not_authorized` (nomor dokumen), validasi (nama field). Peran: **P** = `pp_planner`,
+**W** = `pp_warehouse`, **R** = salah satu.
+
+| Method & path | Peran | Body / query | Sukses | Galat khusus |
+|---|---|---|---|---|
+| `GET /healthz` | – (tanpa aktor) | | 200 `{"status":"ok"}` | |
+| `GET /readyz` | – | | 200 / 503 (PG) | |
+| `GET /metrics` | – | | Prometheus text | |
+| `GET /v1/meta` | R | | `{esb_env, write_enabled, mfg_mode, brands:[{esb_brand, company_code, ck:[{branch_id, production_location_id}], source_locations:[…]}]}` | |
+| `GET /v1/boms?brand=&q=&limit=20` | R | `q` ≥ 2 karakter (nama BOM), `limit` ≤ 50 | `{items:[{bom_id, bom_name, bom_code, product_detail_id, product_code, product_name, uom_name}]}` — hanya BOM Assembly aktif; sumber `GET /product/bom` + header `GET /product/bom/{bomID}` (cache memori TTL pendek); dipakai UI untuk memilih baris permintaan manual (ditambahkan lead 24 Nov 2026 setelah review UI) | 422 `bad_input` |
+| `GET /v1/pack-rules?brand=` | R | | `{items:[pack_rule]}` | |
+| `PUT /v1/pack-rules/{brand}/{product_code}` | P | `{base_uom, pack_qty, opened_shelf_life_hours?, notes?, active, row_version?}` | 200 | 409 `conflict_version` |
+| `GET /v1/plans?brand=&from=&to=&status=&limit=50&offset=` | R | | `{items, count}` | |
+| `POST /v1/plans` | P | `{brand, branch_id, production_location_id, production_date, notes?}` (cabang+lokasi ∈ `PRODPLAN_CK_BRANCHES`) | 201 plan | 422 `invalid_branch` |
+| `GET /v1/plans/{id}` | R | | plan + demand + unmapped + production_lines + requirements + suggestions + transfers + outbox ringkas + `limitations[]` | 404 |
+| `PUT /v1/plans/{id}/demand` | P (draft) | `{row_version, lines:[{product_detail_id, bom_id, qty, source:"manual"\|"pr", pr_nums?}]}` (ganti seluruh baris non-suggestion; maks 500) | 200, `calc_status=stale` | 409 `invalid_state`, 422 `bom_not_assembly` |
+| `POST /v1/plans/{id}/import-pr` | P (draft) | `{required_date_from, required_date_to, branch_ids?:[int], status_ids?:[3,30]}` | 202 `{job_id}` | 409 `job_running` |
+| `POST /v1/plans/{id}/calculate` | P (draft) | `{row_version}` | 202 `{job_id}` (segarkan BOM + stok, hitung §30.5) | 409 `job_running` |
+| `GET /v1/jobs/{id}` | R | | `{status, kind, error_code?, result?}` | |
+| `POST /v1/plans/{id}/suggestions/{sid}/accept` \| `/reject` | P (draft) | `{row_version}` | 200 | 409 `invalid_state` |
+| `POST /v1/plans/{id}/submit` | P (draft) | `{row_version}` | 200 `submitted` | 409 `stale_calculation`, `stock_too_old` |
+| `POST /v1/plans/{id}/transfers/{tid}/approve` \| `/reject` | W (submitted) | `{row_version, reason?}` (reject wajib reason) | 200 | 403 `sod_violation` (aktor = pembuat/pengaju) |
+| `POST /v1/plans/{id}/approve` | W (submitted) | `{row_version}`; semua transfer sudah diputuskan | 200 `approved` | 403 `sod_violation`, 409 `transfers_undecided` |
+| `POST /v1/plans/{id}/return-to-draft` | R (submitted) | `{row_version, reason}` | 200 `draft` (keputusan transfer direset) | |
+| `GET /v1/plans/{id}/post-preview?phase=transfers\|production` | R (approved/posted) | | `{phase, docs:[{doc_kind, origin, dest, lines}], stock_impact:[{location_id, product_code, qty_out, qty_in}], digest}` | 409 `invalid_state` |
+| `POST /v1/plans/{id}/post` | R (status `approved` untuk kedua fase; fase `transfers` tidak mengubah status) | `{row_version, phase, digest, accept_shortage?:false}` | 202 `{outbox_ids}`; phase `production` → plan `posted` | 409 `write_disabled`, `digest_mismatch`, `stock_too_old`, `transfers_not_authorized`, `shortage_open`, `too_many_docs`, `date_out_of_window` |
+| `POST /v1/plans/{id}/cancel` | P (draft/submitted/approved/posted) | `{row_version, reason}` | 200 `cancelled`; outbox `confirmed` → `delete_pending` (urutan seq menurun) | 409 `invalid_state` |
+| `POST /v1/outbox/{oid}/resend` | P | `{}`; hanya status `failed` dengan `last_error_code=not_found_after_timeout` | 202 (status `pending`, marker sama) | 409 `invalid_state` |
+
+Kode umum: 400 `invalid_request`, 401 `actor_invalid`, 403 `forbidden`, 404 `not_found`, 409 `conflict_version`/`invalid_state`,
+422 `bom_cycle`/`bom_too_deep`/`bom_not_assembly`, 429 `rate_limited` (60 mutasi/menit per `sub`), 502 `esb_unavailable`
+(hanya GET sinkron), 503 `disabled`. Kode galat job (`job.error_code`): `esb_unavailable`, `esb_auth_failed`,
+`call_budget_exceeded`, `bom_cycle`, `bom_too_deep`, `parse_error`.
+
+**Aturan fase posting:** `transfers` (hanya transfer `approved`) dulu; `production` mensyaratkan semua outbox transfer
+`confirmed` **dan** GET ulang `simple-transfer` menunjukkan `statusID=3` (sudah di-authorize manusia di ESB) — selain itu 409
+`transfers_not_authorized`. Status goods delivery dari goods-transfer-request **tidak** dicek (L-256; peringatan di UI).
+Rencana tanpa transfer langsung ke fase `production`. `digest` = hex SHA-256 dari JSON kanonik `docs` pratinjau; berbeda
+dari server (rencana/stok berubah) → 409 `digest_mismatch`.
+
+### 30.9 Outbox & payload ESB
+
+Satu baris outbox = satu dokumen ESB: satu per `plan_transfer` `approved`, satu per `plan_production_line` (urut level
+menurun, lalu `bom_id`). `seq` transfer < produksi. Marker `pp:<12 hex acak>` ditulis ke `additionalInfo` (transfer) atau
+`notes` (produksi; tampil sebagai `additionalInfo` dokumen). Semua tanggal = `production_date` (`YYYY-MM-DD`, Q-PP8).
+
+| doc_kind | Endpoint | Body (field ESB) | Nomor dokumen |
+|---|---|---|---|
+| `simple_transfer` | `POST /simple-transfer` | `{originLocationID, destinationLocationID, simpleTransferDate, additionalInfo: marker, simpleTransferDetails:[{productDetailID, qty}]}` | `result.simpleTransferNum`; lahir statusID 1 |
+| `goods_transfer_request` | `POST /inventory/goods-transfer-request` | `{originBranchID, destinationBranchID, originLocationID, categoryTypeID: 1, transferDate, additionalInfo: marker, transferDetails:[{productDetailID, qty, requestQty: qty}]}` — **tanpa** `transferDetailAssets`, tanpa `purchaseRequestNum` | `result.transferNum`; lahir statusID 3 |
+| `simple_manufacturing` (`actual`) | `POST /production/simple-manufacturing/assembly-actual` | `{branchID, originLocationID: loc_prod, destinationLocationID: loc_prod, simpleManufacturingDate, simpleManufacturingDetails:[{bomID, productDetailID: hasil, manufacturingQty: qty, resultQty: qty, notes: marker, simpleManufacturingMaterials:[{productDetailID, totalQty}]}]}` (material = `materials` baris produksi) | `result.simpleManufacturingNum` (mis. `"SM202611240001 - 1"`); lahir statusID 3, **stok langsung bergerak** |
+| `simple_manufacturing` (`standard`) | `POST /production/simple-manufacturing/assembly` | `{branchID, originLocationID, destinationLocationID, simpleManufacturingDate, simpleManufacturingDetails:[{bomID, productDetailID, qty, additionalInfo: marker}]}` | **belum diuji** (Q-PP3) |
+
+**Mesin status (worker, satu dokumen per rencana pada satu waktu, urut `seq`; baris berikut menunggu baris sebelumnya
+`confirmed`):**
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending
+  pending --> sending: worker ambil (attempts+1)
+  sending --> sent: 200 + nomor dokumen
+  sending --> failed: 4xx validasi (tanpa kirim ulang)
+  sending --> pending: gagal SEBELUM request terkirim (DNS/connect/TLS), backoff 30s..10m
+  sending --> unknown: timeout / 5xx / putus SETELAH request terkirim
+  unknown --> sent: rekonsiliasi GET menemukan marker
+  unknown --> failed: tidak ditemukan setelah RECONCILE_GRACE (not_found_after_timeout)
+  failed --> pending: POST /v1/outbox/{id}/resend (manusia, marker sama)
+  sent --> confirmed: GET detail cocok marker (+ simpan esb_status_id)
+  confirmed --> delete_pending: rencana dibatalkan
+  delete_pending --> deleting
+  deleting --> deleted: DELETE 200 / dokumen sudah tidak ada
+  deleting --> delete_failed: ESB menolak (goods delivery ada / stok hasil terpakai)
+```
+
+- **Rekonsiliasi**: transfer → `GET /simple-transfer?additionalInfo=<marker>&dateFrom=&dateTo=` /
+  `GET /inventory/goods-transfer-request?additionalInfo=<marker>&…` (rentang = `production_date ± 1`); produksi → list
+  `GET /production/simple-manufacturing?dateFrom=&dateTo=&branchID=` lalu detail per nomor yang belum dikenal di outbox,
+  cocokkan `additionalInfo == marker`. Proses `sending` yang ditemukan saat start (crash) diperlakukan `unknown`.
+- **Tidak ada kirim ulang POST otomatis** setelah request terkirim. `delete_failed` tidak diulang otomatis (ditangani di ESB,
+  tercatat di audit).
+- Saat `PRODPLAN_WRITE_ENABLED=false` worker tidak memproses `pending`/`delete_pending` (rekonsiliasi GET tetap jalan).
+
+### 30.10 Retensi & PDP
+
+| Data | Retensi | Mekanisme |
+|---|---|---|
+| `plan` + anak (demand, lines, requirement, suggestion, transfer, job) | `PRODPLAN_RETENTION_DAYS` (default 730) setelah `production_date` | purge harian 02:00 WIB; dilewati bila masih ada outbox belum kedaluwarsa |
+| `outbox`, `audit_event` | 1825 hari (5 tahun; jejak dokumen ERP klien, Q-PP10) | purge harian; outbox dihapus dulu, lalu plan |
+| `stock_snapshot*` | 30 hari | purge harian (`plan.stock_snapshot_id` → NULL) |
+| `pack_rule` | selama aktif | – |
+
+Data pribadi: hanya uid Odoo + nama tampilan staf (≤ 64) sebagai aktor; tanpa data pelanggan/pemasok. Entri baru di
+`docs/compliance/PDP_DATA_INVENTORY.md` (tugas architect/DPO).
+
+### 30.11 Logging, metrik, health
+
+- Log JSON satu baris: `ts, level, event, request_id, sub, plan_id, job_id, outbox_id, esb_method, esb_path_template,
+  http_status, duration_ms, error_code`. **Dilarang**: password, token ESB/Bearer, header `X-EFN-Actor`, query string ESB,
+  body request/response ESB, username ESB. Kode/nama produk boleh dilog (bukan data pribadi).
+- Metrik: `prodplan_esb_requests_total{method,path_template,status}`, `prodplan_esb_request_seconds` (histogram),
+  `prodplan_jobs_total{kind,status}`, `prodplan_job_seconds{kind}`, `prodplan_outbox_rows{status}` (gauge),
+  `prodplan_outbox_oldest_pending_seconds`, `prodplan_actor_rejected_total{reason}`, `prodplan_write_enabled`,
+  `prodplan_info{esb_env,mfg_mode}`.
+- Alert: `EfnProdplanOutboxStuck` (`unknown`/`failed` > 0 selama 30 menit, warning), `EfnProdplanDeleteFailed`
+  (`delete_failed` > 0, warning), `EfnProdplanDown` (scrape gagal 15 menit, warning; bukan jalur transaksi).
+
+### 30.12 insight-web
+
+- Halaman (App Router, server components; data hanya dari prodplan): `/produksi` (daftar rencana), `/produksi/baru`,
+  `/produksi/[id]` (tab Permintaan · Kebutuhan · Usulan batch · Transfer · Posting · Riwayat), `/produksi/kemasan`
+  (master kemasan utuh). Banner tetap **"ESB STAGING"**/"ESB PRODUCTION" dari `/v1/meta`; tombol tulis tersembunyi bila
+  `write_enabled=false`.
+- Gerbang: `proxy.ts` menolak `/produksi*` (rewrite `/tidak-berwenang`) bila `INSIGHT_PRODPLAN_ENABLED` bukan `true` atau
+  sesi tanpa peran PP; halaman memeriksa ulang. Sesi `eis1`/`eis2` tidak pernah punya PP.
+- Mutasi: route handler `POST /api/prodplan/<aksi>` (di luar matcher proxy, autentikasi sendiri seperti route `/api/*`
+  lain) + `origin-guard` + batas per pengguna; meneruskan ke prodplan dengan `ppa1`. `lib/prodplan.ts` satu-satunya
+  pemanggil; timeout 15 dtk; galat prodplan dipetakan ke pesan Indonesia berdasarkan `error.code`.
+- Polling job: `GET /api/prodplan/jobs/{id}` tiap 2 dtk maks 5 menit. Konfirmasi posting menampilkan `stock_impact` +
+  `digest` dan meminta centang "Saya memahami dokumen produksi langsung mengubah stok ESB".
+- Tidak ada akses ClickHouse baru; tidak ada perubahan CSP.
+
+### 30.13 Pemetaan ke Odoo MRP (cutover)
+
+| prodplan | Odoo CE 19 | Catatan |
+|---|---|---|
+| `plan` | `mrp.production` per baris (field `origin = plan_no`), `company_id` dari `company_code` | Rencana itu sendiri = gap kecil (`efn_*` grup produksi) atau cukup `origin` |
+| `plan_production_line` (`bom_id`, `qty`, `level`) | `mrp.production.bom_id/product_id/product_qty`; level → produksi anak (CE: MO untuk sub-assembly) | `bom_id` ESB → `map_esb_odoo` (G43) |
+| `materials` / `plan_requirement` | `stock.move` bahan (`move_raw_ids`) | |
+| `pack_rule` | `product.packaging` (qty) + `efn_*` umur setelah dibuka | umur setelah dibuka = gap |
+| `plan_suggestion` | – (fitur aplikasi) | dibangun ulang di `efn_*` |
+| `plan_transfer` / `_line` | `stock.picking` internal (cabang sama) / antar-warehouse (resupply) + `stock.move` | persetujuan = gap (approval CE tidak ada) |
+| `outbox.esb_doc_number` | – | arsip; tidak dimigrasi sebagai transaksi |
+
+### 30.14 Pertanyaan terbuka (klien)
+
+| ID | Pertanyaan | Default sementara |
+|---|---|---|
+| **Q-PP1** | Akun API ESB non-admin per brand dengan hak baca + buat/hapus transfer & produksi, tanpa authorize | Tulis production terkunci kode |
+| **Q-PP2** | Pemilik proyek menerima penyimpangan ADR-051 §3.4 (produksi langsung Authorized; gerbang = SoD aplikasi) | Hanya staging |
+| **Q-PP3** | Mode costing produksi PB production (actual vs standard) | `PRODPLAN_ESB_MFG_MODE=actual` |
+| **Q-PP4** | Apakah semua pesanan outlet produk jadi lewat purchase request, dan PR mana (cabang peminta/tujuan) yang menjadi permintaan CK | Impor PR + input manual |
+| **Q-PP5** | Arti `yieldPercent` di BOM ESB (sudah termasuk di qty atau harus dibagi) | Tidak diterapkan |
+| **Q-PP6** | Daftar lokasi/cabang sumber transfer per CK (mis. WHProd 13) dan lokasi yang dilarang (reject/waste) | Kosong = tanpa usulan transfer |
+| **Q-PP7** | Siapa penyetuju rencana bila kepala gudang absen; boleh satu orang memegang dua peran | Boleh, SoD per dokumen |
+| **Q-PP8** | Tanggal dokumen transfer = tanggal produksi atau D-1 | Tanggal produksi |
+| **Q-PP9** | Netting stok WIP dan pengurangan transfer tertunda diperlukan di v1? | Tidak (L-253/L-254) |
+| **Q-PP10** | Retensi outbox/audit (usulan 5 tahun) — DPO/Finance | 1825 hari |
+| **Q-PP11** | Batas toleransi kelebihan transfer akibat kemasan utuh | Tanpa batas, tampil |
+| **Q-PP12** | CKWH cabang 38 (production-order) perlu ditulis di tahap berikut? | Hanya dibaca |
+
+### 30.15 Keputusan kontrak & keterbatasan (L-250..L-257) + gerbang
+
+- **L-250** tulis production terkunci konstanta kode (bukan env). **L-251** peran PP di `eit3`/`eis3` tanpa format baru;
+  T9. **L-252** `samenet` pg_hba meluas ke `prodplan-db` (diterima). **L-253** tanpa netting WIP. **L-254** `pendingQty`
+  tidak dikurangi. **L-255** urutan sumber = stok terbesar, bukan FEFO. **L-256** goods delivery GTR tidak dicek sebelum
+  produksi. **L-257** satu dokumen produksi per baris produksi (rekonsiliasi & DELETE per dokumen).
+- **Gerbang `check-encryption.sh` (devsecops):** overlay prodplan tanpa port host; network persis §30.1; secret mount persis
+  §30.2; `PG_SSLMODE=verify-full`; `PRODPLAN_ESB_BASE_URL` ∈ dua host; default `PRODPLAN_WRITE_ENABLED=false` dan
+  `PRODPLAN_ENABLED=false` pada render production; ghostunnel tanpa `--disable-authentication`, CN persis.
+- **Test wajib (prodplan):** vektor §30.5; allowlist §30.4 (method/path lain → exception, termasuk `…/authorize`); kunci
+  L-250; verifikasi `ppa1` (vektor positif + negatif: kunci salah, kedaluwarsa, replay `jti`, `p`/`m`/`bh` beda, kunci
+  tambahan); SoD (CHECK DB + 403); mesin status outbox dengan ESB palsu (timeout setelah kirim → `unknown`, tidak ada POST
+  kedua tanpa rekonsiliasi); log tidak memuat password/token/query string. **insight-web:** vektor `ppa1` byte-exact sama
+  dengan prodplan; T9; gerbang `/produksi`. **Odoo:** grup → peran, konflik `brs`.
+
+### 30.16 Perubahan setelah review & uji staging (24 Nov 2026) — menang atas §30.4–§30.9 bila berbeda
+
+Hasil QA, security review (SEC-225..233) dan uji E2E nyata ke ESB staging. Butir di bawah sudah diimplementasikan dan diuji.
+
+**Fakta ESB baru (uji staging):**
+- ESB **memakai ulang nomor dokumen** setelah dokumennya dihapus (`SM202611240001 - 1` terbit tiga kali dalam sehari).
+  Konsekuensi: indeks unik nomor hanya untuk dokumen hidup (`ux_outbox_docnum_live … AND status <> 'deleted'`);
+  `known_numbers` mengabaikan baris `deleted`; **sebelum DELETE** worker wajib `GET` dokumen dan mencocokkan marker
+  (`delete_failed`/`marker_mismatch` bila marker lain; `deleted` tanpa DELETE bila dokumen sudah tidak ada).
+- Filter `additionalInfo` pada list `/simple-transfer` dan `/inventory/goods-transfer-request` dihormati (substring).
+- `PATCH /simple-transfer/{num}/authorize` lewat API membalas sukses tetapi status tetap 1 "New" → authorize hanya oleh
+  manusia di layar ESB (fase produksi setelah simple-transfer belum teruji end-to-end, Q-PP13).
+- Outlet staging memesan produk jadi (FIN) lewat purchase request (5 PR → 3 baris permintaan + 2 unmapped) → mendukung Q-PP4.
+
+**Allowlist GET tambahan (§30.4):** `/product/bom/{bomID}`, `/product/list`, `/product/{productID}`, `/branch/list/user`.
+
+**API (§30.8):**
+- `POST /v1/plans/{id}/calculate` juga sah untuk rencana `approved` oleh P atau W (mode segarkan stok): hasil identik →
+  tetap `approved` + snapshot baru; berbeda → kembali `draft`, keputusan transfer direset. `job.result` + `plan_status`,
+  `changed`. Ditolak 409 `invalid_state` bila rencana sudah punya outbox aktif.
+- `…/suggestions/{sid}/reject` berlaku juga untuk usulan `accepted` (draf): baris permintaan `suggestion` dihapus. Usulan
+  yang ditolak tidak diusulkan ulang bila identik. Menerima usulan saat hitungan usang → 409 `stale_calculation`.
+- `POST /v1/plans/{id}/submit` tanpa baris permintaan/produksi → 409 `empty_plan`.
+- `POST /v1/outbox/{oid}/resend`: sah untuk `failed` tanpa nomor ESB dengan `last_error_code` ∈ {`esb_rejected`,
+  `not_sent`, `client_error`, `not_found_after_timeout`}; selalu rekonsiliasi marker dulu (dokumen ditemukan → nomor
+  diadopsi, balasan `{status:"sent", esb_doc_number}`; daftar tak terbaca tuntas → 409 `reconcile_incomplete`).
+- `GET /v1/boms`: validasi 422 `bad_input`; `q` 2..64 karakter.
+- Field tambahan: plan `branch_name`, `production_location_name`, `posting_state` ∈ {`none`,`in_progress`,
+  `needs_attention`,`complete`}; `meta.ck[]`/`source_locations[]`, `transfers[]`, `post-preview.docs[].origin/dest` membawa
+  nama cabang/lokasi (dari ESB, cache 1 jam, `null` bila gagal; tidak ikut digest).
+- Kode galat baru: `empty_plan`, `bad_input`, `invalid_quantity` (qty ≤ 0 ditolak sebelum kirim), `reconcile_incomplete`.
+
+**Outbox (§30.9):**
+- Rekonsiliasi membaca semua halaman (100/halaman, maks 50); tidak tuntas → tetap `unknown` (`reconcile_incomplete`),
+  tidak pernah `failed` (SEC-225).
+- Baris yang sudah memegang `esb_doc_number` tidak pernah turun ke `failed`/`unknown` dan nomornya tidak bisa ditimpa
+  (ditegakkan di SQL, SEC-226).
+- POST berhasil tetapi pencatatan gagal → `unknown` (`record_failed`) lalu diadopsi rekonsiliasi; tidak ada POST kedua.
+- Cancel mengunci baris outbox; worker tidak mengambil baris dari rencana `cancelled` (SEC-230).
+
+**SoD (§30.7):** penyetuju rencana dan pemutus transfer tidak boleh pembuat, pengaju, **maupun pengubah isi rencana**
+(diambil dari `audit_event`), 403 `sod_violation` (SEC-227). Grup PP masuk `SENSITIVE_GROUP_XMLIDS` `efn_role` (SEC-228).
+
+**Pertanyaan tambahan:** **Q-PP13** siapa yang meng-authorize simple-transfer buatan aplikasi di ESB dan berapa lama
+(fase produksi menunggu status 3); **Q-PP14** apakah pemakaian ulang nomor dokumen juga berlaku di ESB production.
+
+### 30.17 Identitas per pengguna ESB (amandemen A1 ADR-051, 25 Nov 2026) — menang atas §30.2–§30.12 dan §30.16 bila berbeda
+
+> **Ringkasan manajemen.** Modul Produksi kini punya halaman masuk sendiri: pengguna mengetik username + password **ESB**
+> miliknya. Aplikasi meneruskannya sekali ke ESB, lalu bekerja dengan token ESB orang itu (maks. 1 jam) yang hanya
+> disimpan di memori server. Tidak ada lagi akun ESB bersama. Halaman Insight lain tetap login Odoo. Login yang berhasil
+> dicatat sebagai user Odoo diarsipkan (tanpa password) untuk migrasi. Tulis ke ESB production tetap terkunci.
+
+Status: **kontrak, belum dibangun.** Keputusan pemilik proyek: ADR-051 §8.1 (Q-PP2 diterima, Q-PP1 diganti, Q-PP6
+dijawab). Pemilik: engineer Python (`services/prodplan`), frontend (`services/insight-web`), Odoo engineer (modul
+`efn_esb_identity`, rancangan fit-gap `docs/agent-reports/efn-odoo-functional.md` "G66b"), devsecops (overlay, PKI, haproxy,
+secret). Semua flag lama tetap (`PRODPLAN_ENABLED`, `PRODPLAN_WRITE_ENABLED`, `INSIGHT_PRODPLAN_ENABLED` default `false`).
+
+#### 30.17.1 Alur
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser (WireGuard)
+  participant W as insight-web
+  participant P as prodplan (memori sesi)
+  participant E as ESB Core
+  participant O as odoo-rpc-gateway → Odoo
+  B->>W: POST /api/prodplan/login (form: username, password)
+  W->>P: POST /v1/session {username,password,n} + X-EFN-Actor ppa2 (sid="")
+  P->>E: POST /auth/login
+  E-->>P: accessToken (TTL 3600 dtk), refreshToken (dibuang)
+  P->>E: GET /user/access ; GET /branch/list/user (Bearer token pengguna)
+  P->>P: peran + cabang + simpan sesi {sha256(sid) → token}
+  P-->>W: 201 {sid, expires_at, session}
+  W-->>B: 303 /produksi + Set-Cookie __Host-epp=<sid>
+  P--)O: (thread latar, bila flag) POST /json/2/efn.esb.identity/efn_esb_provision
+  B->>W: aksi /produksi (cookie __Host-epp)
+  W->>P: /v1/... + ppa2 (sid)
+  P->>E: GET/POST/DELETE dengan token pengguna itu
+```
+
+Password ESB hanya ada di memori request langkah 1–3 (insight-web dan prodplan). **Dilarang**: menulisnya ke log, PG, Odoo,
+cookie, URL, pesan galat, metrik, atau menyimpannya untuk login ulang. `refreshToken` dibuang saat diterima (tidak ada
+endpoint refresh yang terbukti, Q-PP15).
+
+#### 30.17.2 insight-web: halaman & route
+
+| Path | Jenis | Perilaku |
+|---|---|---|
+| `/produksi/masuk` | halaman (server component + form HTML biasa, tanpa JS wajib) | Field `username` (`autocomplete="username"`, maks 64) dan `password` (`type=password`, `autocomplete="current-password"`, maks 128), banner environment ESB (dari konfigurasi statis `esb_env` hasil `GET /v1/meta` tanpa sesi, lihat §30.17.3). Query `?e=` ∈ {`invalid`,`locked`,`no_access`,`unavailable`,`rate`,`expired`} → pesan tetap §30.17.5; nilai lain diabaikan. Username **tidak** diisi ulang dari query |
+| `POST /api/prodplan/login` | route handler | Urutan: flag → `isSameOriginMutation` (ketat) → `Content-Type: application/x-www-form-urlencoded` → body ≤ 4096 byte → batas laju **10 percobaan / 15 menit per `clientIp`** (`lib/rate-limit.ts`) → validasi bentuk (username regex `^[A-Za-z0-9._@-]{1,64}$` setelah trim, password 1..128 karakter; gagal → `e=invalid` tanpa memanggil prodplan) → `POST /v1/session`. Sukses → **303** `/produksi` + `Set-Cookie`. Gagal → 303 `/produksi/masuk?e=<kode>`. Selalu `Cache-Control: no-store` |
+| `POST /api/prodplan/logout` | route handler | origin guard → `DELETE /v1/session` (galat diabaikan) → hapus cookie → 303 `/produksi/masuk` |
+| `/produksi`, `/produksi/baru`, `/produksi/[id]`, `/produksi/kemasan` | halaman (ada) | Lapis kedua: `GET /v1/session`; 401 → redirect `/produksi/masuk?e=expired` + hapus cookie. Header sendiri: nama lengkap ESB, brand, banner ESB STAGING/PRODUCTION, sisa waktu sesi, tombol **Keluar**; **tanpa** navigasi ke halaman Insight lain |
+| `/api/prodplan/*` (ada: `[action]`, `boms`, `jobs/[id]`) | route handler | `guardApi` diganti: flag → cookie `__Host-epp` berbentuk sah → [mutasi: origin + JSON] → batas laju per `sha256(sid)` (nilai lama) → panggil prodplan dengan `ppa2`. prodplan 401 `session_expired` → balas 401 `session_expired` + hapus cookie (UI mengalihkan ke `/produksi/masuk?e=expired`) |
+
+**Cookie sesi Produksi** (terpisah dari `__Host-eis`): `__Host-epp=<sid>`; `sid` = 32 byte acak dari prodplan
+(`secrets.token_urlsafe(32)`, 43 karakter, regex `^[A-Za-z0-9_-]{43}$`); atribut `Path=/; HttpOnly; Secure;
+SameSite=Strict; Max-Age=<expires_at − now>`. insight-web tidak menyimpan apa pun tentang sesi selain meneruskan cookie;
+cookie tidak ditandatangani insight-web (prodplan = otoritas; cookie hanya berguna lewat insight-web karena prodplan tidak
+terjangkau browser).
+
+**Gerbang `proxy.ts`** (urutan baru): bila `isProduksiPath(path)` → **jangan** jalankan autentikasi sesi Odoo; flag mati →
+`/pp-belum-aktif`; `path === '/produksi/masuk'` → lanjut; cookie `__Host-epp` hilang/tidak berbentuk sah → rewrite
+`/produksi/masuk`. Selain `/produksi*` gerbang tidak berubah dan **tidak pernah membaca `__Host-epp`**: sesi ESB tidak bisa
+membuka `/`, `/fnb/*`, `/sm/*`, ekspor, atau route data ClickHouse. Peran PP di `eis3` tidak lagi memberi akses ke
+`/produksi` (`ppAccessDenial` lama dihapus dari jalur akses; `ppNavItems` boleh tetap memakai peran PP `eis3` hanya untuk
+menampilkan tautan menu "Produksi" ke pengguna Odoo). Konstanta `PP_ROLES`, aturan T9, dan grup Odoo PP **tidak dihapus**
+(tujuan pemetaan migrasi, §30.17.11).
+
+#### 30.17.3 API prodplan baru / berubah
+
+| Method & path | Asersi | Body | Sukses | Galat |
+|---|---|---|---|---|
+| `POST /v1/session` | `ppa2` dengan `sid:""` | JSON tepat 3 kunci: `{"username", "password", "n"}`; `n` = 16 byte acak base64url (22 karakter) dibuat insight-web per percobaan agar `bh` bukan hash password | 201 `{"sid", "expires_at", "session": SessionView}` | 400 `invalid_request`, 401 `invalid_credentials`, 403 `no_pp_access` / `esb_company_not_allowed`, 429 `login_locked`, 502 `esb_unavailable`, 503 `session_capacity` / `disabled` |
+| `GET /v1/session` | `ppa2` (sid) | – | 200 `SessionView` (tanpa panggilan ESB) | 401 `session_expired` |
+| `DELETE /v1/session` | `ppa2` (sid) | – | 204 (idempoten; sesi tak dikenal juga 204). prodplan memanggil `POST /auth/logout` ESB dengan token itu, timeout 5 dtk, galat diabaikan | – |
+| `GET /v1/meta` | `ppa2` (sid boleh `""`) | – | tanpa sesi: `{esb_env}` saja; dengan sesi: seperti §30.8 tetapi `brands` = brand sesi, `ck` disaring cabang sesi, `source_locations` **dihapus** | – |
+| `POST /v1/plans/{id}/resume-posting` | `ppa2` (sid) | `{row_version}` | 202 `{outbox_ids}` (§30.17.9) | 403 `esb_access_missing` / `branch_forbidden` / `resume_requires_original_user`, 409 `nothing_to_resume` |
+
+`SessionView` = `{"name": fullName ≤ 64, "esb_env", "esb_brand", "company_code", "roles": ["pp_planner"?, "pp_warehouse"?],
+"doc_access": {"insert": [doc_kind…], "delete": [doc_kind…]}, "branches": [{"branch_id", "name"}], "expires_at"}`. Tanpa
+username, token, `userRoleID`, maupun sid.
+
+**Langkah `POST /v1/session` di prodplan** (berurutan; gagal di langkah mana pun setelah 3 → `POST /auth/logout` ESB
+best-effort lalu galat):
+1. Validasi bentuk (sama dengan §30.17.2) → gagal 401 `invalid_credentials` (tanpa ESB). `username_norm` = trim + lowercase.
+2. Lockout (§30.17.5) → 429 `login_locked` (tanpa ESB). Kapasitas sesi total penuh setelah membuang yang kedaluwarsa → 503
+   `session_capacity`.
+3. `POST /auth/login` **satu kali** (tanpa retry; antrean global 1 login/dtk, maks 5 bersamaan). HTTP 400/401/403 atau
+   envelope gagal → 401 `invalid_credentials` (+ hitung gagal). 5xx/jaringan/timeout → 502 `esb_unavailable` (tidak dihitung
+   gagal). `result.flagActive` bukan `1`/`true` (ESB mengirim int `1`, uji staging 25 Nov 2026) atau `accessToken` kosong → 401 `invalid_credentials`.
+4. Brand: `result.companyCode` dicocokkan dengan `PRODPLAN_ESB_COMPANY_CODES`; tidak cocok atau brand ∉ `PRODPLAN_BRANDS`
+   → 403 `esb_company_not_allowed`.
+5. `exp` = klaim `exp` dari payload JWT `accessToken` (decode base64url **tanpa** verifikasi tanda tangan — token diterima
+   langsung dari ESB lewat TLS; hanya untuk penjadwalan). Tidak terbaca atau > `now + 3600` → `now + 3540`.
+6. `GET /user/access` dan `GET /branch/list/user` (token pengguna, retry GET biasa). Gagal → 502 `esb_unavailable`.
+7. Peran (§30.17.6). Tanpa peran PP → 403 `no_pp_access`. Cabang kosong → 403 `no_pp_access`.
+8. Upsert `prodplan.actor` (§30.17.8) → `actor_id`; buat sesi; lewati batas 3 sesi per aktor (sesi tertua dibuang + logout
+   ESB best-effort). Enqueue provisioning Odoo bila flag (§30.17.11). Balas 201.
+
+**Allowlist ESB (§30.4) tambahan:** `POST /auth/logout`, `GET /user/access` (keduanya diizinkan tanpa `allow_write`).
+`GET /branch/list/user` sudah ada. Parser `/user/access` dan `/branch/list/user` toleran; nama field cabang (`branchID`,
+`branchName`) dan kolom mana yang memuat kode akses seperti `B.4` (`accessID` menurut uji lead; mungkin `indexAccess`)
+**belum terverifikasi** → fixture test dari respons staging yang disamarkan (tanpa username/nama).
+
+#### 30.17.4 Penyimpanan sesi & token (keputusan: **memori proses prodplan**)
+
+| Opsi | Restart prodplan | Worker outbox | Biaya | Keputusan |
+|---|---|---|---|---|
+| **Memori** (dict `sha256(sid) → Session`) | semua sesi hilang → login ulang; outbox berhenti di `needs_login` | memakai sesi hidup aktor | Rp0, tanpa dependency | **Dipilih**: token ≤ 1 jam tanpa refresh, jadi persistensi menyelamatkan < 1 jam; replika tunggal (§30.1); tidak ada token at rest |
+| Tabel PG terenkripsi | sesi bertahan ≤ 1 jam | sama | dependency kripto baru (stdlib tanpa AES) atau `pgcrypto` (kunci lewat SQL) + secret kunci baru, ±3 hari | Ditolak (tinjau bila Q-PP15 menemukan refresh) |
+
+`Session` = `{sid_hash, actor_id, esb_env, esb_brand, company_code, username_norm, name, user_role_id, roles, doc_insert,
+doc_delete, branch_ids, branch_names, access_token, exp, created_at}`. Aturan:
+- prodplan **tidak pernah** menyimpan `sid` mentah (hanya SHA-256), tidak pernah mengirim token ke insight-web, browser, PG,
+  log, atau metrik. `__repr__` objek sesi tidak memuat token/username.
+- TTL sesi = `exp` token (absolut, tanpa perpanjangan). Penyapu tiap 60 dtk membuang sesi kedaluwarsa.
+- Batas: **3 sesi per aktor**, **200 sesi total** (konstanta kode). ESB membalas 401 untuk token sesi → sesi dibuang
+  (alasan `esb_401`).
+- Kontainer: `ulimits: core: 0` (tanpa core dump) ditambahkan ke service `prodplan` (devsecops).
+- Peran, akses dokumen, dan cabang dihitung **sekali saat login** (berlaku ≤ 1 jam; perubahan izin di ESB efektif pada
+  login berikutnya).
+
+#### 30.17.5 Batas laju, lockout, galat, logging
+
+- **insight-web**: 10 percobaan login / 15 menit per IP (`clientIp`), 429 → `e=rate`.
+- **prodplan** (konstanta): per `username_norm` — 5 kali `invalid_credentials` dalam 15 menit → terkunci 15 menit
+  (`login_locked`, ESB tidak dipanggil). Penghitung di memori, direset oleh login sukses. Lockout per username bisa
+  dipakai mengunci pengguna lain (DoS) — diterima karena halaman hanya lewat WireGuard; tujuannya melindungi akun ESB dari
+  kebijakan lockout ESB sendiri (Q-PP18). Antrean login global 1/dtk.
+- **Pesan (Indonesia, tetap; tidak membedakan "user tidak ada" vs "password salah")**:
+
+| Kode | HTTP | `e=` | Pesan |
+|---|---|---|---|
+| `invalid_credentials` | 401 | `invalid` | "Username atau password ESB salah." |
+| `login_locked` | 429 | `locked` | "Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit." |
+| (batas IP insight-web) | 429 | `rate` | sama dengan `login_locked` |
+| `no_pp_access`, `esb_company_not_allowed` | 403 | `no_access` | "Akun ESB ini tidak memiliki izin modul Produksi." |
+| `esb_unavailable`, `session_capacity` | 502/503 | `unavailable` | "ESB sedang tidak dapat dihubungi. Coba beberapa saat lagi." |
+| `session_expired` | 401 | `expired` | "Sesi ESB berakhir (maksimal 1 jam). Silakan masuk lagi." |
+
+- **Log** (tambahan §30.11): event `pp_login {result, user_mask, esb_brand?, actor_id?, duration_ms}`, `pp_logout
+  {actor_id, reason}`, `pp_session_evicted {actor_id, reason}`. `user_mask` = username dinormalisasi: ≤ 3 karakter →
+  `***`; selain itu 2 karakter pertama + `***` + 1 karakter terakhir. **Dilarang** (test grep): password, `n`, `sid`,
+  cookie, token akses/refresh, JWT atau klaimnya, header `X-EFN-Actor`, username utuh, `fullName` di log (nama hanya di PG
+  sebagai aktor). Kolom log `sub` = `actor_id`.
+
+#### 30.17.6 Pemetaan izin ESB → peran & akses dokumen
+
+Aturan dari env non-rahasia (tata bahasa: `KODE:hak[+hak];KODE:hak…`, `hak` ∈ {`view`,`insert`,`update`,`delete`};
+`authorize` **tidak diterima** di aturan; semua klausa wajib terpenuhi = AND). Item `accessDetails[]` cocok dengan `KODE`
+bila nilai string ter-trim kolom kode akses sama persis (§30.17.3 catatan verifikasi); hak terpenuhi bila field
+`<hak>Access === true`. Aturan tak sah → exit 2 (`prodplan_config_error reason=esb_role_rule`).
+
+| Env | Default | Arti |
+|---|---|---|
+| `PRODPLAN_ESB_ROLE_PLANNER` | `B.4:view+insert;K.5:view;D.16:view;C.1:view` | `pp_planner`: Simple Manufacturing tambah, BOM, Stock List, Purchase Request baca |
+| `PRODPLAN_ESB_ROLE_WAREHOUSE` | `D.9:view+insert;D.4:view+insert;D.16:view` | `pp_warehouse`: Simple Transfer + Goods Transfer Request tambah, Stock List |
+| `PRODPLAN_ESB_DOC_ACCESS` | `simple_transfer=D.9;goods_transfer_request=D.4;simple_manufacturing=B.4` | kode akses per `doc_kind` → `doc_insert` (`insertAccess`) dan `doc_delete` (`deleteAccess`) sesi. Mode `standard` (`…/assembly`) mungkin butuh B.1 — ubah nilai ini bila Q-PP3 = standard |
+
+Akun admin staging memenuhi kedua peran (satu orang = dua peran; SoD tetap per dokumen → **alur approve butuh akun ESB
+kedua**, Q-PP17). `authorizeAccess` tidak pernah dipakai dan aplikasi tidak pernah memanggil `…/authorize`.
+
+**Pembatasan cabang (Q-PP6, menggantikan `PRODPLAN_SOURCE_LOCATIONS` yang dihapus)** — `branch_ids` = hasil
+`/branch/list/user`:
+
+| Titik | Aturan | Galat |
+|---|---|---|
+| `GET /v1/plans`, `GET /v1/plans/{id}`, job, post-preview | hanya rencana dengan `branch_id ∈ branch_ids` dan `esb_brand` = brand sesi | di luar → 404 `not_found` (tidak membocorkan keberadaan) |
+| `POST /v1/plans` | `branch_id ∈ branch_ids ∩ PRODPLAN_CK_BRANCHES` | 422 `invalid_branch` |
+| `calculate` (sumber transfer §30.5 butir 7) | sumber = semua lokasi (`GET /location/branch/{id}`) dari cabang ∈ `branch_ids` **milik pemicu hitung**, kecuali lokasi produksi; urutan tetap §30.5; maks 20 cabang (sisanya diabaikan + flag `source_branches_truncated`) | – |
+| `transfers/{tid}/approve\|reject` | pemutus (W) wajib memegang cabang asal **dan** tujuan | 403 `branch_forbidden` |
+| `approve` rencana | W memegang `plan.branch_id` | 403 `branch_forbidden` |
+| `post` / `resume-posting` | pemicu memegang semua cabang asal/tujuan dokumen fase itu **dan** `doc_insert` untuk semua `doc_kind` fase itu | 403 `branch_forbidden` / `esb_access_missing` (`details.doc_kinds`) |
+| `cancel` dengan outbox `confirmed` | pembatal memegang `doc_delete` untuk `doc_kind` terkait | 403 `esb_access_missing` |
+
+Lokasi reject/waste di cabang yang diizinkan bisa muncul sebagai sumber; gerbang = keputusan kepala gudang per transfer
+(L-258). **Cache** (`BomCatalog`, nama cabang/lokasi) dikunci per `actor_id` — tidak ada data ESB yang dibagi antar-pengguna
+lewat cache (R-T24). Snapshot stok & BOM di rencana tetap data rencana yang dilihat semua peserta yang memegang cabangnya.
+
+#### 30.17.7 Asersi `ppa2` (menggantikan `ppa1`; `ppa1` ditolak setelah rilis)
+
+`X-EFN-Actor: ppa2.<payload_b64url>.<sig_b64url>`; kunci, HMAC, base64url, batas 2048 byte sama dengan §30.7. Regex
+`^ppa2\.[A-Za-z0-9_-]{16,1800}\.[A-Za-z0-9_-]{43}$`. Payload JSON tanpa spasi, **tepat 8 kunci berurutan**: `aud`
+(`"prodplan"`), `bh`, `exp` (= `iat + 60`), `iat`, `jti`, `m`, `p`, `sid` (cookie `__Host-epp`, 43 karakter; `""` **hanya**
+untuk `POST /v1/session` dan `GET /v1/meta`). Verifikasi berurutan = §30.7 (regex → HMAC → kunci tepat → aud → waktu → m/p →
+bh → jti) lalu: `sid` kosong di path selain dua itu → 401 `actor_invalid`; `sha256(sid)` tidak ada/kedaluwarsa → 401
+`session_expired`. Identitas, peran, brand, cabang **hanya** dari sesi prodplan (tidak ada klaim identitas dari
+insight-web). Tidak ada lagi pemeriksaan `codes`.
+
+#### 30.17.8 Identitas aktor & SoD (skema)
+
+Migrasi `infra/postgres/init/24-prodplan-esb-login.sql` (idempoten, pola §30.2; **membatalkan diri** dengan `RAISE
+EXCEPTION` bila ada rencana `draft|submitted|approved` atau outbox non-terminal — operator membatalkan rencana staging lama
+dulu, runbook):
+
+```sql
+CREATE TABLE IF NOT EXISTS prodplan.actor (
+  id integer GENERATED ALWAYS AS IDENTITY (START WITH 1000000) PRIMARY KEY,  -- > uid Odoo lama, tidak bentrok
+  esb_env text NOT NULL CHECK (esb_env IN ('staging','production')),
+  esb_brand text NOT NULL CHECK (esb_brand IN ('pb','wtz','bacha','imd','cup')),
+  username_norm varchar(64) NOT NULL CHECK (username_norm ~ '^[a-z0-9._@-]{1,64}$'),
+  display_name varchar(64) NOT NULL,
+  first_login_at timestamptz NOT NULL DEFAULT now(), last_login_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (esb_env, esb_brand, username_norm));
+ALTER TABLE prodplan.outbox ADD COLUMN IF NOT EXISTS run_as_sub integer;          -- NULL = created_by_sub
+-- CHECK status outbox ditambah 'needs_login'; ix_outbox_work TIDAK memuat 'needs_login'.
+```
+- Semua kolom `*_sub` (plan, transfer, suggestion, job, outbox, audit, pack_rule) kini = `prodplan.actor.id` (tanpa FK,
+  agar baris lama ber-uid Odoo tetap terbaca); `*_name` = `display_name` (`fullName` ESB dipotong 64).
+- Upsert aktor saat login: `display_name` dan `last_login_at` diperbarui.
+- **SoD** (§30.7 + §30.16) tidak berubah bentuknya; artinya kini **dua akun ESB berbeda** (`actor.id` berbeda). Dua aktor dari
+  `esb_env`/`esb_brand` yang sama dengan username sama tidak mungkin (UNIQUE).
+- `role_id`, cabang, dan akses dokumen **tidak** disimpan di PG (hanya di sesi memori).
+
+#### 30.17.9 Outbox, worker, job
+
+**Prinsip:** setiap panggilan ESB memakai token sesi hidup milik aktor yang memicu: job → `job.requested_by_sub`; outbox →
+`coalesce(run_as_sub, created_by_sub)`; GET sinkron API → pemanggil. Fungsi `token_for(actor_id, esb_env, esb_brand,
+min_remaining)` mengambil sesi hidup aktor itu dengan `exp` terbesar; `min_remaining` = **120 dtk untuk POST/DELETE**,
+30 dtk untuk GET. Tidak ada login ulang otomatis (prodplan tidak memegang password): 401 ESB → sesi dibuang.
+
+| Situasi | Perilaku |
+|---|---|
+| `pending` dipilih, tanpa token layak | → **`needs_login`** (`last_error_code='needs_login'`), **tanpa** panggilan ESB |
+| `delete_pending` dipilih, tanpa token | → `needs_login` (nomor ESB tetap ada → saat dilanjutkan kembali ke `delete_pending`) |
+| POST/DELETE dibalas 401 | sesi dibuang; baris → `needs_login`; karena `attempts > 0`, saat dilanjutkan baris tanpa nomor menjadi **`unknown`** (rekonsiliasi marker dulu), **tidak** langsung POST |
+| `sent` / `unknown` / `deleting` tanpa token | status tetap, `last_error_code='needs_login'`, `next_attempt_at = now + 60 dtk`; otomatis lanjut (GET saja) saat aktor itu login lagi atau rencana dilanjutkan |
+| Job tanpa token / token hilang di tengah | job `failed`, `error_code='needs_login'` (GET saja; aman diulang setelah login) |
+| Restart prodplan | `sending` → `unknown` (aturan lama); semua sesi hilang → baris menunggu seperti di atas |
+
+`plan.posting_state = needs_attention` bila ada baris `needs_login` atau `last_error_code='needs_login'`. UI menampilkan
+"Posting berhenti karena sesi ESB berakhir" + tombol **Lanjutkan posting**.
+
+**`POST /v1/plans/{id}/resume-posting`** (R; transaksi dengan `FOR UPDATE` plan + outbox):
+1. Tidak ada baris `needs_login` maupun `last_error_code='needs_login'` → 409 `nothing_to_resume`.
+2. Bila ada baris yang **mungkin sudah tercipta di ESB oleh aktor sebelumnya** (status `unknown`/`sent`, atau `needs_login`
+   dengan `attempts > 0` tanpa nomor) dan pemanggil ≠ aktor `run_as` saat ini → 403 `resume_requires_original_user`
+   (rekonsiliasi harus dengan mata yang sama; Q-PP16).
+3. Cek cabang + `doc_insert`/`doc_delete` pemanggil untuk baris yang tersisa (§30.17.6).
+4. `run_as_sub` = pemanggil untuk semua baris non-terminal; `needs_login` → `pending` (nomor NULL, `attempts = 0`) / `unknown`
+   (nomor NULL, `attempts > 0`) / `delete_pending` (nomor ada). Audit `posting_resumed`.
+
+`POST /v1/plans/{id}/post` dan `cancel` menetapkan `created_by_sub`/`run_as_sub` = pemanggil. `POST /v1/outbox/{oid}/resend`
+hanya oleh aktor `run_as` baris itu (selain itu 403 `resume_requires_original_user`). Aturan §30.9/§30.16 lain (marker,
+tanpa POST ulang otomatis, rekonsiliasi semua halaman, GET sebelum DELETE) tetap.
+
+#### 30.17.10 Akun service lama: dihapus
+
+Tidak ada pemakaian akun service untuk apa pun (baca latar belakang pun tidak ada: semua GET dipicu pengguna). Dihapus:
+env `PRODPLAN_ESB_USER_<BRAND>`, `PRODPLAN_ESB_PASSWORD_<BRAND>_FILE`; secret `esb_prodplan_password_<brand>` dari
+`scripts/secrets.list`, overlay, `check-encryption.sh` (gerbang baru: secret itu **tidak boleh** ada di render). Operator
+menghancurkan file secret di host per environment (runbook `prodplan.md`). Isi file itu sama dengan password admin
+`esb_core_password_pb` milik esb-extract (R-S17) → rotasi password admin ESB = keputusan IT klien (dicatat, bukan syarat).
+
+#### 30.17.11 Provisioning JIT ke Odoo (rancangan Odoo: fit-gap G66b; modul final oleh `efn-odoo-engineer`)
+
+| Aspek | Kontrak |
+|---|---|
+| Flag | `PRODPLAN_ODOO_PROVISION_ENABLED=false` (hanya `true` persis). `false` → tidak ada antrean, tidak ada koneksi, secret/sertifikat tidak wajib ada |
+| Pemicu | Langkah 8 `POST /v1/session` (login sukses + peran PP). Tidak pernah dari browser |
+| Eksekusi | antrean memori `queue.Queue(maxsize=100)` + satu thread `odoo-provision`; penuh → dibuang (`dropped`). Dedup memori: payload identik yang sukses < 24 jam → `skipped`. Satu percobaan per login, timeout 5 dtk; gagal → log + metrik, diulang alami pada login berikutnya. **Tidak pernah** memengaruhi respons login |
+| Jalur | `POST https://odoo-rpc-gateway:8443/json/2/efn.esb.identity/efn_esb_provision` lewat network overlay baru **`prodplan-rpc`** (internal; anggota tepat {`prodplan`, `odoo-rpc-gateway`}; oktet 26 — konfirmasi peta oktet saat implementasi) di overlay `infra/compose/docker-compose.prodplan-odoo.yml` |
+| TLS / autentikasi | mTLS verify-full: CA `/run/secrets/efn_ca_crt`, hostname `odoo-rpc-gateway`, sertifikat klien leaf baru `prodplan-odoo|client` (CN `prodplan-odoo`; `gen-pki.sh` → intermediate staging/prod diterbitkan ulang); `Authorization: bearer <API key>` user teknis **`efn_esb_provisioner`** (bukan superuser / ERP manager; grup `group_esb_provisioner` di `efn_role.TECHNICAL_GROUP_XMLIDS`), secret **`odoo_api_key_esb_provisioner`** (mount `prodplan` saja; rotasi 30 hari, runbook API key). haproxy: CN `prodplan-odoo` → hanya path itu (ACL `p_esb_identity`), body ≤ 16 KiB, backend `odoo_forecast` (volume kecil); CN lain tidak bisa memanggil path itu |
+| Payload (tertutup; kunci lain termasuk `password`/`token` → ditolak Odoo) | `{"payload": {"esb_account": "pb", "username": "<username_norm>", "full_name": "<fullName ≤128>", "company_code": "PB", "role_id": <userRoleID>, "pp_roles": ["pp_planner"…], "branch_ids": [<int> ≤200]}}` (bentuk body `/json/2` mengikuti pola §28.2; **belum terverifikasi** untuk method ini) |
+| Respons | 200 `{"identity_id": int, "created": bool}` (tanpa PII). Galat Odoo (mis. `esb_provision_no_company`, login bentrok dengan user non-ESB) → log `odoo_provision_failed {actor_id, http_status, reason_class}` |
+| Perilaku Odoo (fit-gap) | upsert `efn.esb.identity` unik (`esb_account`, `esb_username`); shadow `res.users` internal **diarsipkan sejak create**, hanya `base.group_user` (`Command.set`), tanpa password/email, context `no_reset_password`, login `esb:<akun>:<username>`; `esb_pp_roles` = cermin data, ditimpa tiap login; **tanpa** `res.groups` PP (SEC-228), **tanpa** mengisi `efn_insight_esb_branch_ids`, **tanpa** penautan otomatis ke user yang ada, **tidak pernah** menghapus user; company dari cabang (`efn.insight.esb.branch`) |
+| Odoo mati / gateway 503 | login ESB tetap sukses; identitas tertunda sampai login berikutnya |
+| Environment | Kunci identitas tidak memuat `esb_env`; provisioning dari ESB staging hanya ke stack lokal (dev/stg/gladi). Render production dengan `esb_env=staging` + flag `true` → `check-encryption.sh` gagal |
+| K25-02 | `prodplan` (profil `data`) dan `odoo-rpc-gateway` (`core`) di mesin berbeda → `prodplan-rpc` lintas host lewat WireGuard; tinjau saat pemisahan |
+| Pertanyaan | Q-ESBU1..Q-ESBU6 (fit-gap G66b §5) |
+
+#### 30.17.12 Gerbang tulis ESB production
+
+`PROD_WRITE_UNLOCKED = False` **tetap** (keputusan pemilik proyek #5: semua POST/DELETE dari akun admin ke production
+ditahan). Membuka = **PR terpisah** + review security, setelah: ADR-051 `Accepted`; akun ESB production **perorangan
+non-admin** untuk setiap planner & kepala gudang PB (Q-PP17); PR itu menambah env `PRODPLAN_ESB_ADMIN_ROLE_IDS` (wajib tidak
+kosong bila `esb_env=production` + `PRODPLAN_WRITE_ENABLED=true`, selain itu exit 2) dan penolakan runtime: `post`,
+`resume-posting`, `cancel` ber-DELETE dari sesi dengan `user_role_id` di daftar itu → 403 `admin_account_write_forbidden`,
+dan worker tidak mengirim baris yang `run_as`-nya sesi admin. GET production dengan akun admin diizinkan (keputusan #4)
+setelah staging lulus.
+
+#### 30.17.13 Env, galat, metrik, retensi
+
+**Env prodplan** — baru: `PRODPLAN_ESB_COMPANY_CODES` (wajib per brand aktif, mis. `pb=<companyCode ESB>`; dari `.env`
+lokal karena staging ≠ production; bukan rahasia), `PRODPLAN_ESB_ROLE_PLANNER`, `PRODPLAN_ESB_ROLE_WAREHOUSE`,
+`PRODPLAN_ESB_DOC_ACCESS` (§30.17.6), `PRODPLAN_ODOO_PROVISION_ENABLED=false`, `PRODPLAN_ODOO_RPC_URL`
+(`https://odoo-rpc-gateway:8443`, nilai lain → exit 2), `PRODPLAN_ODOO_API_KEY_FILE`
+(`/run/secrets/odoo_api_key_esb_provisioner`), `PRODPLAN_ODOO_CLIENT_CERT_FILE` / `_KEY_FILE`
+(`/run/secrets/tls_prodplan_odoo_crt|key`), `PRODPLAN_ODOO_CA_FILE` (`/run/secrets/efn_ca_crt`). Dihapus:
+`PRODPLAN_ESB_USER_<BRAND>`, `PRODPLAN_ESB_PASSWORD_<BRAND>_FILE`, `PRODPLAN_SOURCE_LOCATIONS`. **insight-web:** tanpa env
+baru. Konstanta kode (bukan env): batas login, lockout, 3/200 sesi, `min_remaining` 120/30 dtk, antrean provisioning 100,
+timeout 5 dtk.
+
+**Kode galat baru** (prodplan): `invalid_credentials` 401, `login_locked` 429, `no_pp_access` 403,
+`esb_company_not_allowed` 403, `session_capacity` 503, `session_expired` 401, `branch_forbidden` 403,
+`esb_access_missing` 403, `resume_requires_original_user` 403, `nothing_to_resume` 409; `job.error_code` dan
+`outbox.last_error_code` `needs_login`; (PR pembuka) `admin_account_write_forbidden` 403. Batas mutasi 60/menit per
+`actor_id`.
+
+**Metrik baru:** `prodplan_login_total{result}` (ok, invalid_credentials, login_locked, no_pp_access,
+esb_company_not_allowed, esb_unavailable, session_capacity), `prodplan_sessions_active` (gauge),
+`prodplan_session_evictions_total{reason}` (expired, limit, logout, esb_401), `prodplan_odoo_provision_total{result}`
+(ok, failed, dropped, skipped); `prodplan_outbox_rows{status="needs_login"}` lewat gauge lama.
+**Alert baru:** `EfnProdplanLoginFailures` (kenaikan `invalid_credentials`+`login_locked` > 20 dalam 15 menit, warning —
+indikasi tebak password), `EfnProdplanNeedsLogin` (`needs_login` > 0 selama 30 menit, warning),
+`EfnProdplanOdooProvisionFailing` (`failed` naik dan `ok` = 0 selama 6 jam saat flag aktif, info).
+
+**Retensi & PDP (tambahan §30.10):**
+
+| Data | Lokasi | Retensi |
+|---|---|---|
+| Password ESB | memori request insight-web + prodplan | selama request; tidak pernah disimpan |
+| Token akses ESB, sid hash, peran, cabang, `userRoleID` | memori prodplan | ≤ `exp` token (≤ 1 jam), hilang saat restart |
+| `refreshToken` | – | dibuang saat diterima |
+| `prodplan.actor` (username dinormalisasi, nama tampilan) | PG | selama dirujuk rencana/outbox/audit (≤ 1825 hari); purge harian aktor yang tidak dirujuk dan `last_login_at` > 400 hari |
+| Antrean provisioning | memori prodplan | detik; dedup 24 jam di memori |
+| `efn.esb.identity` + shadow `res.users`/`res.partner` | Odoo | Q-ESBU4 (usulan: arsip permanen; identitas dihapus + nama dianonimkan 6 bulan pasca-cutover) — keputusan DPO |
+
+#### 30.17.14 Pertanyaan terbuka baru
+
+| ID | Pertanyaan | Default sementara |
+|---|---|---|
+| **Q-PP15** | Apakah ESB punya endpoint refresh token (diuji: `GET /auth/refresh` 401, `POST /auth/refresh` 405, `POST /auth/refresh-token` 401)? | Tidak ada; sesi maks 1 jam lalu login ulang; `refreshToken` dibuang |
+| **Q-PP16** | Apakah ESB menyaring data transaksi/stok/BOM per pengguna atau per cabang pengguna? (hanya akun admin yang diuji) | Dianggap **tidak terbukti**; aplikasi menegakkan cabang sendiri; tidak diklaim di UI |
+| **Q-PP17** | Akun ESB perorangan: staging minimal **dua akun non-admin** (planner + kepala gudang) untuk uji SoD; production per planner/kepala gudang PB; hak minimum per peran sesuai §30.17.6 (tanpa authorize) | Staging memakai admin → uji approve tertahan |
+| **Q-PP18** | Kebijakan lockout/percobaan gagal login di ESB (berapa kali, berapa lama, apakah akun terkunci permanen) | Lockout aplikasi 5×/15 menit di bawah perkiraan ESB |
+| **Q-PP19** | Arti klaim JWT `authorized` dan daftar `userRoleID` yang = admin | `authorized` diabaikan; daftar admin wajib diisi sebelum PR pembuka §30.17.12 |
+| Q-ESBU1..6 | Provisioning Odoo (fit-gap G66b §5) | Default rekomendasi fit-gap |
+
+**L-258** lokasi reject/waste di cabang yang diizinkan bisa menjadi sumber usulan transfer; gerbang = keputusan kepala
+gudang. **L-259** perubahan izin ESB berlaku pada login berikutnya (≤ 1 jam). **L-260** restart prodplan mengakhiri semua
+sesi.
+
+#### 30.17.15 Test kontrak wajib
+
+**prodplan**
+- Login: sukses (ESB palsu) → sesi + `actor` upsert; password salah → `invalid_credentials` dan ESB dipanggil **sekali**
+  (tanpa retry); 5 gagal → `login_locked` tanpa panggilan ESB; `flagActive` selain `1`/`true` → `invalid_credentials`; `companyCode`
+  asing → `esb_company_not_allowed` + `POST /auth/logout`; `/user/access` tanpa peran → `no_pp_access` + logout; 5xx →
+  `esb_unavailable` tidak menambah hitungan lockout; `exp` JWT rusak → `now+3540`.
+- Pemetaan peran: vektor `/user/access` (fixture staging disamarkan) → peran + `doc_insert/doc_delete`; aturan dengan
+  `authorize` atau tata bahasa salah → exit 2.
+- Log/metrik/respons/PG **tidak pernah** memuat password, `n`, sid, token, refreshToken, username utuh (grep seluruh output
+  test, termasuk saat exception); `repr(session)` bersih.
+- `ppa2`: vektor positif + negatif (kunci salah, kedaluwarsa, replay `jti`, `m`/`p`/`bh` beda, kunci tambahan, `sid` kosong
+  di path lain, sid tak dikenal → `session_expired`); `ppa1` → `actor_invalid`.
+- Cabang: rencana cabang lain → 404; approve transfer lintas cabang tanpa izin → `branch_forbidden`; sumber transfer hanya
+  dari cabang pemicu; cache tidak bocor antar-aktor (dua aktor, BOM berbeda).
+- SoD dengan dua aktor ESB; aktor sama ditolak.
+- Outbox: tanpa token → `needs_login` tanpa panggilan ESB; token sisa < 120 dtk → tidak POST; 401 saat POST → `needs_login`
+  lalu resume → `unknown` → rekonsiliasi (tidak ada POST kedua bila marker ditemukan); resume oleh aktor lain saat ada
+  `unknown` → `resume_requires_original_user`; `delete_pending` → `needs_login` → resume → `delete_pending`; restart
+  (sesi kosong) aman.
+- Job tanpa token → `failed/needs_login`.
+- Allowlist: `POST /auth/logout`, `GET /user/access` lolos; `…/authorize` tetap ditolak; kunci L-250 tetap `False`.
+- Provisioning: flag `false` → tidak ada koneksi; Odoo timeout/503 → login tetap 201 dalam batas waktu normal; payload
+  tepat 7 kunci tanpa password/token; antrean penuh → `dropped`.
+
+**insight-web**
+- Vektor `ppa2` byte-exact sama dengan prodplan; body login memuat `n` acak berbeda tiap percobaan.
+- Proxy: `/produksi/masuk` terbuka tanpa sesi Odoo; `/produksi` tanpa `__Host-epp` → masuk; cookie `__Host-epp` saja
+  **tidak** membuka `/`, `/fnb/*`, `/sm/*`, ekspor, route data; sesi `eis3` ber-peran PP tanpa `__Host-epp` **tidak** membuka
+  `/produksi`.
+- Login route: origin asing → 403; batas 10/15 menit per IP; redirect galat tanpa username; `Set-Cookie` atribut persis
+  (`__Host-`, HttpOnly, Secure, SameSite=Strict, Path=/); 401 `session_expired` dari prodplan → cookie dihapus.
+- Logout memanggil `DELETE /v1/session` dan menghapus cookie walau prodplan gagal.
+
+**Odoo `efn_esb_identity`** — daftar test fit-gap G66b §4 butir 3 (user arsip, grup persis `base.group_user`, tanpa grup PP,
+idempoten, payload ber-`password` ditolak, bentrok login ditolak, `authenticate` → AccessDenied, multi-company).
+
+**devsecops / `check-encryption.sh`** — secret `esb_prodplan_password_*` tidak ada; network `prodplan-rpc` anggota tepat
+{prodplan, odoo-rpc-gateway}; `PRODPLAN_ODOO_PROVISION_ENABLED=false` di render production; haproxy CN `prodplan-odoo` hanya
+`p_esb_identity`; `prodplan` `ulimits.core=0`.
+
+#### 30.17.16 Urutan rilis & estimasi
+
+1. prodplan + insight-web **bersamaan** (`ppa1` → `ppa2` tidak kompatibel; flag tetap `false` sampai keduanya hidup).
+2. Migrasi skema `24-…` setelah rencana staging lama dibatalkan.
+3. Modul Odoo `efn_esb_identity` + overlay `prodplan-odoo` kapan saja (flag provisioning `false`).
+4. Uji E2E staging dengan akun admin (login, hitung, posting transfer); approve/SoD menunggu akun kedua (Q-PP17).
+
+Estimasi (architect): prodplan 1–1,5 minggu-engineer; insight-web 0,5–1; Odoo 0,5–1; devsecops 0,5; QA + security 0,5 —
+total **±3 minggu-engineer**, Rp0 lisensi, tanpa dependency baru.
+
+#### 30.17.17 Koreksi setelah implementasi & uji staging (25 Nov 2026)
+
+Teks di atas dikoreksi agar cocok dengan implementasi yang sudah benar (QA G66b; `docs/agent-reports/efn-qa-engineer.md`). Bagian lain tidak berubah.
+
+| Butir | Kontrak awal | Implementasi (berlaku) |
+|---|---|---|
+| `SessionView` | 9 kunci (§30.17.3) | ditambah `actor_id` (integer = `prodplan.actor.id` = nilai `*_sub` rencana; bukan rahasia; dipakai UI hanya untuk petunjuk SoD). `branches[].name` boleh `null` (nama belum terbaca) |
+| `expires_at` | format tak ditetapkan | ISO 8601 UTC detik penuh `YYYY-MM-DDTHH:MM:SSZ` (di `SessionView` dan respons 201); insight-web juga menerima epoch detik/milidetik |
+| Kedaluwarsa di halaman | redirect `/produksi/masuk?e=expired` + hapus cookie (§30.17.2) | halaman server tidak bisa menulis cookie → redirect ke route baru **`GET /api/prodplan/expired`** (303, hapus `__Host-epp`, lalu `/produksi/masuk?e=expired`); hanya menghapus cookie sendiri |
+| `GET /v1/meta` | sid boleh `""` → `{esb_env}` | tetap; sid **tidak kosong tetapi tak dikenal/kedaluwarsa** = 401 `session_expired` (aturan sama dengan path lain) |
+| `GET /v1/plans` | filter `brand` | `brand` boleh dikosongkan → brand sesi; brand lain = 403 `forbidden` |
+| `cancel` | hanya `doc_delete` untuk `confirmed` (§30.17.6) | juga **409 `invalid_state`** bila ada baris `needs_login` yang mungkin sudah tercipta di ESB (`attempts > 0` atau punya nomor) — status tak pasti harus direkonsiliasi dulu lewat `resume-posting` oleh aktor asal; baris `needs_login` yang belum pernah dikirim dibatalkan (`failed/cancelled`) |
+| `result.flagActive` | bukan `1`/`true` → `invalid_credentials` | tidak berubah (uji staging: ESB mengirim integer `1`); dicatat agar tidak dikembalikan ke `=== true` |
+| Kode galat prodplan lain | tidak terdaftar di §30.17.13 | `invalid_quantity` 422 (qty ≤ 0 saat posting, SEC-231), `reconcile_incomplete` 409 (resend: daftar ESB tak terbaca tuntas), `bad_input` 422 (cari BOM) — sudah ada sejak §30.16; insight-web kini punya pesan sendiri untuk ketiganya (`lib/prodplan-errors.ts`) |
+| `pr_nums` per baris permintaan | – | maks **50** nomor PR per baris (`put_demand`); insight-web memotong ke 50 sebelum mengirim |
+| Payload provisioning `full_name` | `fullName ≤ 128` | karakter kontrol (< 0x20, 0x7F) diganti spasi dan spasi berurutan dipadatkan sebelum kirim, karena Odoo menolak **seluruh** payload bila nama memuat karakter kontrol; `company_code` = kode PT internal prodplan (`PB`, `WTZ`, `BCF`, `IMD`, `CUP`), bukan `companyCode` ESB; Odoo hanya mencocokkannya dengan `efn_brand_code` PT cabang untuk peringatan log (bukan penolakan) |
+| Cabang sumber transfer terpotong | flag `source_branches_truncated` | ditulis di `job.result.warnings.source_branches_truncated` (jumlah cabang yang diabaikan), bukan di rencana |
+
+**Belum terverifikasi runtime (tetap terbuka):** approve/posting dengan dua akun ESB nyata (Q-PP17), `needs_login` + `resume-posting` terhadap ESB, provisioning ke Odoo nyata lewat gateway (bentuk body `/json/2`, header `Host: odoo-rpc-gateway:8443` vs filter haproxy), lockout 5×/15 menit terhadap kebijakan ESB (Q-PP18), migrasi `24-*` di atas data lama, browser sungguhan.
+
+#### 30.17.18 Perubahan setelah security review (SEC-234..241, 25 Nov 2026) — menang atas §30.17.2 bila berbeda
+
+- **Body login** `POST /v1/session` kini persis `{username,password,n,c}`. `c` = kunci klien buram dari insight-web:
+  22 karakter pertama base64url(HMAC-SHA256(kunci asersi sebagai byte ASCII-hex, `"ppc1|" + ip_klien`)), regex
+  `^[A-Za-z0-9_-]{22}$`; tidak ada/tidak valid → 400 `invalid_request`. prodplan tidak memverifikasi isinya dan tidak
+  mencatatnya di log; IP klien memakai helper yang sama dengan batas laju login per IP.
+- **Asersi login mengikat nonce saja:** untuk `POST /v1/session`, `bh` = hash `n` (bukan hash badan), supaya password
+  tidak pernah masuk fungsi hash di sisi mana pun (CodeQL `js/insufficient-password-hash`). prodplan mencocokkan `bh`
+  dengan `n` di badan; asersi login yang meng-hash seluruh badan ditolak 401 `actor_invalid`. Panggilan lain tetap
+  mengikat seluruh badan. Integritas badan login dijaga mTLS antar-sidecar.
+- **Lockout (SEC-234):** 5 gagal/15 menit per pasangan (username, `c`) → pasangan itu terkunci 15 menit; rem global
+  30 gagal/60 menit per username → semua sumber terkunci 15 menit. Login sukses hanya menghapus hitungan pasangannya.
+  Limiter dibatasi 10.000 kunci dan disapu tiap 60 detik.
+- **Import PR (SEC-235):** `branch_ids` wajib subset cabang sesi (403 `branch_forbidden`); kosong → cabang sesi (maks 20).
+- **Sesi yatim (SEC-236):** `GET /api/prodplan/expired` memanggil `DELETE /v1/session` best-effort sebelum menghapus
+  cookie; timeout insight-web khusus login 65 detik; di prodplan antrean login 5 detik dan `POST /auth/login` 8 detik.
+- **SEC-239/241:** `user_mask` username ≤ 6 karakter = karakter pertama + `***`; `repr` respons klien ESB tanpa body;
+  `cancel` menegakkan cabang seperti aksi lain.
+- **SEC-237 (fakta staging):** login dengan username huruf kecil diterima sebagai akun yang sama → username ESB tidak
+  peka huruf besar/kecil di staging; perlu dikonfirmasi untuk production (Q-PP14 diperluas).
+- **Uji staging ulang setelah perbaikan:** login, peran, cabang, SoD, logout, alur web, lockout per sumber (sumber lain
+  tidak ikut terkunci); log prodplan tanpa password, token, username, maupun `c`.
+
+## 31. Insight "Margin bahan" — indeks harga bahan & atribusi margin (G67)
+
+Status: **kontrak, belum dibangun** (25 Nov 2026). Tidak ada ADR baru: turunan baca di atas ADR-040 (ESB → datamart) dan
+ADR-041 (Insight), keduanya Proposed. Latar: analisis margin 23–24 Nov 2026 (laporan lokal, tidak di repo karena data
+klien) — biaya resep = BOM menu ESB × harga terima PO; COGS ESB terbukti mengikuti harga PO.
+Pemilik: `services/esb-extract` + `infra/clickhouse` (data-AI engineer), `services/insight-web` halaman `/margin-bahan`
+(frontend). Tanpa perubahan Odoo dan tanpa perubahan token `eit1`.
+
+### 31.1 Sumber (sudah ada, tidak ada endpoint ESB baru)
+
+| Data | Tabel | Penyegaran |
+|---|---|---|
+| Resep (BOM menu + sub-BOM) | `efn_dwh.dim_esb_bom`, `dim_esb_bom_line` (G43) | **mingguan** (§31.2): `snapshot --entity bom_detail` per brand di `ESB_MARGIN_BRANDS` |
+| Harga beli | `efn_dwh.fact_esb_purchase_line` (G65) | harian; entitas `purchase_line` wajib aktif untuk brand di `ESB_MARGIN_BRANDS` |
+| Penjualan & COGS ESB | `efn_dwh.agg_esb_sales_daily` (§25.7, PR #164) | harian (ada) |
+
+### 31.2 Job `python -m efn_esb refresh-margin [--brand B]` (esb-extract)
+
+- Env: `ESB_MARGIN_BRANDS` (CSV, default kosong = **fitur mati**), `ESB_MARGIN_MONTHS` (default 13, maks 24),
+  `ESB_MARGIN_WEEKDAY` (default 0 = Senin), `ESB_MARGIN_HOUR_WIB` (default 2).
+- Jadwal di loop `run`: bila brand ada di `ESB_MARGIN_BRANDS`, hari/jam WIB sesuai, dan refresh `ok` terakhir untuk brand
+  itu > 6 hari → (1) snapshot `bom_detail` brand itu, (2) hitung, (3) tulis. Gagal = dicatat, **tidak** menghentikan
+  ekstraksi harian (pola agregat §25.7). CLI manual untuk backfill/uji.
+- Kunci: kunci heartbeat yang sama dengan agregat (`efn_esb.aggregate_refresh_lock`), atau kunci per nama — tidak boleh
+  dua refresh margin brand yang sama berjalan bersamaan.
+- Catatan kesegaran: baris di `efn_esb.aggregate_refresh` dengan `name = 'margin_<brand>'`.
+
+**Algoritme (wajib sama dengan laporan v2):**
+1. **Harga bahan bulanan** per `(brand, product_code, uom)`: baris PO bukan batal, `receipt_qty > 0`, harga = rata-rata
+   `price` berbobot `receipt_qty` dalam satuan beli. `price_4m` = rata-rata berbobot 4 bulan bergulir (bulan ini + 3
+   sebelumnya). Satuan beli dominan per bahan (nilai terbesar); baris satuan lain diabaikan. Mata uang bagian dari
+   satuan (PO non-IDR → mis. `BOX (USD)`); indeks dalam mata uang itu → **efek kurs tidak tertangkap** (catatan di halaman).
+2. **Indeks bahan** `idx(m) = price_4m(m) / price_4m(bulan dasar)`; bulan dasar = bulan pertama jendela yang punya
+   harga, selain itu NULL. Tanpa konversi satuan (rasio dalam satuan beli yang sama).
+3. **Kelompok bahan** = `sub_category_name` PO ESB (kosong → `category_name` → `Lainnya`); bahan berbeda di sub-kategori
+   yang sama dipisahkan lewat tabel bahan. **Tidak ada nama
+   supplier/produk klien yang di-hardcode di repo.**
+4. **Uraian resep:** BOM `bom_type_name = 'Menu'` dicocokkan ke `menu_name` penjualan setelah normalisasi (huruf besar,
+   spasi tunggal), lalu kanonisasi (buang akhiran ` T` takeaway dan awalan `KIOSK - `). Sub-BOM lewat `product_code`
+   komponen = `product_code` BOM non-Menu aktif; bobot daun = `qty × last_hpp` diurai proporsional nilai (tanpa rasio
+   batch); pengaman siklus, kedalaman maks 8. Menu tanpa BOM → `bom_matched = 0`, tidak ikut indeks.
+5. **Indeks biaya menu** `cost_idx(m) = Σ w·idx(m) / Σ w` (daun tanpa harga PO: idx = 1; `leaf_coverage` = porsi nilai
+   daun yang punya harga PO).
+6. **Atribusi kelompok** (Laspeyres, keranjang tetap): qty menu = total jendela; `basket_value(g, m) = Σ_menu qty/bulan
+   × Σ_daun∈g w·idx(m)`, diskalakan ke rata-rata COGS ESB bulanan menu yang cocok. Kontribusi = `basket_value(m) −
+   basket_value(dasar)`.
+
+### 31.3 ClickHouse (`infra/clickhouse/init/24-margin-bahan.sql`, admin, `storage_policy = 'encrypted'`)
+
+Tiga tabel `MergeTree` `ORDER BY (brand, company_code, _version, …)`, `TTL _loaded_at + INTERVAL 60 DAY`. Setiap refresh
+**INSERT versi baru** (`_version` = mulai run, UTC); view mengambil versi terakhir per brand. esb_writer hanya
+`SELECT, INSERT` (tanpa CREATE/DROP/ALTER/TRUNCATE — pola SEC-AG-01). `company_code` = PT brand (dim_esb_branch).
+
+| Tabel | Kolom (urutan = kontrak view) |
+|---|---|
+| `efn_dwh.mart_esb_ing_price_monthly` | brand, company_code, month (Date, tgl 1), product_code, product_name, ing_group, uom, receipt_qty Decimal(18,3), value Decimal(18,2), price Decimal(18,4), price_4m Decimal(18,4), idx Nullable(Float64), usage_value Float64 (Rp/bulan nilai pakai di resep, keranjang tetap — bobot dampak per bahan, juga untuk PO USD), _version |
+| `efn_dwh.mart_esb_menu_cost_monthly` | brand, company_code, month, menu_name, menu_category, qty Decimal(18,3), net Decimal(18,2), cogs Decimal(18,2), bom_matched UInt8, cost_idx Nullable(Float64), leaf_coverage Float64, _version |
+| `efn_dwh.mart_esb_ing_group_monthly` | brand, company_code, month, ing_group, basket_value Float64, base_value Float64, _version |
+
+- Tanpa nama supplier (supplier perorangan = PII, §27.13; tidak dibutuhkan untuk analisis kelompok).
+- View `efn_dwh.v_esb_ing_price_monthly`, `v_esb_menu_cost_monthly`, `v_esb_ing_group_monthly` = kolom tabel tanpa
+  `_version`, hanya `_version = max(_version)` per brand.
+
+### 31.4 `efn_insight` (`access/insight-access.sql`, `insight-esb-policy.sh`)
+
+- Wrapper DEFINER `efn_insight.v_esb_ing_price_monthly` (tanpa harga absolut `receipt_qty`, `value`, `price`, `price_4m`;
+  SEC-MB-03), `v_esb_menu_cost_monthly`, `v_esb_ing_group_monthly`, row policy
+  `efn_insight_scope` **kelas PT** (`ESB_POLICY_VIEWS`, `ESB_POLICY_EXPECTED` +3). Definer: `SELECT` pada 3 view + 3 tabel.
+- Tidak ada grant ke text2sql/Metabase/forecast/mig/segment.
+
+### 31.5 insight-web `/margin-bahan`
+
+- Akses: persona **`exec`** (F&B, `FNB_PERSONAS`) saja, dicek di server; selain itu `/tidak-berwenang`. Tanpa peran baru
+  (peran Finance khusus = gelombang berikutnya bila diminta; butuh perubahan `eit1`).
+- Isi: kartu KPI (indeks biaya bahan bulan terakhir vs dasar, margin kotor ESB bulan terakhir vs dasar, cakupan COGS
+  menu ber-BOM); grafik garis indeks per kelompok (5 kelompok kontribusi terbesar + total); tabel kontribusi kelompok
+  (Rp/bulan); tabel 20 bahan dengan dampak terbesar (`Δidx × nilai pakai`); tabel menu dengan kenaikan `cost_idx`
+  terbesar + margin kotor. Catatan metode + tanggal refresh terakhir (`aggregate_refresh`). Filter global brand/PT berlaku.
+- Pola komponen = halaman `/yoy` (ChartCard, DataTable, KpiRow, palet dataviz yang ada).
+
+### 31.6 Keputusan (L-259..L-264, pemilik proyek 25 Nov 2026 lewat default lead)
+
+- **L-259** Cakupan awal PB (`ESB_MARGIN_BRANDS=pb` di efn-prod); brand lain cukup konfigurasi. Brand multi-PT (Bacha
+  BCF/BCR) ditolak job (`multi_company`, SEC-MB-01) sampai perhitungan per PT dibangun.
+- **L-260** Akses hanya persona `exec` (manajemen); harga beli & biaya resep = data komersial sensitif.
+- **L-261** Penyegaran mingguan (Senin 02:00 WIB); harga PO harian sudah ada dari G65.
+- **L-262** Kelompok bahan dari sub-kategori ESB, bukan aturan nama di kode (repo publik, data klien).
+- **L-263** Versi-insert + view versi terakhir, bukan REPLACE PARTITION (tabel kecil; esb_writer cukup SELECT/INSERT).
+- **L-264** Laporan analisis asli tetap lokal (`E:\Projects\efn-reports\…`), tidak dipublikasikan.
+
+## 32. Laba rugi outlet, waste & pemakaian internal, fill rate outlet → CK dari ESB (G68; ADR-040 amandemen G68, ADR-041) (v21.7, 25 Nov 2026)
+
+> **Penomoran ulang (25 Nov 2026):** bagian ini semula §31 / G67 / L-260..L-268; saat merge #165 (margin bahan = §31,
+> G67, L-259..L-264) dinomori ulang menjadi §32 / G68 / L-270..L-278, file init `25-g68-…`, flag `INSIGHT_G68_ENABLED`.
+
+> **Ringkasan manajemen.** Insight mendapat tiga halaman baru untuk Paris Baguette (brand lain menyusul tanpa ubah
+> desain): **Laba Rugi per outlet per bulan**, **Waste & Pemakaian Internal**, dan **Fill Rate** permintaan barang outlet
+> ke dapur pusat. Data tetap hanya **dibaca** dari ESB (tanpa menulis), histori 24 bulan ditarik ±2–3 malam, lalu harian.
+> Laba rugi hanya untuk persona Eksekutif. Estimasi **±12–15,5 hari-engineer** (dua engineer paralel ±1,5 minggu kalender),
+> Rp0 lisensi. Tujuh pertanyaan definisi/akses perlu dijawab klien (Q-ESB30..Q-ESB36); sampai dijawab dipakai default berlabel.
+
+Dasar: keputusan user 25 Nov 2026 (cakupan 3 analitik, PB dulu, histori 24 bulan, backfill 22:00–05:00 WIB, tampil di
+Insight), probe GET production PB 25 Nov 2026 (efn-lead; angka di bawah = agregat), DDL `12-g41-esb.sql`, kode
+`efn_esb/transform.py:461-492` (delivery), `normalize.py` (redaksi). Status: **kontrak, belum dibangun.** Bertanda **[B]** =
+belum terverifikasi, wajib dibuktikan engineer pada probe/backfill pertama dan dicatat di laporan agent; bila fakta
+berbeda, engineer memilih perilaku fail-closed (slice `error`, bukan tebakan) dan melapor ke lead.
+
+**Pembagian kerja paralel.**
+| Paket | Isi | Agent | Antarmuka |
+|---|---|---|---|
+| **W-A** | esb-extract (§32.1–§32.4) + ClickHouse DDL/view/grant/policy (§32.5–§32.7) | efn-data-ai-engineer (+ devsecops untuk `clickhouse-init.sh`/policy) | kolom view `efn_insight.*` §32.6 (urutan & nama **tetap**) |
+| **W-B** | insight-web (§32.8–§32.10) | efn-frontend-engineer (+ efn-uiux-designer) | sama; W-B mulai dengan fixture sintetis berkolom §32.6 sebelum W-A selesai |
+
+Batas G68: **tidak** memanggil/menulis lewat `services/prodplan` (G66), **tidak** menulis ESB, tidak menambah akses
+Metabase/text2sql/forecast/mig, tidak menyentuh `v_esb_flow_daily` (L-116) maupun `fact_esb_delivery`.
+
+### 32.1 Entitas esb-extract baru (opt-in `ESB_ENTITIES`, default daftar **tidak** berubah)
+| Entitas | Mode | Endpoint (GET) | Slice (`scope_key`, `day`) | Tabel |
+|---|---|---|---|---|
+| `profit_loss` | harian (sekali/hari) + backfill | `/report/profit-loss/month-to-month?year=Y&month=M&branchIDs=<id>` (per cabang) dan tanpa `branchIDs` (total brand) | (`<branch_id>` atau `*`, `Y-01-01`) — satu slice = cabang × **tahun** | `fact_esb_profit_loss` |
+| `item_journal` | harian + backfill | `/inventory/item-journal?dateFrom=D&dateTo=D&page&limit` + `/inventory/item-journal/{num}` | (`*`, D) | `fact_esb_item_journal_line` |
+| `transfer_request` | harian + backfill | `/inventory/goods-transfer-request?dateFrom=D&dateTo=D&page&limit` + `/inventory/goods-transfer-request/{transferNum}` | (`*`, D) | `fact_esb_transfer_request_line`, `dim_esb_product_id` |
+| `delivery_ref` | **turunan** entitas `delivery` (versi slice sama) + mode `retransform` dari `raw_doc` (tanpa API) | — (payload detail `/inventory/goods-delivery/{num}` yang sudah ditarik G41) | (`*`, D) | `fact_esb_delivery_ref_line` |
+
+Semua mengikuti pola §25.4: versi slice, urutan tulis `raw_doc` → mart → `extract_checkpoint` (**terakhir**), tanggal fakta
+= hari slice yang diminta, view hanya membaca versi slice ber-checkpoint, status `extract_run` sama. Nama entitas di
+`extract_checkpoint.entity` = nama di tabel di atas. `ESB_ENTITIES` menerima keempat nama; `delivery_ref` otomatis ikut
+bila `delivery` aktif **dan** `delivery_ref` tercantum (tanpa GET tambahan).
+
+#### 32.1.1 `profit_loss`
+**Fakta probe (pasti, 25 Nov 2026):** satu GET `month-to-month?year=Y&month=M` memberi angka per bulan Januari..M tahun Y;
+`branchIDs=<int>` memfilter satu cabang (`branchIDs[]=` diabaikan → **dilarang** dipakai); respons memuat
+`summaries.<pos>` (`sales, discounts, netSales, cogs, grossProfit, operationalExpenses, operationalProfitLoss,
+otherExpenses, earningBeforeInterestTaxDepreciationAmortization, depreciationAmortizationExpenses,
+earningBeforeInterestTax, interests, earningBeforeTax, taxes, netProfitLoss`, masing-masing `{description, details[],
+total, allTotal}`) dan objek top-level per **seksi** `sales, discounts, cogs, operationalExpenses, otherExpenses,
+depreciationAmortizationExpenses, interests, taxes` = **list baris akun** `{account: "4 1 10 10", description,
+details:[{periods:[{key:"<branchID>-<Bulan> <Tahun>", value}], area:{id:<branchID>, key:<nama cabang>, value}}]}`;
+`dynamicHeaders.details[].periods` = label bulan berprefix branchID, `totalInCurrentPeriod` = label bulan M. Bulan **M**
+ada di `area.value`, bulan sebelum M di `periods` (1 outlet: sales 4 akun, cogs 8, opex 134).
+
+**Aturan transform:**
+- Satu baris per (cabang, seksi, akun, bulan). Bulan dari label `periods[].key`: buang prefix `<digit>-`, parse nama bulan
+  **Inggris** + tahun (`January 2026` → `2026-01-01`); label tak terbaca, prefix ≠ `branchID` diminta, atau tahun ≠ Y →
+  slice `error` (fail closed, tidak menebak). Bulan M = `area.value` dengan `area.id` = cabang diminta (beda → `error`).
+- `account_no` = string asli dirapikan spasi tunggal; `account_key` = segmen angka digabung `.` (`4.1.10.10`).
+  `account_name` = `description` baris akun.
+- Akun sama muncul > 1 kali dalam satu seksi × bulan → **dijumlah** dan dicatat `dup_account` di `v_esb_g68_quality`.
+- `summaries` → baris `line_type='summary'`, `section` = nama pos (`netSales`, `grossProfit`, …), `account_no=''`, nilai per
+  bulan dari `details[].periods` + `area.value` bila strukturnya sama dengan baris akun **[B]**; bila summary hanya punya
+  `total`, simpan `total` untuk bulan M saja dan bulan lain dihitung view dari baris akun (dicatat di laporan W-A).
+- Tanda angka **apa adanya** (tidak dibalik). Konvensi tanda beban (positif/negatif) **[B]**; view menghitung
+  laba memakai `summaries` (sumber resmi ESB), bukan rumus sendiri; rumus fallback (bila summary tidak ada) =
+  `netSales = sales − discounts`, `grossProfit = netSales − cogs`, `EBITDA = grossProfit − operationalExpenses −
+  otherExpenses`, `EBT = EBITDA − depreciation − interests`, `netProfit = EBT − taxes`, **hanya** dipakai bila
+  `v_esb_g68_quality.pl_sign_check` membuktikan tanda beban positif.
+- Total brand (GET tanpa `branchIDs`, `scope='brand'`, `branch_id=0`) disimpan sebagai pembanding: **selisih** = total brand
+  − Σ cabang per pos-bulan = jurnal tanpa cabang / alokasi HO (Q-ESB33). Halaman menampilkannya sebagai baris "Tidak
+  teralokasi ke outlet" (tidak pernah dijumlah ganda).
+- `company_code` = `cfg.company_for(branch_id)`; `scope='brand'` → PT default brand **hanya bila brand satu PT** (PB).
+  Brand multi-PT (override `ESB_BRANCH_COMPANY_OVERRIDES` ke PT lain, mis. Bacha BCF + BCR) → total brand ditulis
+  `company_code=''` (SEC-G68-01, fail closed): row policy membuangnya sehingga eksekutif satu PT tidak bisa menurunkan
+  agregat PT lain lewat baris "Tidak teralokasi"; baris tetap ada untuk admin/`v_esb_g68_quality`.
+- Angka → `Decimal(20,2)` lewat `Decimal(str(x))`.
+- PDP: **whitelist** (bukan `redact()`: denylist membuang `description` = nama akun, pola `COA_FIELDS`) —
+  `account, description, details, periods, key, value, area, id, total, allTotal, dynamicHeaders,
+  totalInCurrentPeriod` + nama seksi/pos di atas. `area.key` (nama cabang) boleh. Kunci lain dibuang sebelum `raw_doc`.
+- `raw_doc`: `endpoint='report/profit-loss/month-to-month'`, `doc_key='<Y>|<branchID>'` atau `'<Y>|*'`, `doc_date=Y-01-01`.
+
+**Jadwal & beban:**
+| Mode | Cakupan | GET |
+|---|---|---|
+| `run` (sekali/hari WIB setelah `ESB_SALES_READY_HOUR_WIB`) | slice tahun yang memuat bulan `[bulan_ini − (ESB_PL_REFRESH_MONTHS − 1) .. bulan_ini]` × cabang **aktif** (`dim_esb_branch.active=1`, semua tipe termasuk CK/HO) + total brand; `month` = bulan ini untuk tahun berjalan, `12` untuk tahun lalu | PB 41 cabang + 1 ≈ **42/hari**; Januari–(N−1) ≈ 84 |
+| `backfill --entity profit_loss --from F --to T` | semua tahun yang beririsan `[F, T]` × semua cabang (aktif + nonaktif bila `ESB_BACKFILL_INCLUDE_INACTIVE`) + total brand; tahun berjalan `month` = bulan ini WIB, tahun lampau `month=12` | 24 bulan (Des 2024–Nov 2026) = 3 tahun × (41+1) ≈ **126** |
+| bulanan (runbook) | `backfill --force` tahun lalu + tahun berjalan pada hari kerja ke-10 bulan berikut (penutupan buku) | ≈ 84 |
+
+`ESB_PL_REFRESH_MONTHS` default `2` (bulan berjalan + bulan lalu; rentang 1..12). Karena satu GET mengembalikan seluruh
+tahun, tarik ulang selalu mengganti **semua** bulan tahun itu untuk cabang tersebut dengan nilai ESB terbaru — jurnal
+susulan di bulan tertutup ikut terambil selama tahun itu masih di-refresh. Bulan di luar jendela refresh (tahun lalu
+setelah Februari) hanya berubah lewat `--force` bulanan (L-274).
+
+#### 32.1.2 `item_journal`
+- List `dateFrom=dateTo=D` (filter = `itemJournalDate` **[B]**; extractor menolak baris list dengan tanggal ≠ D → slice
+  `error`), `limit` = `MASTER_LIMIT` yang ada, semua halaman; detail satu GET per `itemJournalNum`.
+- Satu baris per `itemJournalDetails[]`. Kunci baris `detail_id` = `ID` detail (bilangan bulat > 0) **[B: stabil antar
+  tarikan]**; bila `ID` kosong/0/duplikat dalam satu dokumen → `detail_id = 0` dan `line_no` stabil (pola L-113: urut
+  `(productID, productDetailID, purposeID, qty, hpp)`, nomor 1..n; bila `ID` valid, `line_no = 0`). Kunci dedup memakai
+  `(journal_num, detail_id, line_no)`.
+- `qty` bertanda apa adanya (negatif = keluar); `value = qty × hpp` dihitung extractor `Decimal(18,2)` ROUND_HALF_UP
+  (`hpp` = biaya per satuan baris **[B]**: diverifikasi dengan membandingkan Σ nilai purpose WASTE sebulan vs akun beban
+  waste di `fact_esb_profit_loss` bila ada; selisih dicatat, bukan dikoreksi).
+- `product_code` **tidak** ada di detail: fakta menyimpan `product_id`, `product_detail_id`, `product_name`; kode di-resolve
+  **saat query** lewat `dim_esb_product_id` (§32.5; pola resolusi `NAME:` L-116 — pemetaan yang dipelajari belakangan
+  berlaku untuk data lama). Tak terpetakan → view menampilkan `ID:<product_id>` + nama, dihitung di
+  `v_esb_g68_quality.journal_product_unmapped`.
+- `status_id`/`status_name` disimpan untuk semua status; view menghitung hanya status di daftar izin
+  `ITEM_JOURNAL_COUNTED_STATUS` (konstanta DDL; W-A mengisi dari distribusi status hasil backfill dan melaporkannya;
+  default sementara = status bernama `Authorized`/`Finished`/`Closed` **[B]**). Status di luar daftar → `unknown_status`.
+- PDP whitelist list: `itemJournalNum, itemJournalDate, branchID, branchName, locationID, locationName, statusID,
+  statusName`; header detail: `itemJournalNum, itemJournalDate, branchID, branchName, locationID, locationName,
+  statusID, statusName, requestTemplateName`; baris: `ID, purposeID, purposeName, productDetailID, productID,
+  productName, uomName, qty, hpp`. **Dibuang**: `additionalInfo`, `createdBy`, `creator*`, `editor*`, `authorizer*`, kunci
+  lain (L-110). `requestTemplateName` dipotong 128 karakter.
+- `company_code` = `cfg.company_for(branchID)`.
+- `raw_doc`: list `inventory/item-journal` (`doc_key=<D>`), detail `inventory/item-journal/{num}` (`doc_key=<num>`,
+  `doc_date=D`).
+- Beban: Okt 2026 = 641 dok/bulan ≈ 21/hari → harian (H-1 + H-7) ≈ **±45 GET/hari**; backfill 24 bulan ≈ 15,4 rb detail
+  + ±730 list ≈ **±16 rb GET ≈ 2,3 jam** pada 2 req/dtk (satu malam).
+
+#### 32.1.3 `transfer_request`
+- List `dateFrom=dateTo=D` (filter = `transferDate` **[B]**, aturan tolak sama), detail satu GET per `transferNum`.
+- Arah: `originBranchID` = cabang **pemasok** (CK/gudang), `destinationBranchID` = cabang **peminta** (outlet) **[B]**:
+  W-A wajib membuktikan pada sampel (PB: origin ∈ `ESB_CK_BRANCHES` `4|38` atau gudang); bila terbalik, tukar di transform
+  dan catat — kontrak kolom tidak berubah (`requester_branch_id`, `supplier_branch_id`).
+- Satu baris per (dokumen, `product_code`, `uom`) — baris ganda dijumlah. `product_code` dari detail (ada); kosong →
+  resolusi via `dim_esb_product_id`, lalu alias nama (`NAME:`), lalu baris tetap disimpan dengan `product_code=''`
+  (`v_esb_g68_quality`).
+- Kuantitas disimpan semua (`Decimal(18,3)`): `request_qty` (diminta outlet), `qty` (qty dokumen; arti "disetujui" vs
+  "diminta" **[B]**, Q-ESB31), `pending_qty`, `available_qty`, `stock_qty` (informasi, tidak dipakai rumus).
+- Header: `status_id, status_name, category_type_name, bypass_goods_delivery` (0/1), dari list: `finish_transfer_request`
+  (0/1), `purchase_request_num` (nomor dokumen, bukan PII).
+- Efek samping: pasangan (`productID`, `productCode`) setiap baris ditulis ke `dim_esb_product_id` (`source='gtr'`) dalam
+  slice yang sama (versi slice) — sumber pemetaan untuk `item_journal`.
+- PDP whitelist list: `transferNum, transferDate, originBranch, destinationBranch, statusID, statusName,
+  finishTransferRequest, purchaseRequestNum`; header: `transferNum, transferDate, originBranchID, destinationBranchID,
+  originLocationID, destinationLocationID, categoryTypeName, statusID, statusName, bypassGoodsDelivery`; baris:
+  `productDetailID, productCode, productName, productID, uomName, availableQty, stockQty, requestQty, pendingQty, qty`.
+  Dibuang: `additionalInfo` (memuat marker `pp:` G66 — tidak dipakai G68), `creator*`, `editor*`, `authorizer*`,
+  `createdBy`, `transferDetailAssets`, kunci lain.
+- `company_code` = PT cabang **peminta** (outlet) (L-276).
+- Beban: Okt 2026 = 1.841 dok/bulan ≈ 61/hari → harian (H-1 + H-7) ≈ **±125 GET/hari**; backfill 24 bulan ≈ 44 rb detail +
+  ±730 list ≈ **±45 rb GET ≈ 6,2 jam** → rencanakan **2 malam** (budget `ESB_BACKFILL_MAX_CALLS`=60000 cukup untuk satu
+  proses, tetapi jendela 7 jam bersama entitas lain tidak).
+
+#### 32.1.4 `delivery_ref` (sumber "dikirim" untuk fill rate)
+**Fakta (lead, query `efn_esb.raw_doc` 25 Nov 2026):** semua 39.146 detail goods-delivery PB punya `referenceNumber`
+berawalan `TF` (= `transferNum` goods-transfer-request) dan `transType="Transfer Request"`; detail juga memuat `refDate`
+dan `transferDate`. Kunci-kunci ini lolos `redact()` (tidak cocok denylist) sehingga sudah ada di `raw_doc`.
+`fact_esb_delivery` **tidak** menyimpan referensi dan menggabungkan qty terima/kirim dalam satu kolom
+(`transform.py:483`).
+
+**Keputusan (L-272): tabel baru `fact_esb_delivery_ref_line`, bukan `ALTER fact_esb_delivery`.** Alasan: (1) kunci
+dedup RMT (`ORDER BY`) tidak bisa ditambah `reference_num` lewat `ALTER`; (2) fill rate butuh qty kirim **dan** qty terima
+terpisah, sedangkan `qty_ea` mencampur keduanya; (3) `v_esb_flow_daily`, `v_esb_movement_daily`, dan tabel agregat
+`20-esb-aggregates.sql` (branch `feat/esb-daily-aggregates`) tidak tersentuh. Biaya ≈ sama (±0,5 hari) dengan opsi ALTER.
+
+- Ditulis oleh `extract_delivery` dari detail yang sama (tidak ada GET tambahan), versi slice sama, checkpoint **sendiri**
+  entitas `delivery_ref` (scope `*`) ditulis setelah checkpoint `delivery`. Status 33/tanpa nomor diabaikan (sama G41).
+- Baris = (dokumen GD, `reference_num`, `product_code`, `uom`): `qty_sent` = Σ `deliveryQty`, `qty_received` = Σ
+  `receiptQty` (0 bila belum diterima), `trans_type`, `ref_date` (Nullable), `origin_branch_id`, `dest_branch_id`.
+  `referenceNumber` dibaca dari header detail; bila ternyata per baris **[B]**, dibaca per baris (kunci sudah memuatnya).
+- **Mode `retransform`** (baru, tanpa panggilan ESB, tanpa login): `python -m efn_esb retransform --brand pb --entity
+  delivery_ref --from F --to T`. Per hari D: baca list `raw_doc` (`endpoint='inventory/goods-delivery'`,
+  `doc_key=D`) → nomor dokumen; baca detail `endpoint='inventory/goods-delivery/{num}'` dengan `doc_key=num` **dan**
+  `doc_date=D` (`FINAL`). Nomor yang detailnya hilang atau `doc_date ≠ D` (ESB memakai ulang nomor setelah hapus, §30.16)
+  → slice **tidak** ditulis (`status='error'`, alasan `raw_missing`) dan hari itu dicetak agar ditarik ulang lewat
+  `backfill --entity delivery,delivery_ref --force` di jendela malam. Boleh dijalankan di luar `ESB_BACKFILL_WINDOW`
+  (tidak ada beban ESB); `max_execution_time` profil `esb_writer` berlaku. Hanya `esb_writer` (sudah `SELECT` `raw_doc`).
+- Cakupan histori = cakupan `raw_doc` goods-delivery (TTL 36 bulan); hari tanpa raw → `backfill`.
+
+#### 32.1.5 Koreksi, gap fill, idempotensi (ringkas per entitas)
+| Entitas | H-1 / H-7 / gap 7 hari | Ulang paksa | Kunci idempotensi |
+|---|---|---|---|
+| `profit_loss` | tidak berlaku (refresh tahun, §32.1.1) | bulanan tahun lalu + berjalan | slice (`brand`,`profit_loss`,`branch_id`/`*`,`Y-01-01`) + RMT `(company_code, brand, scope, branch_id, period_month, line_type, section, account_no)` |
+| `item_journal` | ya (`ESB_CORRECTION_DAYS`, `ESB_GAP_FILL_DAYS`) | `backfill --force` 35 hari terakhir tiap awal bulan (jurnal susulan/void > 7 hari) | slice harian + RMT `(company_code, brand, journal_date, journal_num, detail_id, line_no)` |
+| `transfer_request` | ya | `backfill --force` 35 hari terakhir tiap awal bulan | slice harian + RMT `(company_code, brand, transfer_date, transfer_num, product_code, uom)` |
+| `delivery_ref` | ikut `delivery` | ikut `delivery` / `retransform` | slice harian + RMT `(company_code, brand, delivery_date, doc_num, reference_num, product_code, uom)` |
+
+Tarik ulang mengganti isi slice termasuk dokumen yang dihapus/void di ESB (L-114). Pemakaian ulang nomor dokumen ESB tidak
+merusak kunci karena tanggal slice ada di kunci. Beban harian tambahan PB total ≈ **±210 GET/hari** (jauh di bawah
+`ESB_MAX_CALLS_PER_RUN`).
+
+#### 32.1.6 Urutan backfill PB (runbook `esb-extract.md`, satu brand per waktu, jendela 22:00–05:00 WIB)
+| Malam | Perintah | GET ≈ | Durasi ≈ |
+|---|---|---|---|
+| 0 (kapan saja) | `retransform --entity delivery_ref` 24 bulan | 0 | menit |
+| 1 | `backfill --entity profit_loss` 2024-12-01..kemarin, lalu `--entity item_journal` | 126 + 16 rb | ±2,5 jam |
+| 1–2 | `backfill --entity transfer_request` (resumable; berlanjut malam berikut) | 45 rb | ±6,2 jam |
+| 2 | `backfill --entity delivery,delivery_ref --force` hanya hari `raw_missing` | kecil | — |
+
+Saat backfill berjalan, `run` brand yang sama dihentikan atau `ESB_RATE_PER_SEC` keduanya diturunkan ke `1.0` (bucket per
+proses, L-111). Total beban tambahan ≈ **±61 rb GET** — termasuk izin beban **Q-ESB7** (belum dijawab).
+
+### 32.2 Env baru `esb-extract`
+| Env | Default | Arti |
+|---|---|---|
+| `ESB_ENTITIES` | tidak berubah | menerima `profit_loss`, `item_journal`, `transfer_request`, `delivery_ref` (opt-in) |
+| `ESB_PL_REFRESH_MONTHS` | `2` | jendela refresh harian P&L (1..12; di luar → 2) |
+
+Tidak ada secret baru, network baru, atau host baru (tetap `services.esb.co.id:443`, GET-only L-106). Daftar path GET
+yang dipakai klien tidak dibatasi per path di esb-extract (aturan GET-only global tetap; test `check_request` ditambah
+contoh path baru).
+
+### 32.3 Mode CLI
+`backfill`, `run` (dengan entitas baru), dan **`retransform`** (§32.1.4; hanya `delivery_ref` di G68; entitas lain →
+exit 2 "tidak didukung"). `retransform` mematuhi `ESB_ENABLED` (false → idle, exit 0) tetapi tidak login ke ESB.
+
+### 32.4 Observability
+`extract_run` dan log terstruktur seperti §25.8 (+ alasan `raw_missing` untuk retransform). `v_esb_coverage`
+(`19-insight-review.sql`) diperluas: daftar entitas harian + `item_journal`, `transfer_request`, `delivery_ref`
+(`profit_loss` tidak — cakupannya = min/max `period_month` di `v_esb_pl_monthly`).
+
+### 32.5 ClickHouse — `infra/clickhouse/init/25-g68-esb-pl-waste-fillrate.sql` (idempoten; DDL menang untuk detail)
+Nomor 25 = bebas berikut (`24-margin-bahan.sql` = §31; `23-g65-…` dan `23-insight-yoy.sql` sama-sama 23). File dijalankan
+setelah `24-margin-bahan.sql` (urutan nama); kedua file tidak saling bergantung.
+Semua tabel `efn_dwh`, kolom standar `brand LowCardinality(String)`, `company_code LowCardinality(String)`, `_version
+DateTime64(3,'UTC')` (= versi slice), `_loaded_at DateTime64(3,'UTC') DEFAULT now64(3)`, engine
+`ReplacingMergeTree(_version)`.
+
+| Tabel | Kolom bisnis | ORDER BY (kunci dedup) | Partisi |
+|---|---|---|---|
+| `fact_esb_profit_loss` | `period_month Date` (tgl 1), `scope LowCardinality(String)` (`branch`\|`brand`), `branch_id UInt32` (0 untuk `brand`), `line_type LowCardinality(String)` (`account`\|`summary`), `section LowCardinality(String)` (seksi top-level atau nama pos summary), `account_no String, account_key String, account_name String, amount Decimal(20,2), slice_year UInt16` | `(company_code, brand, scope, branch_id, period_month, line_type, section, account_no)` | `toYear(period_month)` |
+| `fact_esb_item_journal_line` | `journal_date Date, journal_num String, detail_id UInt64, line_no UInt32, branch_id UInt32, location_id UInt32, location_name String, status_id Int32, status_name LowCardinality(String), template_name String, purpose_id UInt32, purpose_name LowCardinality(String), product_id UInt64, product_detail_id UInt64, product_name String, uom LowCardinality(String), qty Decimal(18,3), hpp Decimal(18,4), value Decimal(18,2)` | `(company_code, brand, journal_date, journal_num, detail_id, line_no)` | `toYYYYMM(journal_date)` |
+| `fact_esb_transfer_request_line` | `transfer_date Date, transfer_num String, requester_branch_id UInt32, supplier_branch_id UInt32, status_id Int32, status_name LowCardinality(String), category_type LowCardinality(String), bypass_gd UInt8, finished UInt8, purchase_request_num String, product_id UInt64, product_detail_id UInt64, product_code String, product_name String, uom LowCardinality(String), request_qty Decimal(18,3), qty Decimal(18,3), pending_qty Decimal(18,3), available_qty Decimal(18,3), stock_qty Decimal(18,3)` | `(company_code, brand, transfer_date, transfer_num, product_code, uom)` | `toYYYYMM(transfer_date)` |
+| `fact_esb_delivery_ref_line` | `delivery_date Date, doc_num String, reference_num String, trans_type LowCardinality(String), ref_date Nullable(Date), origin_branch_id UInt32, dest_branch_id UInt32, product_code String, uom LowCardinality(String), qty_sent Decimal(18,3), qty_received Decimal(18,3)`; `company_code` = PT cabang asal (sama `fact_esb_delivery`) | `(company_code, brand, delivery_date, doc_num, reference_num, product_code, uom)` | `toYYYYMM(delivery_date)` |
+| `dim_esb_product_id` | `product_id UInt64, product_code String, source LowCardinality(String)` (`gtr`\|`master`\|`stock_opening`) | `(brand, product_id)` (versi terbaru menang) | — |
+
+- `dim_esb_product_id` diisi `transfer_request` (pasangan dari detail). Bila `/product` memuat `productID` **[B]**, entitas
+  `master` ikut mengisi (`source='master'`, ±0,5 hari; opsional, tidak memblokir). Tanpa checkpoint filter (dimensi).
+- Tidak ada `ALTER` tabel G41/G65.
+
+### 32.6 View
+**`efn_dwh` (INVOKER, `FINAL` + filter versi slice ber-checkpoint per entitas, pola §25.6):**
+
+| View | Grain | Kolom (urutan tetap) | Aturan |
+|---|---|---|---|
+| `v_esb_pl_monthly` | bulan × brand × PT × scope × cabang × seksi × akun | `period_month, brand, company_code, scope, branch_id, branch_name, line_type, section, account_no, account_key, account_name, amount, is_partial` | `is_partial = period_month = toStartOfMonth(today('Asia/Jakarta'))`; `branch_name` dari `dim_esb_branch` (`scope='brand'` → `'(Total brand)'`) |
+| `v_esb_item_usage_daily` | hari × brand × PT × cabang × kelas × purpose | `journal_date, brand, company_code, branch_id, branch_name, usage_class, purpose_name, docs, lines, value_out, value_in, value_net` | hanya `ITEM_JOURNAL_COUNTED_STATUS`; `value_out = −Σ value | qty<0`, `value_in = Σ value | qty>0`, `value_net = −Σ value` (positif = biaya keluar); `docs = uniqExact(journal_num)` (**tidak aditif** lintas purpose/kelas) |
+| `v_esb_item_usage_product_monthly` | bulan × brand × PT × cabang × kelas × produk × satuan | `month, brand, company_code, branch_id, usage_class, purpose_name, product_code, product_name, uom, qty_out, value_net` | `product_code` = `dim_esb_product_id` atau `'ID:'||product_id`; `qty_out = −Σ qty` (per `uom`, tidak dijumlah lintas satuan) |
+| `v_esb_fill_rate_line` (internal, tidak diekspos Insight) | baris permintaan | `transfer_date, brand, company_code, requester_branch_id, supplier_branch_id, transfer_num, product_code, product_name, uom, request_qty, qty_sent, qty_received, uom_mismatch, first_delivery_date, is_mature, is_counted` | lihat §32.6.1 |
+| `v_esb_fill_rate_daily` | tanggal permintaan × brand × PT × outlet peminta × pemasok | `transfer_date, brand, company_code, branch_id, branch_name, supplier_branch_id, supplier_name, requests, requests_full, lines, lines_full, lines_zero, line_ratio_sum, lines_uom_mismatch, lines_open, lead_days_sum, lead_days_n` | hanya `is_counted`; semua kolom **aditif** (rasio dihitung di query, §32.6.1) |
+| `v_esb_fill_rate_product_monthly` | bulan × brand × PT × outlet × produk × satuan | `month, brand, company_code, branch_id, product_code, product_name, uom, lines, request_qty, sent_capped, qty_sent, qty_received` | hanya `is_counted` dan `uom_mismatch=0` |
+| `v_esb_g68_quality` | cek × brand × PT | `check_name, brand, company_code, item, value, last_day` | `pl_branch_vs_brand` (selisih per pos-bulan), `pl_sign_check`, `dup_account`, `journal_product_unmapped`, `unknown_status` (journal + GTR), `fill_rate_uom_mismatch`, `delivery_ref_unmatched` (GD ber-`TF` tanpa GTR, 90 hari), `gtr_without_delivery_mature` |
+
+**Kelas purpose (`usage_class`, konstanta `multiIf` di view, diubah lewat PR — L-275):**
+| `purpose_name` (upper, trim) | `usage_class` |
+|---|---|
+| `WASTE`, `PRODUCTION SUPPLIES` | `waste` (`PRODUCTION SUPPLIES` = perlengkapan produksi habis pakai — minyak, baking paper, plastik, gas, dsb.; keputusan user 25 Nov 2026, Q-ESB30 dijawab) |
+| `PACKAGING CONSUMPTION`, `SELLING SUPPLIES`, `CONSUMABLES SUPPLIES`, `CLEANING SUPPLIES`, `SAFETY SUPPLIES`, `STATIONARY SUPPLIES`, `UNIFORM` | `internal_use` |
+| `RESEARCH & DEVELOPMENT` | `rnd` |
+| `OTHER RECEIVABLE` | `other` (bukan biaya outlet; Q-ESB30) |
+| lainnya | `unclassified` (tampil, dicatat di quality) |
+
+#### 32.6.1 Rumus fill rate (L-273)
+```mermaid
+flowchart LR
+  GTR["fact_esb_transfer_request_line<br/>(transfer_num, product_code, uom, request_qty)"] -->|LEFT JOIN brand + reference_num = transfer_num<br/>+ product_code + uom| GD["Σ fact_esb_delivery_ref_line<br/>trans_type='Transfer Request'<br/>(semua tanggal kirim)"]
+  GD --> L["v_esb_fill_rate_line"]
+  L --> D["v_esb_fill_rate_daily (aditif)"]
+  L --> P["v_esb_fill_rate_product_monthly"]
+```
+- **Diminta** = `request_qty` baris GTR (Q-ESB31: bila klien menetapkan `qty` "disetujui" sebagai pembanding resmi, kolom
+  pengganti sudah tersimpan; ubah view saja ±0,5 hari).
+- **Dikirim** = Σ `qty_sent` semua goods delivery dengan `reference_num = transfer_num`, produk dan satuan sama, tanpa batas
+  tanggal kirim. **Diterima** = Σ `qty_received` (informasi selisih kirim–terima, bukan pembilang).
+- Join produk: `product_code` sama **dan** `uom` sama. Produk sama dengan satuan berbeda → `uom_mismatch=1`: baris tidak
+  dihitung dalam rasio, dihitung di `lines_uom_mismatch` dan quality (tidak ada konversi diam-diam, §25.5).
+- Per baris: `ratio = least(qty_sent / request_qty, 1)` (kirim lebih tidak menaikkan skor); `full = qty_sent ≥ request_qty`;
+  `zero = qty_sent = 0`. Baris `request_qty ≤ 0` tidak dihitung.
+- **KPI utama "Fill rate baris"** = `Σ line_ratio_sum / Σ lines` (rata-rata pemenuhan per baris, tak bersatuan sehingga aman
+  dijumlah lintas produk/satuan). **"% baris penuh"** = `Σ lines_full / Σ lines`. **"% permintaan penuh"** =
+  `Σ requests_full / Σ requests` (permintaan penuh = semua barisnya `full`). **Fill rate qty** hanya per produk-satuan
+  (`sent_capped / request_qty`, `sent_capped = Σ least(qty_sent, request_qty)`); tidak ada fill rate qty lintas satuan.
+- **Waktu kirim** = `first_delivery_date − transfer_date` (hari) per baris terkirim; rata-rata = `Σ lead_days_sum / Σ
+  lead_days_n`. `first_delivery_date` = GD pertama bersatuan sama dengan `qty_sent > 0` (GD qty 0 diabaikan); bila GD
+  itu bertanggal sebelum `transfer_date` → NULL dan baris tidak masuk `lead_days_*` (QA P3).
+- **Matang** (`is_mature`): `finished = 1` **atau** `transfer_date ≤ today('Asia/Jakarta') − 7` (konstanta
+  `FILL_RATE_MATURE_DAYS = 7`, selaras koreksi H-7). Belum matang → `lines_open`, **tidak** masuk rasio.
+- **Dihitung** (`is_counted`): matang **dan** `status_id` ∈ `GTR_COUNTED_STATUS` (konstanta DDL; mengecualikan
+  batal/tolak/void/draft — W-A mengisi dari distribusi status backfill **[B]**) **dan** `bypass_gd = 0` (dokumen yang
+  melewati goods delivery tidak punya pembanding kirim; dihitung terpisah di quality) **[B: arti flag]** **dan**
+  `product_code != ''` (kode tak terpetakan tidak bisa dicocokkan ke GD; dihitung `gtr_product_unmapped`, QA P2#4).
+- Atribusi tanggal = **tanggal permintaan** (kohort), bukan tanggal kirim. `company_code` = PT outlet peminta.
+- Uji wajib W-A (fixture sintetis ClickHouse 24.8): kirim parsial, kirim lebih (rasio 1), dua GD untuk satu GTR, GD beda
+  satuan, GTR tanpa GD (zero), GTR belum matang, GD dihapus lalu ditarik ulang (slice versi baru → kirim hilang).
+
+### 32.7 Akses ClickHouse
+- **`esb_writer`** (`esb-access.sql`): `SELECT, INSERT` per tabel pada 5 tabel §32.5. Tidak ada DDL.
+- **`efn_insight_definer`** (`insight-access.sql`): `GRANT SELECT` per objek pada view `efn_dwh` yang dibungkus +
+  tabel dasarnya (`fact_esb_profit_loss`, `fact_esb_item_journal_line`, `fact_esb_transfer_request_line`,
+  `fact_esb_delivery_ref_line`, `dim_esb_product_id`; `dim_esb_branch`/`extract_checkpoint` sudah) — daftar persis diuji
+  `test_definer_grants_exactly_referenced_objects`.
+- View aplikasi `efn_insight.*` (DEFINER, kolom eksplisit sama dengan §32.6), **row policy `efn_insight_scope` kelas PT**
+  (§28.15.7; sesi ber-cabang → 0 baris):
+  `v_esb_pl_monthly`, `v_esb_item_usage_daily`, `v_esb_item_usage_product_monthly`, `v_esb_fill_rate_daily`,
+  `v_esb_fill_rate_product_monthly`. `v_esb_fill_rate_line` dan `v_esb_g68_quality` **tidak** dibungkus.
+  Jumlah policy ESB **20 → 25** setelah merge margin bahan §31 (di kode: 20 kelas PT + 5 kelas BR = 12 PT dasar + 3
+  margin bahan §31.4 + 5 G68; semula 17 → 22 sebelum merge #165, direkonsiliasi 25 Nov) (`ESB_POLICY_EXPECTED` di
+  `clickhouse-init.sh`, `test_insight_access.py`, `test_insight_fnb_access.py`).
+  Pemeriksaan fail-closed "setiap view `efn_insight` punya policy" tetap.
+- **Tidak** di-grant: `metabase_reader`, `efn_t2s`/text2sql, `efn_forecast`, `mig_rw` (P&L = data keuangan sensitif per
+  outlet; L-277). Test akses masing-masing menegaskan negatif.
+- Test negatif wajib: scope {PB} tidak melihat baris WTZ di kelima view; `brs` tidak kosong → 0 baris; baris
+  `company_code=''` tidak terlihat; `efn_insight` tidak bisa `SELECT efn_dwh.fact_esb_profit_loss`.
+
+### 32.8 insight-web — rute, akses, gating
+| Rute | Judul (nav, grup Food & Beverage) | Sesi yang boleh | Kelas data |
+|---|---|---|---|
+| `/pnl` | Laba Rugi Outlet | `v = 3`, ESB ≠ ∅, `exec ∈ roles`, `brs = []` | P&L (sensitif) |
+| `/waste` | Waste & Pemakaian Internal | ESB ≠ ∅, `brs = []` (semua pengguna F&B ber-cakupan PT, pola `/flow`) | biaya per outlet |
+| `/fill-rate` | Fill Rate Outlet → CK | ESB ≠ ∅, `brs = []` | operasional |
+
+- Flag baru **`INSIGHT_G68_ENABLED`** (insight-web saja; aktif hanya string persis `true`; default `false`; production
+  `false` sampai QA + security review G68 lulus dan backfill PB selesai). `false` → ketiga rute di-rewrite ke halaman
+  info "Segera" (pola `/fnb-belum-aktif`), item nav tersembunyi.
+- `/pnl` memakai `fnbRouteDenial` dengan persona `exec` (flag `INSIGHT_FNB_PERSONA_ENABLED` berlaku); `/waste` dan
+  `/fill-rate` ditambahkan ke `BRANCH_BLOCKED_PATHS` (`lib/fnb-personas.ts`). Lapis ClickHouse = kelas PT.
+- Sesi tanpa kode ESB (mis. hanya SMD) → `tidak-berwenang`. Tidak ada tautan ke Odoo/prodplan dari halaman ini.
+- Ekspor CSV: `/pnl` hanya exec (sama gating halaman); lainnya mengikuti C3 (§26.13).
+
+### 32.9 Filter
+| Halaman | Filter | Aturan |
+|---|---|---|
+| `/pnl` | `pt`, `branch` (§26.9), **`mfrom`/`mto`** (`YYYY-MM`, baru) | `mfrom ≤ mto ≤ bulan ini`; rentang ≤ 24 bulan; default 12 bulan terakhir s.d. bulan ini (bulan berjalan berlabel "sementara") |
+| `/waste` | `pt`, `branch`, `from`/`to` (§26.9), `uclass` ∈ {`waste`,`internal_use`,`rnd`,`other`,`unclassified`} maks 5 | default `uclass=waste,internal_use` |
+| `/fill-rate` | `pt`, `branch` (outlet peminta), `supplier` (`brand:branch_id`, maks 10), `from`/`to` (tanggal permintaan) | `to` dipotong ke H-1; KPI hanya baris matang, sisanya "masih berjalan" |
+
+Nilai tidak valid → default (pola §26.9). Semua query memfilter `company_code IN {pt:Array(String)}` (lapis 1).
+
+### 32.10 Isi halaman & katalog query (`lib/queries.ts`, konstanta bernama, parameter bertipe)
+**`/pnl` — Laba Rugi Outlet** (basis = angka laporan ESB, tanpa penyesuaian EFN):
+| Query | View | Keluaran |
+|---|---|---|
+| `pnl_kpi` | `v_esb_pl_monthly` (`line_type='summary'`, `scope='branch'`) | `net_sales, gross_profit, gp_pct, opex, ebitda, ebitda_pct, net_profit, np_pct` periode + periode tahun lalu bila tersedia |
+| `pnl_trend_monthly` | idem | `period_month, net_sales, gross_profit, ebitda, net_profit, is_partial` |
+| `pnl_statement` | idem + `scope='brand'` | tabel bertingkat pos × bulan; baris "Tidak teralokasi ke outlet" = brand − Σ cabang (hanya bila filter `branch` kosong) |
+| `pnl_branch_rank` | idem | `brand, company_code, branch_id, branch_label, net_sales, gp_pct, ebitda, ebitda_pct, np_pct` (≤ 500) |
+| `pnl_accounts` | `v_esb_pl_monthly` (`line_type='account'`) | `section, account_no, account_name, amount, share_of_net_sales` (top 50 per seksi; drill satu seksi) |
+
+Grafik: tren bulanan (garis net sales + batang GP/EBITDA), waterfall pos untuk periode terpilih, tabel peringkat
+outlet. Catatan tetap: "Bulan berjalan sementara; bulan tertutup dapat berubah karena jurnal susulan (diperbarui s.d.
+<tanggal refresh>)".
+
+**`/waste` — Waste & Pemakaian Internal:**
+| Query | View | Keluaran |
+|---|---|---|
+| `waste_kpi` | `v_esb_item_usage_daily` + `v_esb_sales_branch_daily` | `waste_value, waste_pct_net` (waste / net sales periode), `internal_value, internal_pct_net`, vs periode lalu |
+| `waste_trend` | `v_esb_item_usage_daily` | `journal_date` (agregasi minggu bila rentang > 62 hari), `usage_class, value_net` |
+| `waste_by_purpose` | idem | `usage_class, purpose_name, value_net, docs` |
+| `waste_branch_rank` | idem + sales | `branch_label, waste_value, waste_pct_net, internal_value` |
+| `waste_top_products` | `v_esb_item_usage_product_monthly` | `product_code, product_name, uom, qty_out, value_net` (≤ 50, qty per satuan) |
+
+**`/fill-rate` — Fill Rate Outlet → CK:**
+| Query | View | Keluaran |
+|---|---|---|
+| `fr_kpi` | `v_esb_fill_rate_daily` | `fill_rate_line, pct_lines_full, pct_requests_full, avg_lead_days, lines_open, lines_uom_mismatch` + periode lalu |
+| `fr_trend_weekly` | idem | `week, fill_rate_line, pct_lines_full` |
+| `fr_by_outlet` | idem | `branch_label, requests, lines, fill_rate_line, pct_lines_full, lines_zero` |
+| `fr_by_supplier` | idem | `supplier_name, fill_rate_line, avg_lead_days` |
+| `fr_top_short_products` | `v_esb_fill_rate_product_monthly` | `product_code, product_name, uom, request_qty, qty_sent, fill_rate_qty, short_qty` (urut `short_qty` turun, ≤ 50) |
+
+**Glosarium (`lib/glossary.ts`)** — entri baru: `Laba kotor`, `EBITDA`, `Laba bersih`, `Tidak teralokasi ke outlet`,
+`Waste`, `Pemakaian internal`, `Fill rate baris`, `% permintaan penuh`, `Waktu kirim`, `Permintaan matang`. Entri
+`fill-rate` yang ada (SMD DC: "usulan yang disetujui") **tidak** diubah; F&B memakai id baru `fill-rate-line` agar
+definisi tidak tercampur.
+
+Estetika/aksesibilitas mengikuti `docs/design/insight-web.md` §2, §5 (palet aman buta warna, tabel alternatif untuk tiap
+grafik). Keadaan kosong: "Data ESB untuk <PT> belum tersedia pada rentang ini" + rentang dari `v_esb_coverage`.
+
+### 32.11 Keputusan (L-270..L-278)
+Nomor dimulai L-270: L-250..L-258 dipakai **ganda** oleh G65 (§27.13) dan G66 (§30.15), L-259..L-264 dipakai margin
+bahan (§31.6). Gelombang ini semula ditulis sebagai G67 dengan L-260..L-268 dan **dinomori ulang** menjadi G68 /
+L-270..L-278 saat merge #165 (25 Nov 2026; L-26x lama = L-27x baru, selisih +10).
+| # | Keputusan |
+|---|---|
+| L-270 | Tiga analitik G68 tetap dalam lingkup datamart ESB ADR-040 (GET-only, ClickHouse turunan); tanpa tulis ESB, tanpa prodplan. |
+| L-271 | P&L ditarik per cabang × tahun (satu GET = semua bulan s.d. M), disimpan per cabang × bulan × akun + baris summary; total brand disimpan sebagai pembanding selisih "tidak teralokasi". Laba memakai `summaries` ESB, bukan rumus EFN. |
+| L-272 | Referensi goods delivery → transfer request disimpan di tabel baru `fact_esb_delivery_ref_line` (bukan ALTER `fact_esb_delivery`), diisi ulang dari `raw_doc` lewat `retransform` tanpa API. |
+| L-273 | Fill rate = rasio baris dibatasi 1, join `reference_num = transfer_num` + produk + satuan, kohort tanggal permintaan, matang 7 hari; fill rate qty hanya per produk-satuan. |
+| L-274 | Refresh P&L harian = tahun yang memuat `ESB_PL_REFRESH_MONTHS` (default 2) bulan terakhir; perubahan di luar itu lewat `--force` bulanan. |
+| L-275 | Klasifikasi purpose jurnal item = konstanta view (PR untuk mengubah); `PRODUCTION SUPPLIES` = **waste** (keputusan user 25 Nov 2026, Q-ESB30). |
+| L-276 | `company_code` GTR = PT outlet peminta; delivery_ref = PT asal (sama G41). |
+| L-277 | Lima view baru kelas PT; tanpa akses Metabase/text2sql/forecast/mig; `/pnl` hanya persona exec. |
+| L-278 | `product_code` jurnal item di-resolve saat query lewat `dim_esb_product_id` (dipelajari dari GTR/master); tak terpetakan → `ID:<product_id>`. |
+
+### 32.12 Pertanyaan klien (default sudah diterapkan)
+| ID | Pertanyaan | Default sementara |
+|---|---|---|
+| **Q-ESB30** (Ops/Finance PB) — **sebagian dijawab 25 Nov 2026: `PRODUCTION SUPPLIES` = waste (user)** | Arti setiap `purpose` jurnal item: apakah `PRODUCTION SUPPLIES` (bahan untuk produksi di toko) termasuk waste, pemakaian internal, atau bukan keduanya (sudah masuk HPP)? `OTHER RECEIVABLE` = apa? | Tabel §32.6 |
+| **Q-ESB31** (Ops) | Fill rate resmi diukur terhadap **qty diminta outlet** (`requestQty`) atau **qty disetujui CK** (`qty`)? Kirim lebih dihitung 100 % atau dilaporkan terpisah? Target fill rate? | `requestQty`, dibatasi 100 %, tanpa target |
+| **Q-ESB32** (Ops) | Status transfer request yang dianggap sah/batal; arti `bypassGoodsDelivery`; apakah ada permintaan yang dipenuhi lewat simple-transfer (bukan goods delivery)? | Status final saja; bypass dikeluarkan dari rasio |
+| **Q-ESB33** (Finance) | Akun P&L yang tidak ber-cabang (alokasi HO, sewa pusat, payroll pusat): dialokasikan ke outlet atau tetap "tidak teralokasi"? Kebijakan penutupan buku (tanggal bulan dianggap final)? | Tetap "tidak teralokasi"; refresh `--force` hari kerja ke-10 |
+| **Q-ESB34** (Finance) | Konvensi tanda beban di laporan ESB dan apakah `hpp` jurnal item = HPP rata-rata saat jurnal dibuat | Diverifikasi engineer; ditampilkan apa adanya |
+| **Q-ESB35** (Pemilik/HR) | Siapa selain persona Eksekutif boleh melihat Laba Rugi (mis. area manager, Finance PT)? Perlu persona baru `finance`? | Exec saja (persona baru ±2–3 hari: Odoo grup + token + gating) |
+| **Q-ESB36** (Ops) | Kepala toko boleh melihat waste & fill rate **cabangnya sendiri** (qty, tanpa nilai Rupiah)? | Tidak (kelas PT); "ya" = 2 view kelas BR ±1–1,5 hari |
+| Q-ESB7 (ada) | Izin beban: tambahan ±61 rb GET backfill + ±210 GET/hari | Tetap menunggu; production `ESB_ENABLED` sesuai L-115 |
+
+### 32.13 Risiko & belum terverifikasi
+| Risiko | Mitigasi |
+|---|---|
+| R-O10 beban ESB (backfill ±61 rb GET) | jendela malam, 2 malam, token bucket, resumable, Q-ESB7 |
+| R-O09 perubahan struktur laporan P&L | parser fail-closed (label bulan, `area.id`), test kontrak fixture sintetis, quality `pl_branch_vs_brand` |
+| R-L01 PDP | whitelist per endpoint, pembuat/penyetuju dibuang, test fixture sintetis berisi kunci PII |
+| R-S22 kebocoran data keuangan antar-PT/ke toko | kelas PT, `/pnl` exec-only, tanpa Metabase/text2sql, test negatif |
+| Salah tafsir definisi (waste, fill rate) | default berlabel di halaman + glosarium, Q-ESB30..32 |
+
+**Belum terverifikasi:** struktur `summaries.details` per bulan; kelengkapan `periods` Januari..M−1; konvensi tanda; Σ cabang
+vs total brand; filter tanggal list item-journal/GTR; stabilitas `ID` detail jurnal; arti `hpp`, `qty` GTR, `bypassGoodsDelivery`,
+arah origin/destination GTR; daftar status; `referenceNumber` di header vs baris; `productID` di `/product`; performa view
+fill rate (join ±0,7 jt baris GTR × ±0,9 jt baris GD, diperkirakan aman tanpa agregat — ukur di efn-prod lokal).
+
+### 32.14 Rencana bangun & estimasi
+| Paket | Pekerjaan | Cek terverifikasi | Hari-engineer |
+|---|---|---|---|
+| W-A | 3 extractor + `delivery_ref` + `retransform` + whitelist + test unit fixture sintetis | `pytest services/esb-extract` hijau di container (GET-only, whitelist PII, label bulan, retransform `raw_missing`) | 4–5 |
+| W-A | DDL `25-…sql`, 7 view, grant, policy 25, perluasan `v_esb_coverage`, harness fill rate | test ClickHouse 24.8: kasus §32.6.1 + negatif §32.7; `test_insight_access.py` hijau | 2–3 |
+| W-A | Backfill PB efn-prod lokal (2–3 malam) + laporan distribusi status/fakta [B] | `extract_run` ok, `v_esb_g68_quality` ditinjau lead | 0,5 (+ waktu malam) |
+| W-B | 3 halaman, 15 query, filter bulan, gating, glosarium, Vitest | Vitest hijau (gating × sesi, parser `mfrom/mto`, rumus rasio dari kolom aditif) | 4–5 |
+| QA + security | E2E 3 akun (exec PB, pengguna PB, store PB) + review | angka kartu = query admin langsung; store → `tidak-berwenang` | 1,5–2 |
+| **Total** | | | **±12–15,5** |
+
+## 33. ESB OMS — penjualan level struk (G69)
+
+> **Catatan penomoran.** §32 = G68 (#167); bagian ini §33, amandemen ADR-040 §6c (§6b = G68). Berkas DDL
+> `infra/clickhouse/init/26-g69-esb-oms.sql` (nomor 25 dipakai G68).
+
+Status: **dibangun G69, PR #168** (25 Nov 2026). Dasar: ADR-040 §6c (amandemen, Proposed); arah disetujui pemilik
+proyek 25 Nov 2026 (dashboard penjualan per jam/kanal dan sell-through per jam, brand PB). Pemilik:
+`services/esb-extract` + `infra/clickhouse` (data-AI engineer), `services/insight-web` (frontend), compose/secret check
+(devsecops). Tanpa perubahan Odoo, BFF, atau token Insight. Repo publik: fixture dan contoh **sintetis saja** — tidak
+ada angka penjualan, nama cabang, atau username ESB nyata di kode, test, dokumen, maupun PR.
+
+### 33.1 Sumber & auth
+| Butir | Kontrak |
+|---|---|
+| Sumber | ESB OMS `https://esbcore.co.id/external/general/*` (SaaS vendor ESB, sistem eksternal klien). Spec publik `developers.esb.co.id/esb-oms/api_data.json`. Melengkapi ESB Core (§25): jam, kanal, pax, promo, pembayaran per struk. Produksi, transfer, delivery tetap dari Core. |
+| Cakupan | Brand di `ESB_OMS_BRANDS` (awal `pb`), wajib subset `ESB_BRANDS`; `company_code` sama aturan §25.1. |
+| Auth | `Authorization: Basic base64(ESB_USER_<BRAND>:password)`; password dari `/run/secrets/esb_core_password_<brand>` (secret Core yang sama, **tidak ada secret baru**). Tanpa login/JWT → tidak memutus sesi Core. |
+| Header wajib | `User-Agent` eksplisit, generik, tanpa identitas orang/organisasi (UA default library ditolak Cloudflare 403/1010); `Content-Type: application/json`. |
+| TLS | Sama §25.2: CA publik (certifi), TLS ≥ 1.2, `trust_env=False`, redirect tidak diikuti. |
+| Rahasia | Header `Authorization`, password, dan body permintaan tidak pernah di-log/dimasukkan ke exception. Log = path + nomor halaman + jumlah baris. |
+| Status akun | Akun brand saat ini **admin** (R-S17) → dev/uji saja; production menunggu **Q-ESB1** (user read-only yang juga mencakup OMS). |
+| Di luar lingkup | `core-api.esb.co.id` (material usage, member, token statis) — 401 dengan kredensial brand; **Q-OMS1**. |
+
+### 33.2 Allowlist (klien OMS, ditegakkan sebelum koneksi dibuka)
+Skema `https`, host persis `esbcore.co.id`, port 443 (tanpa userinfo di URL). Method **hanya `POST`**. Path persis:
+
+| Path | Query | Kunci body yang diizinkan | Grain panggilan | Tujuan |
+|---|---|---|---|---|
+| `/external/general/get-branch` | — | (kosong) | brand | `dim_esb_branch` tidak disentuh; dipakai memetakan `branchCode` ↔ cabang Core (cache per siklus) |
+| `/external/general/get-visit-purpose` | — | (kosong) | brand | `dim_esb_oms_visit_purpose` |
+| `/external/general/get-payment-method` | — | (kosong) | brand | `dim_esb_oms_payment_method` |
+| `/external/general/sales-branch-summary` | — | `filterSalesDateFrom`, `filterSalesDateTo` | brand × rentang hari (1 panggilan) | `fact_esb_oms_branch_daily` |
+| `/external/general/sales-head` | `page` (int ≥ 1, wajib) | `filterSalesDateFrom`, `filterSalesDateTo`, `filterBranchCode` (**wajib**, satu cabang) | cabang × hari, per halaman | `fact_esb_oms_bill`, `_bill_line`, `_bill_payment` |
+
+- Tanggal filter format `YYYY-MM-DD`; untuk `sales-head` `From = To` (satu hari per slice). Nilai body hanya string
+  pendek tervalidasi (tanggal / kode cabang dari `get-branch`); kunci tak dikenal, body non-objek, atau nilai di luar
+  pola → ditolak.
+- Ditolak (exception sebelum koneksi, tanpa retry): GET/PUT/PATCH/DELETE, path lain (termasuk `push/*`, `sales-data`,
+  `create-*`, `update-*`, path dengan `..`/encoding ganda/trailing segment), query selain `page`, host/port lain.
+- Klien Core (§25.3) **tidak berubah**: GET-only + `POST /auth/login`, host `services.esb.co.id`. Dua klien tidak
+  berbagi allowlist.
+- Retry/backoff 429/5xx dan batas respons sama §25.3/§25.2 (`ESB_MAX_RETRIES`, `ESB_HTTP_TIMEOUT_SECONDS`,
+  `ESB_MAX_RESPONSE_BYTES`). Semua nilai angka di respons OMS berupa **string** → parse ketat ke Decimal; gagal parse =
+  error dokumen, slice tidak di-checkpoint.
+
+### 33.3 Env (semua default aman)
+| Env | Default | Arti |
+|---|---|---|
+| `ESB_OMS_ENABLED` | `false` | Kill switch OMS, terpisah dari `ESB_ENABLED`. `false` → tidak ada panggilan OMS; Core jalan seperti biasa. `true` mensyaratkan `ESB_ENABLED=true`; di production (`APP_ENV` kosong/tidak dikenal = production) ditolak kecuali `ESB_OMS_ALLOW_PRODUCTION=true` (SEC-OMS-04) |
+| `ESB_OMS_BRANDS` | `pb` | Brand OMS aktif, subset `ESB_BRANDS` (brand di luar `ESB_BRANDS` → tidak start, fail closed) |
+| `ESB_OMS_BASE_URL` | `https://esbcore.co.id` | Wajib persis host/port §33.2, tanpa path/query/kredensial; lain → tidak start |
+| `ESB_OMS_RATE_PER_SEC` | `2.0` | Token bucket per brand per proses, **terpisah** dari bucket Core |
+| `ESB_OMS_INTERVAL_SECONDS` | `900` | Jeda tarik hari berjalan (intraday) di loop `run` |
+| `ESB_OMS_INTRADAY_HOURS` | `07-23` | Jendela intraday WIB; di luar jendela hari berjalan tidak ditarik |
+| `ESB_OMS_CORRECTION_DAYS` | `1,7` | Tarik final H-1 dan koreksi H-7, sekali/hari setelah `ESB_SALES_READY_HOUR_WIB` (03:00 WIB, §25.2) |
+| `ESB_OMS_MAX_CALLS_PER_RUN` | `5000` | Budget satu siklus `run` per brand (pengaman; normal ±85–150/interval) → `extract_run.status='limit'` |
+| `ESB_OMS_BACKFILL_MAX_CALLS` | `60000` | Budget satu proses `oms-backfill` |
+| `ESB_OMS_MAX_PAGES` | (ikut `ESB_MAX_PAGES`=500) | Batas keras halaman per slice (§33.4) |
+| `ESB_OMS_ALLOW_PRODUCTION` | `false` | Hanya persis `true` mengizinkan OMS aktif di `APP_ENV` production. Keputusan pemilik proyek 25 Nov 2026: efn-prod lokal = staging berdata produksi (direset saat go-live) → `true` **hanya** di override lokal efn-prod, tidak pernah di repo (`check-encryption.sh` menegakkan default `false`). Go-live sungguhan: dihapus sampai Q-ESB1/Q-OMS2/Q-OMS3 + DPO |
+
+Perintah: `python -m efn_esb oms-probe --brand pb` (cetak status HTTP + **jumlah** cabang/kanal/metode saja, tanpa
+nama), loop OMS di `run` bila `ESB_OMS_ENABLED=true`, `python -m efn_esb oms-backfill --brand pb --from YYYY-MM-DD
+--to YYYY-MM-DD [--force]` (hanya di `ESB_BACKFILL_WINDOW` 22:00–05:00 WIB, hari terbaru dulu, resumable; jangan
+bersamaan dengan backfill Core brand yang sama).
+
+**G70 (§34.2):** env baru `ESB_OMS_RETAIL_CATEGORIES` dan perintah `oms-reparse` (isi ulang mart dari `raw_doc`, tanpa
+API) ada di §34.2; `ESB_OMS_BRANDS` tetap default `pb` (efn-prod: override lokal `pb,imd,ok` setelah persetujuan
+pemilik proyek).
+
+### 33.4 Slice, idempotensi, paginasi
+- **Slice** `(brand, entity='oms_sales', scope_key=branchCode, day=sales_date)`; `oms_branch_daily` slice
+  `(brand, 'oms_branch_daily', '*', day)`. Pola versi §25.4: urutan tulis `raw_doc` → mart → `extract_checkpoint`
+  (**terakhir**); semua baris satu slice membawa `_version` = `finished_at` checkpoint; view hanya membaca versi slice
+  yang ber-checkpoint (`status='done'`). Tanggal fakta = hari slice yang diminta.
+- **Hari berjalan** ditarik ulang **utuh** tiap interval intraday (slice diganti, termasuk struk yang di-void sejak
+  tarik sebelumnya). H-1 dan H-7 ditarik final sekali/hari. Gap fill mengikuti `ESB_GAP_FILL_DAYS`.
+- **`raw_doc`**: `endpoint='oms_sales_head'`, `doc_key='<hari>|<branchCode>'`, semua halaman digabung satu payload
+  (ter-redaksi §33.6) per slice.
+- **Paginasi `sales-head`** (20 struk/halaman; halaman sesudah halaman terakhir **mengulang** halaman terakhir, bukan
+  list kosong). Mulai `page=1`, berhenti bila salah satu:
+  1. jumlah baris < 20 (halaman terakhir);
+  2. halaman tidak memuat satu pun `salesNum` baru dibanding halaman sebelumnya (halaman berulang) — halaman itu
+     dibuang, bukan digandakan;
+  3. halaman kosong;
+  4. batas keras `ESB_OMS_MAX_PAGES` tercapai → slice **gagal** (`partial`, tanpa checkpoint), dicatat di
+     `extract_run.errors`; jangan menulis slice terpotong sebagai `done`.
+  Dedup struk dalam slice berdasarkan `salesNum` (kemunculan pertama dipakai). `filterBranchCode` wajib (tanpa itu
+  respons diurutkan lintas cabang dan tidak dipakai).
+- **Kunci baris**: `line_no` baris menu stabil per `sales_num` — urutan deterministik `(menu_id, menu_code, sales_type,
+  qty, price, total)` + pemecah seri `(discount_value, menu_name)`, lalu `packages[]`/`extras[]` diratakan depth-first
+  di bawah barisnya dengan `parent_line_no` (pola L-113). Pembayaran: urutan `(payment_method_type_id,
+  payment_method_id, payment_amount)`.
+
+### 33.5 Skema ClickHouse (`infra/clickhouse/init/26-g69-esb-oms.sql`, admin, idempoten, `storage_policy = 'encrypted'`; DDL menang untuk detail kolom)
+Semua tabel memuat `brand LowCardinality(String)`, `company_code LowCardinality(String)`, `_version DateTime64(3,'UTC')`,
+`_loaded_at DEFAULT now64(3)` (pola §25.5; `brand` setelah `company_code` di kunci). Fakta:
+`ReplacingMergeTree(_version)`, partisi `toYYYYMM(sales_date)`. Uang `Decimal(18,2)`, qty `Decimal(18,3)`, waktu
+`DateTime('Asia/Jakarta')` (sumber `"YYYY-MM-DD HH:MM:SS"` WIB).
+
+| Tabel | Kolom bisnis (ringkas) | Grain / ORDER BY |
+|---|---|---|
+| `efn_dwh.fact_esb_oms_bill` | `branch_code, sales_date Date, sales_num, bill_num, parent_link_sales_num, sales_ts_in, sales_ts_out Nullable(DateTime), visit_purpose_id UInt32, visit_purpose_name, pax UInt16, subtotal, discount_total, menu_discount_total, promotion_discount, other_tax_total, vat_total, voucher_total, rounding_total, grand_total, payment_total, promotion_id, promotion_name, status_id, status_name, has_member UInt8` | satu struk; `(company_code, brand, branch_code, sales_date, sales_num)` |
+| `efn_dwh.fact_esb_oms_bill_line` | `branch_code, sales_date, sales_num, line_no UInt32, parent_line_no UInt32 (0 = baris menu), line_kind LowCardinality ('menu'\|'package'\|'extra'), menu_id, menu_code ('' bila kosong), menu_name, menu_category_name, menu_category_detail_name, qty, original_price, price, discount_value, total, vat_value, status_id, status_name, sales_type, is_promo UInt8` | satu baris menu/paket/extra; `(…, sales_num, line_no)` |
+| `efn_dwh.fact_esb_oms_bill_payment` | `branch_code, sales_date, sales_num, line_no, payment_method_id, payment_method_name, payment_method_type_id, payment_method_type_name, bank_name, payment_amount, full_payment_amount` | satu pembayaran; `(…, sales_num, line_no)` |
+| `efn_dwh.fact_esb_oms_branch_daily` | `branch_code, sales_date, pax_total, bill_total UInt32, subtotal, discount_total, sc_total, tax_total, grand_total` | cabang-hari (`sales-branch-summary`); `(company_code, brand, branch_code, sales_date)` |
+| `efn_dwh.dim_esb_oms_visit_purpose` | `visit_purpose_id, visit_purpose_name, flag_dine_in UInt8` | `(brand, visit_purpose_id)` |
+| `efn_dwh.dim_esb_oms_payment_method` | `payment_method_type_id, payment_method_type_name, payment_method_id, payment_method_name` | `(brand, payment_method_type_id, payment_method_id)` |
+
+`tableName` **tidak disimpan** (SEC-OMS-01, §33.6): pada take away/ojol label meja bisa berisi nama pelanggan/driver;
+tidak dipakai G69. `is_promo` = baris punya `menuPromotionID` atau `promotionDetailID` tidak kosong.
+**Struk final** = status selesai; status void/batal/terbuka dikecualikan di view. Nilai `statusID` per status
+**belum terverifikasi** dari sumber primer → engineer menetapkan dari fixture probe (tanpa data nyata di repo) dan
+mencatatnya di README `esb-extract`; baris menu berstatus batal dikecualikan dari `items`/`qty`.
+
+View (`CREATE OR REPLACE VIEW efn_dwh.*`, `FINAL` di subquery, hanya versi slice ber-checkpoint; nama stabil untuk
+Insight):
+
+| View | Grain | Kolom |
+|---|---|---|
+| `v_esb_oms_bill` | struk | kolom `fact_esb_oms_bill` versi slice terbaru + `branch_name`, `hour`, `is_final` |
+| `v_esb_oms_hourly` | `sales_date` × PT × cabang × `hour` × kanal | `sales_date, brand, company_code, branch_id, branch_code, branch_name, hour UInt8` (jam WIB `sales_ts_out`; NULL → `sales_ts_in`; ditutup lewat tengah malam → 23), `visit_purpose_name, bills, pax, gross_sales` (Σ `grand_total`), `net_sales` (Σ `subtotal − discount_total`), `items` (Σ qty baris menu non-batal) — struk final saja |
+| `v_esb_oms_menu_hourly` | hari × cabang × jam × menu | `sales_date, brand, company_code, branch_id, branch_code, hour, line_kind, menu_code, menu_name, qty, gross_sales, discount, net_sales` |
+| `v_esb_oms_fin_hourly` | hari × cabang × jam × produk FIN | `sales_date, brand, company_code, branch_id, branch_code, hour, product_key` (kode produk polos = `v_esb_flow_daily.product_code`), `product_name, uom` (satuan resep), `qty_fin` — lewat tabel turunan `dim_esb_oms_menu_fin` yang ditulis esb-extract harian dari resep mart (`menu_code`=`bom_code` → `dim_esb_menu_price` → nama kanonik §31.2 butir 4); kunci mana yang benar di data nyata **belum terverifikasi** |
+| `v_esb_oms_fin_mapping_quality` | cabang-hari | `sales_date, brand, company_code, branch_id, branch_code, menu_qty, fin_mapped_qty, no_fin_qty, unmapped_qty, no_code_qty, unmapped_pct` (0–100), `qty_fin, core_fin_sold_qty` |
+| `v_esb_oms_recon_daily` | cabang-hari | `sales_date, brand, company_code, branch_id, branch_code, branch_name, bills_oms, grand_total_oms, bills_summary, grand_total_summary, core_payment_amount, diff_bills_pct, diff_summary_pct, diff_core_pct` |
+| `v_esb_oms_freshness` | cabang (hari ini saja) | `brand, company_code, branch_id, branch_code, max_sales_ts_out_today, last_finished_at` (DateTime64 UTC; Insight mengonversi ke WIB) |
+
+DDL `infra/clickhouse/init/26-g69-esb-oms.sql` menang bila tabel di atas berbeda. Semua view Insight kelas BR kecuali
+`v_esb_oms_recon_daily` (kelas PT).
+
+**G70 (§34.3–§34.4):** kolom tambahan `fact_esb_oms_bill.esb_sales_date` dan `fact_esb_oms_bill_line.other_tax_pct`,
+`other_tax_value`, `other_tax_on_vat`, `vat_pct` (DDL `29-g70-esb-oms-anomaly.sql`), dimensi
+`dim_esb_oms_retail_category`, dan 6 view anomali `v_esb_oms_anom_*` / `v_esb_oms_anomaly_daily` (kelas BR) ada di §34.
+Tabel dan view G69 di atas tidak berubah.
+
+Akses: writer = user ClickHouse `efn_esb` / role `esb_writer` (`SELECT, INSERT` per tabel baru, tanpa DDL/ALTER/DROP/
+TRUNCATE — pola SEC-AG-01). `efn_insight`: wrapper/view + row policy `efn_insight_scope` per `company_code` (dan kelas
+cabang bila view memuat `branch_code`, pola §28.15) lewat `insight-esb-policy.sh` / `insight-access.sql`
+(`ESB_POLICY_VIEWS`, `ESB_POLICY_EXPECTED` naik sesuai jumlah view). `metabase_reader`, text2sql, forecast: **tidak**
+diberi akses di G69. `raw_doc` OMS tidak pernah di-grant ke pembaca mana pun.
+
+### 33.5a Cadangan pembayaran OMS (`init/27-esb-payment-oms-fallback.sql`, 26 Nov 2026)
+
+`/report/sales-payment-summary` ESB Core bisa HTTP 500 permanen untuk hari tertentu (PB 17/18/22/25 Nov 2026: timeout
+server ESB ±33 dtk, `branchID` diabaikan sehingga tidak bisa dipecah). View `efn_dwh.v_esb_payment_daily_fb` =
+`v_esb_payment_daily` (Core, `source='core'`) + untuk (brand, hari) **tanpa** baris Core dan **sebelum** hari berjalan
+WIB: Σ `fact_esb_oms_bill_payment` per cabang × tipe × metode dari struk `is_final = 1` ber-checkpoint (`source='oms'`).
+Core menang otomatis begitu berhasil ditarik. `mdr` baris OMS = **estimasi** (tarif Σmdr/Σamount Core per brand × PT × metode,
+60 hari terakhir; 0 bila tak ada), `net = amount − mdr`. Uji 21 Nov PB: tipe/metode/jumlah/nominal OMS = Core persis;
+OMS tidak memuat baris `OTHER COST` (FOC/WASTE).
+Pembaca: hanya `efn_insight_definer` (wrapper `efn_insight.v_esb_payment_daily` + kolom `source`, dan
+`v_esb_store_payment_daily` tanpa mdr/net). `efn_dwh.v_esb_payment_daily` (Metabase, `mig_rw`) tetap Core murni.
+Definer mendapat `SELECT` pada `fact_esb_oms_bill_payment` (tipe/metode/jumlah saja; kartu/rekening dibuang sebelum
+mart, §33.6); tabel ini tidak pernah dibungkus view `efn_insight`. Insight `/payments` menampilkan catatan hari OMS.
+
+#### 33.5b Cadangan penjualan dari OMS (30 Nov 2026, `init/28-esb-sales-oms-fallback.sql`; ADR-040 Proposed)
+
+Pemicu: akun ESB Im Donut (`imd`) mendapat HTTP 403 di `/report/sales-menu-cogs(-detail)`, sehingga entitas `sales`
+Core tidak pernah masuk dan halaman penjualan Insight IMD kosong, padahal OMS IMD berjalan.
+
+- Aturan: untuk (brand, hari) **tanpa** baris di `agg_esb_sales_branch_daily` (Core), Insight memakai baris OMS (struk
+  `is_final = 1`, baris `is_cancelled = 0`, irisan `oms_sales` terakhir). Hari berjalan (WIB) tidak memakai cadangan.
+  Begitu Core masuk dan `refresh-aggregates` berjalan, baris OMS untuk hari itu hilang sendiri (Core menang).
+- Pemetaan: `gross` = Σ `price × qty`; `discount` = `discount_total` struk, dialokasikan proporsional ke baris;
+  `trx_count` = struk unik; `net` = `gross − discount`. Diuji pada PB 19–28 Nov 2026: transaksi, gross, dan diskon
+  sama dengan Core (selisih pembulatan ≤ Rp 0,11/hari). `qty` OMS sedikit lebih kecil karena baris FOC/WASTE Core
+  tidak ada di OMS.
+- **HPP tidak tersedia di OMS:** `cogs` baris cadangan = `NULL` (bukan 0), sehingga margin dan HPP% brand-hari
+  cadangan tampil kosong, bukan 100 %.
+- Kategori menu diambil dari `dim_esb_menu`. Bila kode menu OMS tidak ada di master, dipakai kategori yang dibawa
+  struk OMS.
+- View: `efn_dwh.v_esb_oms_sales_line_fb` (grain baris), `v_esb_sales_daily_fb`, `v_esb_sales_branch_daily_fb`
+  (kolom = tabel agregat + `source` = `core` | `oms`), dan `v_esb_menu_mix_fb`. Wrapper `efn_insight.v_esb_sales_daily`,
+  `v_esb_sales_branch_daily`, `v_esb_store_sales_daily`, `v_esb_store_menu_daily`, dan `v_esb_menu_mix` membaca view
+  ini dengan kolom yang tidak berubah. Tabel `agg_esb_*` dan view `efn_dwh.v_esb_sales_*` (text2sql, forecast,
+  migrasi, Metabase, margin bahan G67) tetap bersumber Core murni.
+
+### 33.6 PDP / PCI
+Dibuang **sebelum** `efn_esb.raw_doc` dan mart, di semua tingkat sarang (`salesPayments[]`, `salesMenus[]`,
+`packages[]`, `extras[]`):
+
+| Kunci | Alasan |
+|---|---|
+| `memberID`, `memberCode`, `memberName` | Identitas member → hanya `has_member UInt8` (1 bila salah satu terisi) |
+| `cardNumber`, `accountName`, `verificationCode` | Data kartu/rekening (PCI DSS; sumber sudah ter-mask sebagian, tetap dibuang — tidak pernah menyimpan PAN) |
+| `voucherCode` | Kode yang bisa ditebus |
+| `notes`, `cancelNotes`, `additionalInfo` | Teks bebas (bisa memuat nama/telepon) |
+| `createdBy`, `editedBy` | Pelaku (kasir/staf) |
+| `selfOrderID` | Penghubung ke sesi pemesanan mandiri pelanggan |
+| `salesInfo[]` (seluruh larik) | Isi tidak terdokumentasi dan tidak dipakai — dibuang utuh (tambahan architect; tinjau bila kelak dibutuhkan) |
+| `tableName` | Label meja bisa berisi nama pelanggan/driver (take away/ojol); tidak dipakai (SEC-OMS-01) |
+| Kunci yang memuat `card`, `verification`, `approval`, `account`, `member`, `phone`, `email` (substring, tanpa beda huruf besar/kecil) | Menangkap field baru vendor (mis. `maskedCardNumber`, `approvalCode`, `customerPhone`) — SEC-OMS-02 |
+
+- Elemen `salesPayments[]` = **whitelist** (SEC-OMS-02): hanya `paymentMethodID`, `paymentMethodName`,
+  `paymentMethodTypeID`, `paymentMethodTypeName`, `bankName`, `paymentAmount`, `fullPaymentAmount`,
+  `salesPaymentBackendID`, `salesPaymentPosID` (nilai skalar); kunci lain dibuang sebelum raw & mart.
+- Denylist §25 L-110 (`*By`, `*UserID`, teks bebas, lampiran) tetap berlaku di atas daftar ini.
+- **Bukan data pribadi:** `tableID`, jam transaksi, `salesNum`/`billNum` (ID dokumen), nama kanal, nama
+  bank/metode bayar, promo.
+- Retensi: raw 36 bulan (TTL `doc_date`), mart 10 tahun — **usulan**, menunggu Q-OMS3/DPO.
+
+### 33.7 Konsumen Insight (`services/insight-web`)
+| Halaman | Bagian baru | Sumber | Isi |
+|---|---|---|---|
+| `/fnb/store` | "Penjualan per jam & kanal" | `v_esb_oms_hourly`, `v_esb_oms_freshness` | Pilih outlet + tanggal: bar penjualan per jam, pembagian kanal, struk, pax, rata-rata nilai struk, item/struk; label "data per HH:MM WIB" |
+| `/flow` | "Sell-through per jam" | produksi hari itu dari mart Core yang ada (`v_esb_flow_daily`) + `v_esb_oms_fin_hourly`, `v_esb_oms_fin_mapping_quality` | Pilih outlet + tanggal: produksi vs kumulatif terjual per jam per produk FIN; % terjual pada 12:00/15:00/18:00/tutup; perkiraan jam habis; porsi tak terpetakan ditampilkan |
+
+- Kedua bagian **tersembunyi rapi** (tanpa error, tanpa kartu kosong) bila view kosong atau OMS belum aktif untuk PT
+  itu. Akses dan filter mengikuti persona/cakupan cabang yang sudah ada (§28.15); tidak ada peran/token baru.
+- **G70:** halaman baru `/anomalies` ("Anomali Penjualan", flag `INSIGHT_G70_ENABLED`) membaca view anomali OMS — §34.6.
+
+### 33.8 Test wajib
+1. **Allowlist**: hanya 5 kombinasi `POST` + path §33.2 yang lolos; GET/PUT/DELETE pada path yang sama, `push/*`,
+   `sales-data`, `create-*`, `update-*`, path traversal/encoding, query selain `page`, `page` ≤ 0/non-angka, kunci body
+   tak dikenal, host/port lain → ditolak **sebelum** koneksi (transport palsu tidak pernah dipanggil). Klien Core tetap
+   menolak semua POST selain `/auth/login`.
+2. **Paginasi**: fixture sintetis halaman terakhir tepat 20 baris lalu halaman berulang → berhenti tanpa duplikat;
+   halaman < 20 → berhenti; batas `ESB_OMS_MAX_PAGES` → slice `partial` tanpa checkpoint.
+3. **Idempotensi**: tarik ulang hari yang sama (dengan satu struk di-void) → view hanya menampilkan versi baru, tanpa
+   dobel; `line_no` sama antar-tarik.
+4. **PDP**: tidak satu pun kunci §33.6 ada di `raw_doc.payload` maupun kolom mart (uji rekursif pada fixture yang
+   mengisi semua kunci itu); `has_member` benar.
+5. **Rekonsiliasi**: fixture sintetis — jumlah struk final dan Σ `grand_total` `fact_esb_oms_bill` = `fact_esb_oms_branch_daily`
+   (selisih 0); `v_esb_oms_recon_daily.diff_bills_pct` = `diff_summary_pct` = 0.
+6. **Kill switch**: `ESB_OMS_ENABLED=false` → nol panggilan OMS, Core tetap jalan; `true` tanpa `ESB_ENABLED=true` atau
+   brand di luar `ESB_BRANDS` → tidak start.
+7. **Log/secret**: header `Authorization` dan password tidak muncul di log/exception (uji tangkap log).
+8. **Akses ClickHouse**: `efn_insight` hanya melihat `company_code` (dan cabang) dalam cakupannya; tanpa akses `raw_doc`.
+
+Test wajib G70 (kolom baru, `oms-reparse`, aturan anomali, row policy view anomali, brand `ok`) ada di §34.9; test 1–8 di
+atas tetap hijau tanpa perubahan perilaku.
+
+### 33.9 Pertanyaan terbuka
+- **Q-OMS1** (IT klien / PIC ESB) Token statis `core-api.esb.co.id` untuk material usage & member: diberikan, untuk
+  siapa, dengan hak apa? **Di luar G69**; member tetap tidak ditarik tanpa DPO (Q-ESB19).
+- **Q-OMS2** (IT klien / vendor ESB) Izin beban intraday: tarik hari berjalan tiap 15 menit 07–23 WIB (perkiraan
+  ±5.800–9.800 panggilan/hari untuk PB ±21 toko, 2 req/dtk; ADR-040 §6c.6). Bila ditolak: harian saja (±370
+  panggilan/hari) atau interval lebih jarang. Sampai dijawab, production `ESB_OMS_ENABLED=false`.
+- **Q-OMS3** (DPO/Finance) Retensi data struk: usul raw 36 bulan, mart 10 tahun (sama G41, L-109).
+
+## 34. G70 — Insight Anomali Penjualan (ESB OMS) + brand Oriental Kopi (`ok` / PT `OK`)
+
+> **Ringkasan manajemen.** Oriental Kopi masuk gudang data ESB sebagai brand keenam (PT sementara berkode `OK`). Insight
+> mendapat halaman **Anomali Penjualan** untuk semua brand yang data struk OMS-nya ditarik (PB, Im Donut, Oriental Kopi):
+> struk yang tercatat di tanggal lain, service charge pada barang retail, selisih ringkasan cabang, selisih pembayaran
+> gabungan, dan lubang nomor struk. Setiap temuan adalah **indikasi untuk diperiksa**, bukan vonis. Biaya ±10–15
+> hari-engineer, Rp0 lisensi; flag mati default; deploy efn-prod hanya dengan persetujuan eksplisit pemilik proyek.
+
+Status: **kontrak G70, 4 Des 2026, belum dibangun.** Dasar: ADR-040 §6d dan ADR-041 §3.8 (amandemen, Proposed);
+keputusan pemilik proyek K-G70-1..4 (kontrak lead `docs/agent-reports/g70-contract.md`). Pemilik: `services/esb-extract`
++ `infra/clickhouse` (data-AI engineer), kode PT `OK` di Odoo (odoo-functional → odoo-engineer), lapisan non-Odoo
+(lead/BFF), `services/insight-web` (frontend), compose/secret (devsecops), QA. Repo publik: fixture dan contoh
+**sintetis saja** — tidak ada angka penjualan, nama cabang, nomor struk nyata, atau username ESB di kode, test, dokumen,
+maupun PR. Penanda **[B]** = belum terverifikasi dari sumber primer (spec vendor); **[T-n]** = butir yang ditandai
+architect untuk keputusan efn-lead (laporan `docs/agent-reports/efn-architect.md` §G70); sampai diputuskan, engineer
+mengikuti bunyi butir ini.
+
+### 34.1 Brand `ok` dan kode PT `OK`
+| Lapisan | Kontrak |
+|---|---|
+| esb-extract | `KNOWN_BRANDS` + `ok`; `DEFAULT_COMPANY` `ok → OK`; `ALLOWED_COMPANY_CODES` + `OK`; tanpa CK default. Env §25.2 (`ESB_USER_OK`, `ESB_PASSWORD_OK_FILE`, `ESB_COMPANY_OK`); compose, `.env.example` (nilai kosong), `scripts/secrets.list` (`esb_core_password_ok` `host:disabled`). Login Core + OMS Basic terverifikasi 4 Des 2026 (§25.1). |
+| Odoo | `res.company` placeholder "PT Oriental Kopi (placeholder)" di `efn_setup_company` (data XML + migrasi + pajak minimal, pola IMD/CUP §27.1), xmlid `efn_setup_company.company_ok`, `efn_brand_code = 'OK'`, `business_type` fnb, root, tanpa NPWP. Selection `efn_core`, `efn_insight` (`ESB_CODES`, `ESB_BRANDS`, `BRAND_COMPANY_CODES`, `_BRS_RE`), `ESB_BRAND_SELECTION` di `efn_insight_esb_branch` + `efn_esb_identity`, `efn_legacy_history`. |
+| Lain | ETL entities + `08-g20-entities.sql` (11 entitas, 110 pasangan berarah), allowlist `22-g53`, api-gateway loyalty/metrics (`COMPANY_CODES`), insight-web `lib/claims.ts`, Postgres CHECK `company_code` lewat migrasi baru (pola §27.1 `18-platform-g43.sql`, daftar WAJIB `scripts/deploy.sh`), `deploy-validate`, pemetaan migrasi. Semua dikunci `scripts/migration/tests/test_company_codes_layers.py`. |
+| Token Insight | `MAX_CODES_V2` 7 → **12** di Odoo dan insight-web (ADR-041 §3.8); format v1/v2/v3 tidak berubah. |
+| Regex brand | Semua regex daftar brand ESB ikut `ok`: row policy `brs` di `infra/clickhouse/access/insight-esb-policy.sh` (+ test `test_insight_fnb_access.py`), insight-web `lib/filters.ts` (`BRANCH_RE`, `PRODUCT_RE`), `lib/fnb-store.ts` (`STORE_BRANCH_RE`), `lib/g68-vm.ts` (`SUPPLIER_RE`), Odoo `_BRS_RE`. |
+| Tanpa | Kanal online, QR meja, reservasi, faktur §13.5, semantic layer text2sql, akses Metabase. |
+
+### 34.2 esb-extract: env, kategori retail, `oms-reparse`
+| Env | Default | Arti |
+|---|---|---|
+| `ESB_OMS_RETAIL_CATEGORIES` | `ok:MERCHANDISE\|PACKAGING` | Format `brand:KAT\|KAT,brand:KAT`. Brand ∈ `KNOWN_BRANDS` (lain → tidak start); nama kategori cocok `^[A-Z0-9 &/._-]{1,64}$` (lain → tidak start); brand ganda → tidak start; brand tanpa entri = tanpa kategori retail. Pembanding di view = `upper(trim(menu_category_name))` **[T-6]**. |
+
+- **Dimensi** `efn_dwh.dim_esb_oms_retail_category (brand LowCardinality(String), menu_category_name String,
+  _version DateTime64(3,'UTC'), _loaded_at DEFAULT now64(3))`, `ReplacingMergeTree(_version)`, `ORDER BY (brand,
+  menu_category_name)`, `storage_policy='encrypted'`. Ditulis runner OMS **tiap siklus master** (sekali/hari, bersama
+  `dim_esb_oms_visit_purpose`) untuk setiap brand di `ESB_OMS_BRANDS`, satu `_version` per siklus. View hanya membaca
+  baris dengan `_version = max(_version)` per brand (kategori yang dihapus dari env tidak lagi berlaku). Brand OMS tanpa
+  kategori menulis satu baris penanda `menu_category_name = ''` agar versi terbaru tetap ada **[T-6]**.
+- **Transform** (`oms_transform.py`) mengisi kolom §34.3: `esb_sales_date` = `parse_day(salesDate)` (NULL bila
+  kosong/tak terbaca); baris `salesMenus[]`: `other_tax_pct` = `otherTax`, `other_tax_value` = `otherTaxValue` (NULL
+  bila kunci tidak ada/kosong — termasuk `extras[]`/`packages[]` yang hanya membawa persen), `other_tax_on_vat` =
+  `otherTaxOnVat` (0/1; lain → 0), `vat_pct` = `vat`. Parse ketat §33.2 (angka rusak = slice gagal). `line_no` dan kunci
+  urut §33.4 **tidak** berubah.
+- **`python -m efn_esb oms-reparse --brand B --from YYYY-MM-DD --to YYYY-MM-DD`**: tanpa login, tanpa panggilan ESB.
+  Per (hari, cabang): baca `efn_esb.raw_doc FINAL` (`endpoint='oms_sales_head'`, `doc_key='<hari>|<branchCode>'`) →
+  transform ulang → tulis `fact_esb_oms_bill`/`_bill_line`/`_bill_payment` dengan `_version` baru → **tulis checkpoint
+  `oms_sales` baru** (`status='done'`, `finished_at` = `_version` itu) **terakhir**. Tanpa checkpoint baru, view §33.5
+  menyembunyikan slice (filter `_version IN extract_checkpoint`). Hari ≥ hari ini WIB ditolak (exit 2). Raw tidak ada →
+  slice dilewati, dicatat (`raw_missing`) dan dicetak untuk `oms-backfill --force`. Mematuhi `ESB_ENABLED`/
+  `ESB_OMS_ENABLED` (false → idle, exit 0); boleh di luar `ESB_BACKFILL_WINDOW`; tidak dijalankan bersamaan dengan
+  `oms-backfill` brand yang sama. Cakupan = TTL `raw_doc` 36 bulan.
+- **Backfill `ok`**: `oms-backfill --brand ok --from 2026-11-26` (OMS biasa) + backfill Core standar §25; brand lama
+  (`pb`, `imd`) memakai `oms-reparse` untuk rentang OMS yang sudah ada. Halaman anomali tidak boleh diaktifkan untuk
+  brand yang rentangnya belum di-reparse (kolom baru kosong → `retail_sc` tidak terdeteksi; `date_shift` NULL).
+
+### 34.3 ClickHouse DDL (`infra/clickhouse/init/29-g70-esb-oms-anomaly.sql`, admin, idempoten)
+Nomor 27/28 dicadangkan PR lain. Hanya `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, dan
+`CREATE OR REPLACE VIEW`. DDL menang untuk detail kolom.
+
+| Tabel | Kolom baru | Nilai baris lama (sebelum reparse) |
+|---|---|---|
+| `fact_esb_oms_bill` | `esb_sales_date Nullable(Date)` — `salesDate` ESB (tanggal bisnis ESB) | NULL |
+| `fact_esb_oms_bill_line` | `other_tax_pct Decimal(9,4)` (% SC), `other_tax_value Nullable(Decimal(18,2))` (SC rupiah), `other_tax_on_vat UInt8`, `vat_pct Decimal(9,4)` (% PB1) | 0 / NULL / 0 / 0 |
+| `dim_esb_oms_retail_category` | tabel baru §34.2 | — |
+
+Writer `esb_writer`: `SELECT, INSERT` pada tabel baru (tanpa DDL, pola SEC-AG-01). Kolom baru tidak memuat data pribadi.
+
+### 34.4 View anomali (`efn_dwh`, `FINAL` di subquery, hanya versi slice ber-checkpoint §33.4)
+Konstanta (didokumentasikan di header DDL; berubah = rilis view):
+- `BUSINESS_DAY_CUTOFF` = **4 jam**: `business_date = toDate(sales_ts_in - INTERVAL 4 HOUR, 'Asia/Jakarta')`
+  (struk masuk 00:00–03:59 WIB milik hari sebelumnya). Q-OMS5.
+- `PPN_EFFECTIVE` = **0,11**; `HIDDEN_TAX_MIN` = **Rp0,5**.
+- **Struk final** = `is_final = 1`; **baris batal** = `is_cancelled = 1` (penanda `statusName` §33.5; `Print
+  Cancelled` termasuk karena memuat `cancel`).
+- **Hari selesai**: semua view anomali hanya memuat hari `< toDate(now(), 'Asia/Jakarta')` (hari berjalan ditarik ulang
+  tiap interval → selisih sementara) **[T-4]**.
+- Semua view memuat `brand, company_code, branch_id, branch_code, branch_name` (nama dari `dim_esb_branch`, fallback
+  `branch_code`, pola `v_esb_oms_bill`). Uang `Decimal(18,2)`.
+
+| View | Grain | Kolom | Baris muncul bila |
+|---|---|---|---|
+| `v_esb_oms_anom_date_shift` | struk final | identitas + `sales_date` (hari slice), `sales_num, bill_num, esb_sales_date, business_date, sales_ts_in, sales_ts_out, visit_purpose_name, grand_total, payment_total` | `esb_sales_date IS NOT NULL AND sales_ts_in IS NOT NULL AND esb_sales_date != business_date` |
+| `v_esb_oms_anom_retail_sc` | baris menu | identitas + `sales_date, sales_num, bill_num, sales_ts_in, visit_purpose_name, line_no, line_kind, menu_code, menu_name, menu_category_name, menu_category_detail_name, qty, price, total, vat_value, other_tax_pct, other_tax_on_vat, vat_pct, sc_value, sc_estimated UInt8, hidden_tax, tax_on_sc, over_total` | struk final AND baris tidak batal AND `upper(trim(menu_category_name))` ∈ kategori retail versi terbaru brand AND `sc_value > 0` |
+| `v_esb_oms_anom_summary_gap` | cabang-hari | identitas + `sales_date, bills_oms, bills_summary, diff_bills Int64, grand_total_oms, grand_total_summary, diff_grand_total` | dari `v_esb_oms_recon_daily`: `abs(diff_bills) ≥ 1 OR abs(diff_grand_total) ≥ 1000`, hanya cabang-hari yang slice `oms_sales`-nya ber-checkpoint **[T-3]** |
+| `v_esb_oms_anom_payment_gap` | grup pembayaran | identitas + `sales_date, group_sales_num, parent_found UInt8, bills UInt32, grand_total_sum, payment_total_sum, gap` | `abs(gap) > 100` |
+| `v_esb_oms_anom_bill_seq_gap` | cabang × hari nomor (info) | identitas + `sales_date, seq_date String (8 digit), min_seq, max_seq UInt32, bills_seen UInt32, missing_count UInt32, missing_seqs String` (≤ 50 nomor pertama, dipisah koma), `nonstandard_bills UInt32` | `missing_count > 0` |
+| `v_esb_oms_anomaly_daily` | cabang-hari × kind | `brand, company_code, branch_id, branch_code, branch_name, day Date, kind, severity, items UInt64, amount Decimal(18,2)` | gabungan 5 view di atas |
+
+Rumus rinci:
+1. **`retail_sc`**: `sc_value = coalesce(other_tax_value, round(price * qty * other_tax_pct / 100, 2))`, `sc_estimated
+   = (other_tax_value IS NULL)`. `hidden_tax = total − price × qty − coalesce(other_tax_value, 0) − vat_value`
+   (pajak tanpa kolom, mis. PPN merchandise; `total` = harga × qty kotor + SC + PB1 + pajak lain, **sebelum** diskon
+   struk). `tax_on_sc = round(sc_value × 0.11, 2)` bila `hidden_tax > 0.5`, selain itu `round(sc_value × vat_pct / 100,
+   2)`; `over_total = sc_value + tax_on_sc` (perkiraan kelebihan tagih ke pelanggan). **[T-1]** (`other_tax_on_vat`),
+   **[T-2]** (`discount_value ≠ 0` dan baris tanpa nilai), [B] arti `otherTax*`.
+2. **`summary_gap`**: `diff_bills = bills_oms − bills_summary`, `diff_grand_total = grand_total_oms −
+   grand_total_summary` (OMS struk final vs `sales-branch-summary`). Kolom `core_payment_amount`/`diff_core_pct` **tidak**
+   dibawa (data pembanding Core = kelas PT; view ini kelas BR).
+3. **`payment_gap`**: struk final dikelompokkan per `(brand, branch_code, sales_date, group_sales_num)` dengan
+   `group_sales_num = if(parent_link_sales_num != '', parent_link_sales_num, sales_num)` (struk tunggal = grup satu
+   struk). `gap = Σ grand_total − Σ payment_total`. `parent_found = 0` bila tidak ada struk final dengan `sales_num =
+   group_sales_num` di slice itu (anak tanpa induk tetap dievaluasi). [B] `paymentTotal` = jumlah yang diterapkan, bukan
+   uang diterima (kembalian) — wajib dicek pada data efn-reports sebelum flag dinyalakan **[T-5]**.
+4. **`bill_seq_gap`** (severity **info**): semua struk slice (final **dan** non-final — struk void tetap memegang nomor).
+   Pola standar: `startsWith(bill_num, branch_code)` dan sisa `match('^[0-9]{12,}$')` → `seq_date` = 8 digit pertama
+   sisa, `seq` = digit setelahnya (UInt32). Per `(cabang, sales_date, seq_date)`: `missing_count = max_seq − min_seq + 1 −
+   uniqExact(seq)`; nomor sebelum `min_seq` tidak dinilai. `nonstandard_bills` = struk slice yang tidak cocok pola
+   (informasi, tidak menimbulkan baris sendiri). Lubang juga terjadi di hari normal (kemungkinan void) → bukan
+   peringatan. [B] pola `billNum` untuk brand selain `ok`.
+5. **`anomaly_daily`**:
+
+| kind | severity | day | items | amount |
+|---|---|---|---|---|
+| `date_shift` | `warn` | `business_date` | jumlah struk | Σ `grand_total` |
+| `retail_sc` | `warn` | `sales_date` | jumlah baris | Σ `over_total` |
+| `summary_gap` | `warn` | `sales_date` | `abs(diff_bills)` | `abs(diff_grand_total)` |
+| `payment_gap` | `warn` | `sales_date` | jumlah grup | Σ `abs(gap)` |
+| `bill_seq_gap` | `info` | `sales_date` | Σ `missing_count` | 0 |
+
+   Filter tanggal halaman = kolom `day`. Catatan: `date_shift` memakai tanggal bisnis jam masuk, sehingga baris bisa
+   jatuh di luar rentang slice yang ditarik (disengaja: menunjukkan hari tempat struk seharusnya tercatat).
+
+### 34.5 Akses ClickHouse
+- Wrapper `efn_insight.<view>` (`DEFINER = efn_insight_definer SQL SECURITY DEFINER`, kolom = keluaran view `efn_dwh`,
+  urutan sama) untuk 6 view §34.4; `GRANT SELECT` ke `efn_insight_definer` atas 6 view `efn_dwh`, view pembantu yang
+  dirujuk, `dim_esb_oms_retail_category`, dan tabel dasar (penutupan rujukan diuji `test_insight_access.py`).
+- **Row policy kelas BR** (`efn_insight_scope`, sig3; `brs` kosong → PT penuh, terisi → hanya `"<brand>:<branch_id>"`)
+  untuk keenam view. `ESB_POLICY_VIEWS` + 6 baris; **`ESB_POLICY_EXPECTED` 32 → 38** (21 PT + 17 BR) di
+  `clickhouse-init.sh` dan semua test yang mengunci angka itu (`test_insight_access.py`, `test_g68_ddl.py`,
+  `test_margin.py`, `test_oms.py`) dalam satu PR. Regex `SQL_efn_brs` memuat `ok` (§34.1).
+- `metabase_reader`, text2sql, forecast: **tidak** diberi akses. `raw_doc` tidak di-grant ke pembaca mana pun.
+
+### 34.6 insight-web `/anomalies`
+| Butir | Kontrak |
+|---|---|
+| Rute / nav | `/anomalies` "Anomali Penjualan", grup nav F&B; pola G68 (`lib/config.ts`, `proxy.ts`, `lib/page-filters.ts`, nav) |
+| Flag | `INSIGHT_G70_ENABLED`, hanya string persis `"true"`; default false → halaman "Segera" (tanpa query) |
+| Akses (urutan) | flag → sesi `eis3` (lebih lama → "buka ulang dari Odoo") → `codes ∩ ESB_CODES ≠ ∅` → boleh. `brs = []` (eksekutif, Finance/pengguna PT) = semua cabang PT dalam cakupan; `brs ≠ []` (persona Toko) = hanya cabangnya, ditegakkan row policy BR (lapis kedua) **[T-7]** |
+| Isi | Filter rentang tanggal (`day`), PT, cabang (filter global §26.9). Kartu ringkasan per `kind` (Σ `items`, Σ `amount`) dari `v_esb_oms_anomaly_daily`; tabel per cabang-hari; drill-down per kind ke view detail §34.4; `bill_seq_gap` diberi label "Info". Penjelasan singkat Bahasa Indonesia per kind (arti + tindak lanjut), label "indikasi untuk diperiksa". Tersembunyi rapi bila view kosong / brand tanpa OMS. |
+| Ekspor CSV | Satu per view detail (`date_shift`, `retail_sc`, `summary_gap`, `payment_gap`, `bill_seq_gap`) + ringkasan, lewat `lib/table-defs.ts` + `app/api/export/[name]/route.ts`; kolom = kolom view; sasaran akses dan row policy sama dengan halaman; batas baris mengikuti ekspor yang ada |
+| Brand | `lib/brands.ts`: `ok` label "Oriental Kopi", warna baru `c8` kontras AA (palet c1..c7 penuh) |
+| Query | Konstanta bernama di `lib/queries.ts`, parameter bertipe, tanpa interpolasi string; alias SELECT tidak boleh sama dengan kolom yang difilter di WHERE (ClickHouse: alias menang) → tanggal string memakai akhiran `_str` |
+| Persona (SEC-G70-02) | Gerbang = flag + `eis3` + kode ESB, **tanpa cek persona**: setiap persona ber-kode ESB (termasuk marketing) melihat detail struk sesuai cakupan PT/cabang; tidak ada kebocoran lintas PT/cabang (row policy). Diterima untuk staging; pembatasan persona = keputusan pemilik proyek sebelum flag production (Q-OMS6) |
+| Beban (SEC-G70-01) | View dihitung atas histori OMS sebelum filter tanggal; ukur `system.query_log` di efn-prod sebelum flag production, pertimbangkan `max_memory_usage` profil `insight_reader` atau tabel agregat |
+
+Di luar lingkup G70 (gagal tertutup, sengaja): `services/prodplan` (`ESB_BRANDS` + CHECK `23-prodplan-g66.sql`) dan
+`scripts/migration/esb_to_odoo.py` tidak mengenal `ok`/`OK` (prodplan bukan kebutuhan OK; saldo OK diblokir, Q-OMS4).
+
+### 34.7 PDP / PCI
+Tidak ada data pribadi baru. Struk dan baris berasal dari payload yang sudah melalui `strip_oms` (§33.6): tanpa
+member (hanya `has_member`), tanpa kartu/rekening/kode voucher, tanpa teks bebas, tanpa pelaku kasir, tanpa
+`tableName`. Kolom baru = persen/nilai pajak dan tanggal. `sales_num`/`bill_num` = ID dokumen (bukan data pribadi).
+View anomali tidak menunjuk orang (kasir tidak disimpan); tindak lanjut ke individu terjadi di luar sistem ini.
+Entri `docs/compliance/PDP_DATA_INVENTORY.md` §2.8.16 diperluas ke brand `ok` (tugas lead/architect, bukan kode).
+
+### 34.8 Retensi
+Sama §33.6: `raw_doc` 36 bulan (TTL), mart OMS 10 tahun — usulan, menunggu Q-OMS3/DPO, kini mencakup `ok`. View
+anomali tanpa penyimpanan sendiri; `dim_esb_oms_retail_category` tanpa TTL (kecil, tanpa data pribadi). Ekspor CSV
+tidak disimpan server.
+
+### 34.9 Test wajib
+1. **Transform**: fixture sintetis dengan `salesDate ≠ tanggal salesDateIn`, baris ber-`otherTax*`, extras tanpa nilai
+   → kolom §34.3 benar (NULL untuk extras), `line_no` identik dengan sebelum G70 (snapshot test).
+2. **Konfigurasi**: `ESB_OMS_RETAIL_CATEGORIES` sah/tidak sah (brand tak dikenal, kategori di luar regex, brand ganda)
+   → tidak start; default `ok:MERCHANDISE|PACKAGING`.
+3. **`oms-reparse`**: dari `raw_doc` sintetis tanpa transport HTTP (transport palsu tidak pernah dipanggil, tanpa
+   login); menulis mart + checkpoint baru, view menampilkan versi baru tanpa dobel; hari ini ditolak; raw hilang →
+   `raw_missing`.
+4. **Aturan anomali** (harness ClickHouse, data sintetis): satu kasus positif dan satu negatif per kind, termasuk tepi
+   ambang (`diff_grand_total` 999 vs 1000, `gap` 100 vs 101, `hidden_tax` 0,5 vs 0,51, struk 03:59 vs 04:00 WIB),
+   baris `Print Cancelled` dikecualikan, anak pembayaran tanpa induk, `bill_num` non-standar, hari ini tidak muncul.
+5. **Row policy**: sesi `brs` satu cabang hanya melihat cabang itu di keenam view; sesi tanpa kode PT tidak melihat apa
+   pun; `ESB_POLICY_EXPECTED=38`; brand `ok` lolos regex `brs`.
+6. **Kode PT**: `test_company_codes_layers.py` hijau dengan `OK`; token 8 kode diterima Odoo + insight-web, 13 ditolak
+   kedua sisi (ADR-041 §3.8); vektor v1 lama tetap lolos.
+7. **insight-web**: flag mati → "Segera" tanpa query; sesi `eis2` → buka ulang; sesi tanpa kode ESB → ditolak; ekspor
+   CSV per view memakai cakupan sesi.
+8. **Tanpa data klien**: tidak ada angka/nama/nomor struk nyata di fixture (review manual + grep pola nomor struk).
+
+### 34.10 Keputusan (L-279..L-285)
+| ID | Keputusan |
+|---|---|
+| L-279 | Brand `ok` / PT placeholder `OK` jalur normal Core + OMS; login Core terverifikasi 4 Des 2026; mode OMS-saja tidak dibangun. |
+| L-280 | Kolom pajak/SC per baris + `esb_sales_date` lewat ALTER idempoten; histori diisi `oms-reparse` dari `raw_doc` (mart + checkpoint baru). |
+| L-281 | Kategori retail = konfigurasi env per brand → dimensi versi; tidak hard-code di view. |
+| L-282 | Anomali = view turunan kelas BR; tanpa tabel anomali tersimpan; tanpa akses Metabase/text2sql. |
+| L-283 | Ambang: summary ≥ 1 struk atau ≥ Rp1.000; pembayaran > Rp100; pajak tersembunyi > Rp0,5; batas hari bisnis 04:00 WIB; PPN efektif 11 %. |
+| L-284 | `bill_seq_gap` = info; hari berjalan dikecualikan dari semua view anomali. |
+| L-285 | `MAX_CODES_V2` = 12 (ADR-041 §3.8). |
+
+### 34.11 Estimasi
+Data-AI (transform, env, reparse, DDL, 6 view, policy, test) ±4–6 hari; kode PT `OK` lintas lapisan ±2–3 hari; token
+±0,5–1 hari; insight-web ±3–4 hari; QA ±1–2 hari. Total ±10–15 hari-engineer, Rp0 lisensi.
+
+### 34.12 Pertanyaan klien (default sudah diterapkan)
+- **Q-OMS4** (Finance/Legal) Nama legal, NPWP, status pajak PT Oriental Kopi. Default: placeholder, PB1 + SC untuk F&B,
+  PPN untuk kemasan/merchandise.
+- **Q-OMS5** (Operasional) Batas hari bisnis per brand. Default 04:00 WIB untuk semua brand.
+- **Q-OMS6** (pemilik proyek/Finance) Siapa penindak lanjut anomali; kepala toko melihat anomali cabangnya. Default:
+  eksekutif/Finance semua cabang PT, kepala toko cabangnya (K-G70-3).
+- **Q-OMS7** (IT klien) Perbaikan konfigurasi SC barang retail di ESB. Default: Insight hanya menandai, tidak mengubah ESB.
+- Q-ESB1, Q-OMS2, Q-OMS3 kini mencakup `ok`.

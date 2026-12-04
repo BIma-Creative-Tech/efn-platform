@@ -126,10 +126,25 @@
         <field name="vat_check_vies" eval="False"/>
     </record>
 
-    <!-- Admin boleh berpindah ke kesembilan company (user lain diatur per peran; G24: + company_wtz; G43: + company_imd,
-         company_cup). -->
+    <!-- G70 (keputusan pemilik proyek 4 Des 2026, K-G70-1): entitas ke-10 = brand F&B Oriental Kopi dari ESB Core (kunci
+         brand ESB `ok`, kode PT OK). Pola IMD/CUP: root, IDR, l10n_id, PB1 + SC + FP dine-in/non-dine-in. Barang kemasan &
+         merchandise memakai PPN template (tax_ST4) di produk, bukan PB1. Data PT PLACEHOLDER (nama legal, NPWP, alamat,
+         tarif PB1/SC; Q-OK1): tanpa NPWP/alamat. Sequence 10. DB versi < 19.0.1.10.0: record dibuat saat upgrade, CoA
+         lewat blok noupdate="0" di akhir file. Butuh efn_core dengan Selection `OK` (efn-odoo-engineer). -->
+    <record id="company_ok" model="res.company">
+        <field name="name">PT Oriental Kopi (placeholder)</field>
+        <field name="sequence">10</field>
+        <field name="efn_brand_code">OK</field>
+        <field name="country_id" ref="base.id"/>
+        <field name="currency_id" ref="base.IDR"/>
+        <!-- R3: validasi VIES (EU) tidak relevan untuk NPWP dan butuh egress internet. -->
+        <field name="vat_check_vies" eval="False"/>
+    </record>
+
+    <!-- Admin boleh berpindah ke kesepuluh company (user lain diatur per peran; G24: + company_wtz; G43: + company_imd,
+         company_cup; G70: + company_ok). -->
     <record id="base.user_admin" model="res.users">
-        <field name="company_ids" eval="[(4, ref('company_efn')), (4, ref('company_rtl')), (4, ref('company_fnb')), (4, ref('company_bcr')), (4, ref('company_bcf')), (4, ref('company_wtz')), (4, ref('company_imd')), (4, ref('company_cup')), (4, ref('company_farm'))]"/>
+        <field name="company_ids" eval="[(4, ref('company_efn')), (4, ref('company_rtl')), (4, ref('company_fnb')), (4, ref('company_bcr')), (4, ref('company_bcf')), (4, ref('company_wtz')), (4, ref('company_imd')), (4, ref('company_cup')), (4, ref('company_ok')), (4, ref('company_farm'))]"/>
     </record>
 
     <!-- Fiscal localization Indonesia (template 'id' dari l10n_id) per company.
@@ -153,6 +168,7 @@
     <function model="account.chart.template" name="try_loading" eval="[[], 'id', obj().env['res.company'].browse(ref('company_farm'))]"/>
     <function model="account.chart.template" name="try_loading" eval="[[], 'id', obj().env['res.company'].browse(ref('company_imd'))]"/>
     <function model="account.chart.template" name="try_loading" eval="[[], 'id', obj().env['res.company'].browse(ref('company_cup'))]"/>
+    <function model="account.chart.template" name="try_loading" eval="[[], 'id', obj().env['res.company'].browse(ref('company_ok'))]"/>
 
     <!-- G24 W-40 (docs/04 §16.4): DB lama yang di-UPGRADE ke 19.0.1.8.0 mendapat company_wtz dari blok noupdate di atas,
          tetapi <function> di sana tidak jalan saat upgrade. Blok ini (noupdate=0, jalan setiap install/upgrade) memuat
@@ -170,5 +186,9 @@
                   eval="[[], 'id', obj().env['res.company'].search([('id', '=', ref('company_imd')), ('chart_template', '=', False)])]"/>
         <function model="account.chart.template" name="try_loading"
                   eval="[[], 'id', obj().env['res.company'].search([('id', '=', ref('company_cup')), ('chart_template', '=', False)])]"/>
+        <!-- G70: pola sama untuk DB lama yang di-UPGRADE ke 19.0.1.10.0 (company_ok). Label/pembulatan/akses admin lewat
+             migrations/19.0.1.10.0/post-migrate.py. -->
+        <function model="account.chart.template" name="try_loading"
+                  eval="[[], 'id', obj().env['res.company'].search([('id', '=', ref('company_ok')), ('chart_template', '=', False)])]"/>
     </data>
 </odoo>

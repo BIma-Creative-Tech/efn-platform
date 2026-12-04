@@ -1,5 +1,107 @@
 # Laporan Agent: efn-devsecops-engineer
 
+## G66 A1 login per pengguna ESB (25 Nov 2026, worktree `efn-platform-pplogin`, branch `feat/prodplan-esb-login`, belum di-commit) — docs/04 §30.17, ADR-051 §8
+
+**Diubah:** `infra/compose/docker-compose.prodplan.yml` (hapus env/secret akun service ESB + `PRODPLAN_SOURCE_LOCATIONS`;
+env baru `PRODPLAN_ESB_COMPANY_CODES`, `PRODPLAN_ESB_ROLE_PLANNER/_WAREHOUSE`, `PRODPLAN_ESB_DOC_ACCESS`,
+`PRODPLAN_ODOO_PROVISION_ENABLED="false"` literal, `PRODPLAN_ODOO_RPC_URL`; `ulimits core 0`), **baru**
+`infra/compose/docker-compose.prodplan-odoo.yml` (network `prodplan-rpc` oktet 26 = {prodplan, odoo-rpc-gateway}, secret
+`odoo_api_key_esb_provisioner` + `tls_prodplan_odoo_crt/_key`, env `PRODPLAN_ODOO_*_FILE`, flag dari `.env`),
+`infra/compose/docker-compose.yml` (komentar peta oktet), `infra/compose/.env.example`, `infra/odoo-rpc-gateway/haproxy.cfg`
+(CN `prodplan-odoo` -> hanya `p_esb_identity`, body ≤ 16 KiB, backend `odoo_forecast`), `infra/odoo-rpc-gateway/README.md`,
+`infra/odoo-rpc-gateway/test-gateway.sh` (kasus prodplan-odoo, opsional bila sertifikat ada),
+`infra/observability/alert-rules.yml` (EfnProdplanLoginFailures, EfnProdplanNeedsLogin, EfnProdplanOdooProvisionFailing),
+`scripts/secrets.list`, `scripts/gen-pki.sh` (`prodplan-odoo|client`), `scripts/gen-secrets.sh` (peringatan file lama),
+`scripts/check-encryption.sh`, `.github/workflows/ci.yml`, `Makefile`, `docs/runbooks/prodplan.md` (§1.1, §2.1, §7, §11, §12).
+
+**check-encryption (aturan baru):** secret `esb_prodplan_password_*` tidak ada di render; env `PRODPLAN_ESB_USER_*` /
+`PRODPLAN_ESB_PASSWORD_*` / `PRODPLAN_SOURCE_LOCATIONS` tidak ada; set secret prodplan persis (dasar, atau dasar + 3 secret
+provisioning hanya bersama `prodplan-rpc`); `prodplan-rpc` anggota tepat {odoo-rpc-gateway, prodplan} + internal;
+`PRODPLAN_ODOO_RPC_URL` tetap; flag `"false"` tanpa overlay; env `*_FILE` overlay = secret ter-mount; render `prod*` dengan
+ESB staging + flag `true` gagal; flag default `false` di render `prod-prodplan(-odoo)`/`prod-stack`; `ulimits core=0`; haproxy
+empat ACL CN, `p_esb_identity` tepat satu path dan tidak bocor ke daftar lain, deny `cn_prodplan !p_esb_identity`, batas
+16 KiB. Render baru `dev-prodplan-odoo`, `prod-prodplan-odoo`; overlay ikut `prod-stack`/`dev-stack`. Cek SEC-180
+`PRODPLAN_ESB_USER_*` di kill switch dihapus (digantikan larangan env).
+
+**Penyimpangan:** lockout & TTL sesi TIDAK dijadikan env (kontrak §30.17.13: konstanta kode). Env `PRODPLAN_ODOO_*_FILE`
+hanya ada di overlay `prodplan-odoo` (tanpa overlay prodplan tidak melihatnya; flag dipaku false). Modul Odoo
+`RPC_ALLOWLIST` (efn_core) dan user `efn_esb_provisioner` di luar lingkup (efn-odoo-engineer).
+
+**Belum terverifikasi:** tidak ada shell/docker di sesi ini: `docker compose config`, `check-encryption.sh`, shellcheck,
+promtool, `haproxy -c`, `test-gateway.sh` belum dijalankan. Render `ulimits.core` diasumsikan `0` atau `{}` (cek menerima
+keduanya). Bentuk body `/json/2` method provisioning belum terverifikasi (kontrak).
+
+## G69 infra ESB OMS (25 Nov 2026, worktree `efn-platform-oms`, branch `feat/esb-oms-sales`, belum di-commit) — amandemen ADR-040 §6c, docs/04 §33
+
+**Lingkup:** env OMS di overlay `esb-extract`, gerbang `check-encryption`, `.env.example`, runbook. Tidak menyentuh `services/esb-extract` / `infra/clickhouse` (data engineer, paralel).
+
+| File | Perubahan |
+|---|---|
+| `infra/compose/docker-compose.esb.yml` | env `ESB_OMS_ENABLED` (`false`), `ESB_OMS_BASE_URL` (**tetap** `https://esbcore.co.id`, bukan interpolasi `.env`, pola `ESB_BASE_URL`), `ESB_OMS_BRANDS` (`pb`), `ESB_OMS_RATE_PER_SEC` (`2.0`), `ESB_OMS_INTERVAL_SECONDS` (`900`), `ESB_OMS_INTRADAY_HOURS` (`07-23`), `ESB_OMS_CORRECTION_DAYS` (`1,7`), `ESB_OMS_MAX_CALLS_PER_RUN` (`5000`), `ESB_OMS_BACKFILL_MAX_CALLS` (`60000`); komentar header allowlist. Tanpa secret/network baru (tetap `esb` + `egress-esb`, secret `esb_core_password_<brand>`). |
+| `scripts/check-encryption.sh` | header (G69); blok 6b3: `ESB_OMS_BASE_URL` wajib **persis** `https://esbcore.co.id` (string equality → menolak path, query, port, userinfo, slash akhir; nilai hilang juga gagal), `ESB_OMS_*` hanya di `esb-extract`; blok 8 (render prod-esb/prod-stack): `ESB_OMS_ENABLED == "false"`. Pemeriksaan Core (`ESB_BASE_URL` diawali `https://services.esb.co.id/`) tidak diubah. |
+| `infra/compose/.env.example` | 8 variabel OMS + komentar (tanpa username/secret; `ESB_OMS_BASE_URL` sengaja tidak ada karena tetap di overlay). |
+| `docs/runbooks/esb-extract.md` | §10 G69: env, prasyarat (termasuk PDP/DPO + Q-ESB7 untuk host OMS), `oms-probe`, menyalakan PB, `oms-backfill` jendela malam, mematikan, gejala 403 Cloudflare 1010 (User-Agent) vs 403 JSON vs 401, sisa risiko egress (proxy/nftables direkomendasikan sebelum production). |
+
+**Penyimpangan dari brief:** `ESB_OMS_BASE_URL` di-hardcode di overlay, bukan `${ESB_OMS_BASE_URL:-https://esbcore.co.id}` — lebih ketat dan konsisten dengan `ESB_BASE_URL`; aplikasi tetap menerima env itu dengan nilai yang sama. Bila lead ingin bisa di-override, ganti satu baris; gerbang check-encryption tetap menangkap nilai lain.
+
+**Belum terverifikasi (tanpa Bash/Docker):** `docker compose config` dan `scripts/check-encryption.sh` belum dijalankan; shellcheck belum. Perintah verifikasi diserahkan ke lead. Catatan: render lokal yang membaca `.env` dengan `ESB_OMS_ENABLED=true` akan gagal aturan blok 8 (perilaku sama dengan `ESB_ENABLED`; CI memakai `.env.example`).
+
+**Sisa risiko:** egress `egress-esb` kini dua host tujuan, allowlist hanya di aplikasi; egress proxy / nftables per subnet tetap belum ada (runbook §9/§10.7). Wiring rilis (`deploy.sh`) untuk overlay ESB masih tindak lanjut G41 (runbook §8), tidak berubah.
+
+## G66 infra prodplan (24 Nov 2026, worktree `efn-platform-prodplan`, branch `feat/production-planning`, belum di-commit) — ADR-051, docs/04 §30
+
+- **Compose:** overlay baru `infra/compose/docker-compose.prodplan.yml` (profil `data`): `prodplan` (uid 65534, read_only,
+  tmpfs /tmp, cap_drop ALL, 1 CPU/384M, healthcheck §30.1, env §30.3 default aman, `PRODPLAN_ESB_USER_PB` `${…:-}`),
+  `prodplan-tls` (ghostunnel server :8443→127.0.0.1:8080, CN insight-web-pp + prometheus, status 6078),
+  `insight-web-pp-tls` (ghostunnel client 127.0.0.1:7443→prodplan:8443, verify-cn prodplan, status 6079). Network
+  `prodplan-db` (.23 internal), `insight-plan` (.24 internal), `egress-prodplan` (.25, enable_icc=false). insight-web,
+  postgres, prometheus ikut network baru lewat overlay. Base hanya berubah di komentar peta oktet.
+- **Secret password staging:** sumber file `esb_prodplan_password_pb` bisa dialihkan dengan
+  `PRODPLAN_ESB_PASSWORD_PB_SECRET_FILE` di `.env` lokal (nama secret kontrak tidak berubah).
+- **PostgreSQL:** `00-roles.sh` mendukung role opsional (`?efn_prodplan`, dilewati bila secret tidak di-mount, jadi deploy
+  tanpa overlay tetap jalan). Migrasi `23-prodplan-g66.sql`: DDL §30.6 + CHECK kolom umum, owner NOLOGIN (SEC-39),
+  `efn_prodplan` dibuat NOLOGIN bila belum ada (grant tidak bergantung urutan), DML kecuali audit_event (SELECT/INSERT).
+  `pg_hba.conf` + baris `efn_prodplan`.
+- **Tafsir kontrak:** (1) §30.10 menuntut purge audit_event 1825 hari, §30.6 melarang DELETE → fungsi
+  `prodplan.purge_expired_audit_events()` SECURITY DEFINER (batas 1825 hari tetap di SQL), EXECUTE ke efn_prodplan.
+  (2) Job `prodplan` dikecualikan dari `EfnServiceDown` agar hanya `EfnProdplanDown` (warning 15m) yang berlaku.
+  (3) Scrape memakai dns_sd agar tanpa overlay tidak ada alert palsu.
+- **Gerbang:** `check-encryption.sh` §6b7 (secret persis per service, env *_FILE, network persis, hardening, dua URL ESB,
+  CN/listen/target sidecar), §11 kill switch render `prod-prodplan`/`prod-stack`, (d) postgres `[data]` atau
+  `[data, prodplan-db]`, pg_hba baris G66, SEC-180 untuk `PRODPLAN_ESB_USER_*`, render baru dev-prodplan/prod-prodplan.
+- **CI/build:** ci.yml (filter, ruff/pip-audit/pytest prodplan, compose config overlay, secret diff, EKU insight_web_pp),
+  build-push.yml (scan-pr + build, belum di rantai rilis), Makefile validate/test-py.
+- **Observability:** job `prodplan`, grup alert `efn-prodplan` (Down, OutboxStuck, DeleteFailed) → `docs/runbooks/prodplan.md`.
+- **Belum terverifikasi:** tidak menjalankan docker/compose/check-encryption/shellcheck/promtool (aturan sesi). Asumsi:
+  merge `networks`/`secrets` antar-overlay = union (pola wa-unofficial); interpolasi `${X:--1,7}` dan path secret dari
+  variabel. Dockerfile `services/prodplan` (USER non-root, python di PATH) milik efn-data-ai-engineer — build-push gagal
+  bila belum ada. Staging/prod: intermediate wajib terbit ulang; GitHub Env `PG_PASSWORD_PRODPLAN`, `PRODPLAN_ASSERT_KEY`
+  sebelum deploy VPS berikutnya.
+
+## G62 infra login-gateway (23 Nov 2026, worktree `efn-platform-odoo`, branch `feat/odoo-completion`, belum di-commit) — ADR-050
+
+- **Compose:** `login-gateway` (profil `core`, image `${IMAGE_LOGIN_GATEWAY:-ghcr.io/${EFN_STACK}/login-gateway:dev}`, target
+  `runtime`, 127.0.0.1:3005, read_only, tmpfs `/tmp` + `/app/.next/cache`, cap_drop ALL, 256M, healthcheck `/healthz`,
+  TANPA secret) + `login-gateway-tls` (ghostunnel :3443 → :3005, CN traefik/blackbox-exporter, status 6077,
+  `depends_on ... restart: true`). Network baru `login-ingress` (oktet 22): traefik + blackbox-exporter + login-gateway.
+  Router `login` wg-https, `internal-only` + `secure-headers-insight` + `ratelimit-login` (baru), serversTransport
+  `efn-login-gateway`. `ACME_DOMAINS` + `login.` (base + overlay wa-unofficial). Dev overlay: URL :9443; prod: replika 1.
+- **Keputusan:** profil `core` (pintu masuk ERP tidak bergantung stack data); `internal-only` (kasir outlet juga masuk ERP);
+  URL tujuan bisa ditimpa `.env` (`${LOGIN_GATEWAY_*_URL:-...}`) untuk gladi lokal non-443 karena
+  `docker-compose.prodlocal-urls.yml` tidak ada di git.
+- **PKI/secret:** `gen-pki.sh` `login-gateway|server`, `secrets.list` + compose `tls_login_gateway_crt/_key`.
+- **Observability:** job `probe-login`, alert `EfnLoginGatewayDown` (warning, 15m) → runbook `login-gateway.md#5`.
+- **Gerbang/CI:** `check-encryption.sh` §6b4b + `login-ingress` di regex nama network; `build-push.yml` (scan-pr + build,
+  target runtime); rantai rilis `IMAGE_LOGIN_GATEWAY` (deploy.yml, `efn-deploy`, `deploy.sh`, `test-efn-deploy.sh` SVCS);
+  dependabot docker + npm. `ci.yml` (job node) sudah diisi frontend.
+- **Dokumen:** runbook `docs/runbooks/login-gateway.md`, README runbook, `internal-pki.md` (G62), `docs/04` §29, `.env.example`.
+- **Belum terverifikasi:** tidak menjalankan `docker compose config`, `check-encryption.sh`, promtool, shellcheck, maupun
+  `test-efn-deploy.sh` (aturan sesi: tanpa docker). Nested default `${A:-https://erp.${B:-x}/...}` diasumsikan didukung
+  compose v2 (pola sama dengan `image:` yang sudah ada). `depends_on.restart` butuh Compose ≥ 2.17. Dockerfile
+  `services/login-gateway` belum ada saat ditulis (frontend paralel): harus target `runtime`, USER non-root, node tersedia
+  untuk healthcheck. Staging/prod: terbitkan ulang intermediate + pasang ulang wrapper `efn-deploy` (12 image) sebelum
+  rilis; stack lokal yang sedang jalan akan mendapat CA dev baru saat `gen-secrets.sh` → `up -d --force-recreate`.
+
 ## Kanal online SMD + tenant web `supermarket` (23 Nov 2026, worktree `efn-platform-smweb`, branch `feat/supermarket-web`, belum di-commit)
 
 Dasar: keputusan user 23 Nov 2026 — PT Supermarket Demo `SMD` mendapat kanal online sendiri (kode kanal = kode PT,

@@ -33,6 +33,8 @@
 #           ESB_BASE_URL bukan https://services.esb.co.id/; ESB_ENABLED / ESB_ALLOW_IGNORE_WINDOW bukan default false di
 #           render prod-esb; ESB_USER_* ter-render berisi nilai di render prod-esb tanpa .env, atau nilai ESB_USER_*
 #           di-hardcode di overlay/.env.example; username akun ESB lama tertulis di repo (SEC-180)
+#   - (G69) esb-extract: ESB_OMS_BASE_URL bukan persis https://esbcore.co.id (tanpa path/query/kredensial); ESB_OMS_*
+#           di service selain esb-extract; ESB_OMS_ENABLED bukan default false di render prod-esb
 #   - (G42) insight_sso_key di luar odoo/insight-web, insight_session_key di luar insight-web, insight_scope_key /
 #           clickhouse_password_insight di luar clickhouse-init/insight-web, tls_insight_web_key di luar insight-web-tls,
 #           atau secret wajib tidak di-mount / env *_FILE tidak cocok; network insight-ingress dipakai selain
@@ -40,6 +42,9 @@
 #           (egress/internal/data), tanpa read_only/cap_drop ALL; insight-web-tls --allow-cn selain traefik/blackbox-exporter;
 #           CH_URL / EFN_INSIGHT_ODOO_URL / EFN_INSIGHT_URL bukan https://; INSIGHT_ENABLED bukan boolean, atau bukan
 #           default false di render prod (insight-web + odoo)
+#   - (G62) login-gateway dengan secret apa pun, di network selain login-ingress, tanpa read_only/cap_drop ALL, atau
+#           LOGIN_GATEWAY_*_URL bukan https://; network login-ingress beranggota selain traefik/login-gateway/
+#           blackbox-exporter; tls_login_gateway_key di luar login-gateway-tls; --allow-cn selain traefik/blackbox-exporter
 #   - (G44) odoo_api_key_forecast_* selain smd|pb atau di luar forecast-worker; clickhouse_password_forecast di luar
 #           clickhouse-init/forecast-worker (atau tidak di clickhouse-init); tls_forecast_worker_* di luar forecast-worker;
 #           network forecast-ch selain clickhouse/forecast-worker, forecast-rpc selain odoo-rpc-gateway/forecast-worker;
@@ -58,6 +63,21 @@
 #           port/label Traefik, root, tanpa read_only/cap_drop ALL/tmpfs /work, di luar profil migrate, CH bukan https
 #           8443 + CA internal, env *_FILE tanpa secret ter-mount; overlay migration menambah network ke odoo atau
 #           me-mount kode migrasi read-write (render prod-esb-migrate, prod-migration)
+#   - (G66) secret prodplan di luar service §30.2 (pg_password_prodplan -> postgres+prodplan; prodplan_assert_key ->
+#           insight-web+prodplan; tls_prodplan_* -> prodplan-tls; tls_insight_web_pp_* -> insight-web-pp-tls;
+#           A1: odoo_api_key_esb_provisioner + tls_prodplan_odoo_* -> prodplan) atau set secret per service tidak persis;
+#           A1 §30.17.10: secret esb_prodplan_password_* / env PRODPLAN_ESB_USER_* / PRODPLAN_ESB_PASSWORD_* /
+#           PRODPLAN_SOURCE_LOCATIONS masih ada; A1 §30.17.11: network prodplan-rpc selain persis {odoo-rpc-gateway,
+#           prodplan}, PRODPLAN_ODOO_RPC_URL bukan https://odoo-rpc-gateway:8443, PRODPLAN_ODOO_PROVISION_ENABLED bukan
+#           "false" tanpa overlay prodplan-odoo / bukan default false di render prod-prodplan-odoo, render production dengan
+#           ESB staging + provisioning true, prodplan tanpa ulimits core=0 (§30.17.4), ACL haproxy CN prodplan-odoo
+#           selain p_esb_identity; env *_FILE tidak cocok; network prodplan-db
+#           selain persis {postgres, prodplan}, insight-plan selain insight-web/prodplan/prometheus, egress-prodplan selain
+#           prodplan atau tanpa enable_icc=false; prodplan di network lain, root, tanpa read_only/cap_drop ALL, dengan
+#           port/label Traefik, PG_SSLROOTCERT bukan CA internal, PRODPLAN_ESB_BASE_URL di luar dua URL ESB; sidecar
+#           prodplan-tls/insight-web-pp-tls bukan namespace yang benar, CN/listen/target tidak persis; insight-web
+#           PRODPLAN_URL bukan http://127.0.0.1:7443; PRODPLAN_ENABLED / PRODPLAN_WRITE_ENABLED / INSIGHT_PRODPLAN_ENABLED
+#           bukan default false di render prod-prodplan
 #   - (SEC-215/SEC-223) clickhouse-init tanpa CH_FORECAST_READER_HOST_CIDR /24../32 atau != subnet ipam forecast-ch;
 #           user efn_forecast_reader tidak dibuat dengan HOST IP; pagar allowlist objek efn_forecast hilang; pagar
 #           definisi view efn_forecast (SQL SECURITY DEFINER + definer) hilang; pola sama untuk efn_segment_reader
@@ -66,7 +86,8 @@
 #     dengan override entrypoint apa pun termasuk `[]`/`''` / dengan image resmi metabase/metabase (G16b, SEC-86)
 #   - (K25-06, identitas stack) nama project != EFN_STACK; network tanpa nama `<EFN_STACK>_<key>` atau subnet di luar
 #     `<EFN_SUBNET_BASE>.<n>.0/24` / duplikat; router Traefik tanpa traefik.enable + label traefik.docker.network
-#     `<EFN_STACK>_<network yang dipakai service dan Traefik>`; postgres di network selain `data` (pg_hba samenet);
+#     `<EFN_STACK>_<network yang dipakai service dan Traefik>`; postgres di network selain `data` (pg_hba samenet;
+#     pengecualian tunggal `data` + `prodplan-db` overlay G66, L-252);
 #     alias scrape api-gateway-metrics / ocr-worker-metrics (internal), wa-admin-relay-ingress (wa-ingress) hilang atau
 #     di network lain; TRUSTED_PROXIES tanpa `<EFN_SUBNET_BASE>.1.0/24`; IP statis relay WA / WA_RELAY_BIND_IP != <base>.21.10,
 #     extra_hosts wa-unofficial / IP wa-egress-proxy != <base>.14.10; Traefik/Promtail tanpa render-config.sh + EFN_STACK;
@@ -389,6 +410,18 @@ check_compose() {
       | (.key | capture("^ESB_PASSWORD_(?<k>[A-Z0-9]+)_FILE$") | .k) as $k
       | [$k, (.value // ""), (if ($m | index("esb_core_password_" + ($k | ascii_downcase))) != null then "1" else "0" end)]
       | @tsv' <<< "$json")
+  #  G69 (amandemen ADR-040 §6c, docs/04 §33): sumber kedua ESB OMS di esb-extract yang sama. ESB_OMS_BASE_URL wajib
+  #  PERSIS https://esbcore.co.id (host egress kedua; tanpa path, query, port, userinfo, slash akhir) dan hanya
+  #  esb-extract yang memegang ESB_OMS_* (OMS memakai kredensial ESB brand; service lain tidak boleh punya jalur ini).
+  #  Pemeriksaan Core di atas (ESB_BASE_URL https://services.esb.co.id/) tetap berlaku.
+  jq -e '(.services["esb-extract"] // null) as $w | $w == null
+         or ((($w.environment // {}).ESB_OMS_BASE_URL // "" | tostring) == "https://esbcore.co.id")' \
+      <<< "$json" > /dev/null \
+    || err "[$label] esb-extract: ESB_OMS_BASE_URL wajib persis https://esbcore.co.id (tanpa path/query/kredensial; docs/04 §33)"
+  jq -e '[.services | to_entries[] | select(.key != "esb-extract")
+          | select([(.value.environment // {}) | keys[] | startswith("ESB_OMS_")] | any) | .key]
+         | length == 0' <<< "$json" > /dev/null \
+    || err "[$label] env ESB_OMS_* dipakai service selain esb-extract (least privilege, docs/04 §33)"
   # 6b3a) G43 (docs/04 §27.2/§27.10, ADR-042): migrasi ESB -> Odoo. clickhouse_password_mig hanya clickhouse-init +
   #       esb-migrate; migration_bundle_key hanya esb-migrate + odoo, dan odoo HANYA di render overlay
   #       docker-compose.migration.yml (jendela migrasi). esb-migrate: hanya network esb (tanpa egress/data/internal),
@@ -476,15 +509,16 @@ check_compose() {
   jq -e '[.services | to_entries[] | select((.value.networks // {}) | has("insight-data")) | .key]
          - ["clickhouse", "insight-web"] | length == 0' <<< "$json" > /dev/null \
     || err "[$label] network insight-data dipakai service selain clickhouse/insight-web (docs/04 §26.11)"
+  # G66: insight-plan (overlay prodplan, sidecar klien insight-web-pp-tls) diizinkan; anggotanya dibatasi di 6b7.
   jq -e '(.services["insight-web"] // null) as $w | $w == null
-         or (((($w.networks // {}) | keys) - ["insight-ingress", "insight-data"] | length == 0)
+         or (((($w.networks // {}) | keys) - ["insight-ingress", "insight-data", "insight-plan"] | length == 0)
              and ($w.read_only == true)
              and ((($w.cap_drop // []) | index("ALL")) != null)
              and ((($w.environment // {}).CH_URL // "") | startswith("https://"))
              and ((($w.environment // {}).EFN_INSIGHT_ODOO_URL // "") | startswith("https://"))
              and ((($w.environment // {}).INSIGHT_ENABLED // "") | tostring | test("^(true|false)$")))' \
       <<< "$json" > /dev/null \
-    || err "[$label] insight-web: wajib hanya network insight-ingress+insight-data (tanpa egress), read_only, cap_drop ALL, CH_URL & EFN_INSIGHT_ODOO_URL https://, INSIGHT_ENABLED boolean (docs/04 §26.10/§26.11)"
+    || err "[$label] insight-web: wajib hanya network insight-ingress+insight-data (+insight-plan overlay G66, tanpa egress), read_only, cap_drop ALL, CH_URL & EFN_INSIGHT_ODOO_URL https://, INSIGHT_ENABLED boolean (docs/04 §26.10/§26.11)"
   jq -e '(.services["insight-web-tls"] // null) as $t | $t == null
          or ([$t.command[]? | select(startswith("--allow-cn=")) | ltrimstr("--allow-cn=")]
              - ["traefik", "blackbox-exporter"] | length == 0)' <<< "$json" > /dev/null \
@@ -494,6 +528,27 @@ check_compose() {
              and ((($o.environment // {}).INSIGHT_ENABLED // "") | tostring | test("^(true|false)$")))' \
       <<< "$json" > /dev/null \
     || err "[$label] odoo: EFN_INSIGHT_URL wajib https:// dan INSIGHT_ENABLED boolean (docs/04 §26.2)"
+  # 6b4b) G62 (docs/04 §29, ADR-050): login-gateway tanpa secret aplikasi (tidak memegang password), hanya network
+  #       login-ingress (Traefik/blackbox), hardening, tujuan redirect https; kunci TLS hanya sidecar; mTLS CN terbatas.
+  jq -e '[.services | to_entries[] | select([.value.secrets[]? | (.source // .)] | index("tls_login_gateway_key") != null) | .key]
+         - ["login-gateway-tls"] | length == 0' <<< "$json" > /dev/null \
+    || err "[$label] secret tls_login_gateway_key di-mount ke service selain login-gateway-tls (docs/04 §29)"
+  jq -e '[.services | to_entries[] | select((.value.networks // {}) | has("login-ingress")) | .key]
+         - ["traefik", "login-gateway", "blackbox-exporter"] | length == 0' <<< "$json" > /dev/null \
+    || err "[$label] network login-ingress dipakai service selain traefik/login-gateway/blackbox-exporter (docs/04 §29)"
+  jq -e '(.services["login-gateway"] // null) as $w | $w == null
+         or (((($w.networks // {}) | keys) == ["login-ingress"])
+             and ((($w.secrets // []) | length) == 0)
+             and ($w.read_only == true)
+             and ((($w.cap_drop // []) | index("ALL")) != null)
+             and ((($w.environment // {}).LOGIN_GATEWAY_ERP_URL // "") | startswith("https://"))
+             and ((($w.environment // {}).LOGIN_GATEWAY_INSIGHT_URL // "") | tostring | (. == "" or startswith("https://"))))' \
+      <<< "$json" > /dev/null \
+    || err "[$label] login-gateway: wajib hanya network login-ingress, tanpa secret, read_only, cap_drop ALL, LOGIN_GATEWAY_*_URL https:// (docs/04 §29)"
+  jq -e '(.services["login-gateway-tls"] // null) as $t | $t == null
+         or ([$t.command[]? | select(startswith("--allow-cn=")) | ltrimstr("--allow-cn=")]
+             - ["traefik", "blackbox-exporter"] | length == 0)' <<< "$json" > /dev/null \
+    || err "[$label] login-gateway-tls: --allow-cn hanya traefik/blackbox-exporter (docs/04 §29)"
   # 6b5) G44 (docs/04 §28.2/§28.10, ADR-046): forecast-worker (overlay docker-compose.forecast.yml). API key Odoo forecast
   #      per PT HANYA forecast-worker dan hanya PT yang punya user teknis (smd, pb); clickhouse_password_forecast hanya
   #      clickhouse-init + forecast-worker (clickhouse-init WAJIB me-mount-nya); kunci klien mTLS hanya forecast-worker;
@@ -713,6 +768,152 @@ check_compose() {
              and ((($w.ports // []) | length) == 0)
              and ((($w.labels // {}) | keys | map(select(startswith("traefik."))) | length) == 0))' <<< "$json" > /dev/null \
     || err "[$label] wa-egress-proxy: wajib hanya network wa-egress/wa-internet, read_only, cap_drop ALL tanpa cap_add, tanpa port/Traefik (ADR-044 §3.6)"
+  # 6b7) G66 (docs/04 §30.1/§30.2/§30.15, ADR-051): prodplan (overlay docker-compose.prodplan.yml). Semua aturan berlaku
+  #      hanya bila service/network/secret-nya ter-render (tanpa overlay = lolos tanpa perubahan base).
+  #      (a) secret least privilege + set mount persis per service
+  for gsec in "pg_password_prodplan:postgres,prodplan" "prodplan_assert_key:insight-web,prodplan" \
+              "tls_prodplan_crt:prodplan-tls" "tls_prodplan_key:prodplan-tls" \
+              "tls_insight_web_pp_crt:insight-web-pp-tls" "tls_insight_web_pp_key:insight-web-pp-tls" \
+              "odoo_api_key_esb_provisioner:prodplan" "tls_prodplan_odoo_crt:prodplan" "tls_prodplan_odoo_key:prodplan"; do
+    gok="${gsec#*:}"
+    jq -e --arg s "${gsec%%:*}" --arg ok "$gok" '
+        [.services | to_entries[] | select([.value.secrets[]? | (.source // .)] | index($s) != null) | .key]
+        - ($ok | split(",")) | length == 0' <<< "$json" > /dev/null \
+      || err "[$label] secret ${gsec%%:*} di-mount ke service selain ${gok} (least privilege, docs/04 §30.2/§30.17.11)"
+  done
+  # A1 §30.17.10: akun service ESB prodplan dihapus -> secret password ESB prodplan tidak boleh ada di render mana pun
+  jq -e '[(.secrets // {} | keys[]), (.services[] | .secrets[]? | (.source // .))]
+         | map(select(startswith("esb_prodplan_password_"))) | length == 0' <<< "$json" > /dev/null \
+    || err "[$label] secret esb_prodplan_password_* masih ada (dihapus: login ESB per pengguna, docs/04 §30.17.10)"
+  # Set secret prodplan persis: dasar (overlay prodplan) ATAU dasar + jalur provisioning (overlay prodplan-odoo);
+  # jalur provisioning (API key + sertifikat klien) <=> network prodplan-rpc.
+  jq -e '(.services.prodplan // null) as $w | $w == null
+         or ((([$w.secrets[]? | (.source // .)] | sort) as $s
+              | $s == ["efn_ca_crt", "pg_password_prodplan", "prodplan_assert_key"]
+                or $s == ["efn_ca_crt", "odoo_api_key_esb_provisioner", "pg_password_prodplan", "prodplan_assert_key",
+                          "tls_prodplan_odoo_crt", "tls_prodplan_odoo_key"])
+             and ((([$w.secrets[]? | (.source // .)] | index("odoo_api_key_esb_provisioner")) != null)
+                  == (($w.networks // {}) | has("prodplan-rpc"))))' <<< "$json" > /dev/null \
+    || err "[$label] prodplan: secret wajib persis pg_password_prodplan, prodplan_assert_key, efn_ca_crt (+ odoo_api_key_esb_provisioner, tls_prodplan_odoo_crt/_key HANYA bersama network prodplan-rpc, overlay prodplan-odoo) (docs/04 §30.2/§30.17.11)"
+  for spec in "prodplan-tls:efn_ca_crt,tls_prodplan_crt,tls_prodplan_key" \
+              "insight-web-pp-tls:efn_ca_crt,tls_insight_web_pp_crt,tls_insight_web_pp_key"; do
+    jq -e --arg svc "${spec%%:*}" --arg want "${spec#*:}" '(.services[$svc] // null) as $w | $w == null
+        or (([$w.secrets[]? | (.source // .)] | sort) == ($want | split(",") | sort))' <<< "$json" > /dev/null \
+      || err "[$label] ${spec%%:*}: secret wajib persis ${spec#*:} (docs/04 §30.2)"
+  done
+  #      (b) env *_FILE = secret ter-mount (prodplan + insight-web bila overlay me-mount kunci asersi)
+  for spec in prodplan:PG_PASSWORD_FILE:pg_password_prodplan prodplan:PRODPLAN_ASSERT_KEY_FILE:prodplan_assert_key \
+              prodplan:PG_SSLROOTCERT:efn_ca_crt; do
+    IFS=: read -r svc e s <<< "$spec"
+    jq -e --arg svc "$svc" --arg e "$e" --arg s "$s" '
+        (.services[$svc] == null)
+        or (([.services[$svc].secrets[]? | (.source // .)] | index($s) != null)
+            and ((.services[$svc].environment // {})[$e] == ("/run/secrets/" + $s)))' <<< "$json" > /dev/null \
+      || err "[$label] ${svc}: secret ${s} tidak di-mount atau ${e} != /run/secrets/${s} (docs/04 §30.3)"
+  done
+  # A1 §30.17.10/§30.17.13: env akun service lama dan PRODPLAN_SOURCE_LOCATIONS dihapus (nilai apa pun, termasuk kosong)
+  jq -e '(.services.prodplan.environment // {}) | keys
+         | map(select(test("^PRODPLAN_ESB_(USER|PASSWORD)_") or . == "PRODPLAN_SOURCE_LOCATIONS")) | length == 0' \
+      <<< "$json" > /dev/null \
+    || err "[$label] prodplan: env PRODPLAN_ESB_USER_* / PRODPLAN_ESB_PASSWORD_* / PRODPLAN_SOURCE_LOCATIONS dihapus (docs/04 §30.17.10/§30.17.13)"
+  # A1 §30.17.11/§30.17.13: jalur provisioning -> Odoo. URL tetap (TLS ke filter L7, bukan Odoo langsung); flag boolean;
+  # tanpa overlay prodplan-odoo (tanpa network prodplan-rpc) flag wajib "false"; dengan overlay env *_FILE = secret
+  # ter-mount + CA internal.
+  jq -e '(.services.prodplan // null) as $w | $w == null
+         or (((($w.environment // {}).PRODPLAN_ODOO_RPC_URL // "") == "https://odoo-rpc-gateway:8443")
+             and ((($w.environment // {}).PRODPLAN_ODOO_PROVISION_ENABLED // "") | tostring | test("^(true|false)$"))
+             and ((($w.networks // {}) | has("prodplan-rpc"))
+                  or ((($w.environment // {}).PRODPLAN_ODOO_PROVISION_ENABLED // "") | tostring) == "false"))' \
+      <<< "$json" > /dev/null \
+    || err "[$label] prodplan: PRODPLAN_ODOO_RPC_URL wajib https://odoo-rpc-gateway:8443, PRODPLAN_ODOO_PROVISION_ENABLED boolean dan \"false\" tanpa overlay docker-compose.prodplan-odoo.yml (docs/04 §30.17.11)"
+  for spec in PRODPLAN_ODOO_API_KEY_FILE:odoo_api_key_esb_provisioner PRODPLAN_ODOO_CLIENT_CERT_FILE:tls_prodplan_odoo_crt \
+              PRODPLAN_ODOO_CLIENT_KEY_FILE:tls_prodplan_odoo_key PRODPLAN_ODOO_CA_FILE:efn_ca_crt; do
+    jq -e --arg e "${spec%%:*}" --arg s "${spec#*:}" '(.services.prodplan // null) as $w | $w == null
+        or ((($w.networks // {}) | has("prodplan-rpc")) | not)
+        or (([$w.secrets[]? | (.source // .)] | index($s) != null)
+            and (($w.environment // {})[$e] == ("/run/secrets/" + $s)))' <<< "$json" > /dev/null \
+      || err "[$label] prodplan: overlay prodplan-odoo wajib ${spec%%:*}=/run/secrets/${spec#*:} dengan secret ter-mount (docs/04 §30.17.13)"
+  done
+  # A1 §30.17.11: provisioning dari ESB staging hanya ke stack lokal dev/stg/gladi -> render production (kind prod*)
+  # dengan base URL ESB staging + flag provisioning true = gagal (identitas staging bocor ke Odoo production).
+  if [[ "$kind" == prod* ]]; then
+    jq -e '(.services.prodplan // null) as $w | $w == null
+           or ((((($w.environment // {}).PRODPLAN_ESB_BASE_URL // "") == "https://stg7.esb.co.id/core-stg")
+                and (((($w.environment // {}).PRODPLAN_ODOO_PROVISION_ENABLED // "") | tostring) == "true")) | not)' \
+        <<< "$json" > /dev/null \
+      || err "[$label] prodplan: render production dengan PRODPLAN_ESB_BASE_URL staging + PRODPLAN_ODOO_PROVISION_ENABLED=true dilarang (docs/04 §30.17.11)"
+  fi
+  # §30.17.4 (R-S25): token ESB di memori proses -> tanpa core dump (compose merender core 0 sebagai 0 atau {})
+  jq -e '(.services.prodplan // null) as $w | $w == null
+         or ((($w.ulimits // {}).core // null) as $c
+             | $c != null and ($c == 0 or (($c | type) == "object" and ($c.soft // 0) == 0 and ($c.hard // 0) == 0
+                                           and ($c.single // 0) == 0)))' <<< "$json" > /dev/null \
+    || err "[$label] prodplan: ulimits core wajib 0 (tanpa core dump; token ESB pengguna di memori, docs/04 §30.17.4)"
+  jq -e '(.services["insight-web"] // null) as $w | $w == null
+         or ((([$w.secrets[]? | (.source // .)] | index("prodplan_assert_key")) == null)
+             and (($w.environment // {}) | has("PRODPLAN_URL") | not))
+         or ((($w.environment // {}).PRODPLAN_ASSERT_KEY_FILE == "/run/secrets/prodplan_assert_key")
+             and (($w.environment // {}).PRODPLAN_URL == "http://127.0.0.1:7443")
+             and ((($w.environment // {}).INSIGHT_PRODPLAN_ENABLED // "") | tostring | test("^(true|false)$")))' \
+      <<< "$json" > /dev/null \
+    || err "[$label] insight-web: overlay prodplan wajib PRODPLAN_URL=http://127.0.0.1:7443 (sidecar loopback), PRODPLAN_ASSERT_KEY_FILE=/run/secrets/prodplan_assert_key, INSIGHT_PRODPLAN_ENABLED boolean (docs/04 §30.3)"
+  #      (c) network persis §30.1
+  jq -e '(.networks["prodplan-db"] // null) == null
+         or ([.services | to_entries[] | select((.value.networks // {}) | has("prodplan-db")) | .key] | sort)
+            == ["postgres", "prodplan"]' <<< "$json" > /dev/null \
+    || err "[$label] network prodplan-db wajib beranggota persis postgres + prodplan (pg_hba samenet, L-252)"
+  # A1 §30.17.11/§30.17.15: prodplan-rpc beranggota tepat {odoo-rpc-gateway, prodplan}
+  jq -e '(.networks["prodplan-rpc"] // null) == null
+         or ([.services | to_entries[] | select((.value.networks // {}) | has("prodplan-rpc")) | .key] | sort)
+            == ["odoo-rpc-gateway", "prodplan"]' <<< "$json" > /dev/null \
+    || err "[$label] network prodplan-rpc wajib beranggota persis odoo-rpc-gateway + prodplan (docs/04 §30.17.11)"
+  for spec in "insight-plan:insight-web,prodplan,prometheus" "egress-prodplan:prodplan"; do
+    jq -e --arg n "${spec%%:*}" --arg ok "${spec#*:}" '[.services | to_entries[] | select((.value.networks // {}) | has($n)) | .key]
+           - ($ok | split(",")) | length == 0' <<< "$json" > /dev/null \
+      || err "[$label] network ${spec%%:*} dipakai service selain ${spec#*:} (docs/04 §30.1)"
+  done
+  for spec in prodplan-db insight-plan prodplan-rpc; do
+    jq -e --arg n "$spec" '(.networks[$n] // null) as $x | $x == null or ($x.internal == true)' <<< "$json" > /dev/null \
+      || err "[$label] network ${spec} wajib internal: true (docs/04 §30.1/§30.17.11)"
+  done
+  jq -e '(.networks["egress-prodplan"] // null) as $n | $n == null
+         or ((($n.driver_opts // {})["com.docker.network.bridge.enable_icc"] // "" | tostring) == "false")' \
+      <<< "$json" > /dev/null \
+    || err "[$label] network egress-prodplan wajib driver_opts com.docker.network.bridge.enable_icc=\"false\" (pola SEC-183)"
+  #      (d) hardening + tujuan prodplan
+  jq -e '(.services.prodplan // null) as $w | $w == null
+         or (((($w.networks // {}) | keys | sort)
+              | IN(["egress-prodplan", "insight-plan", "prodplan-db"],
+                   ["egress-prodplan", "insight-plan", "prodplan-db", "prodplan-rpc"]))
+             and ($w.read_only == true)
+             and ((($w.cap_drop // []) | index("ALL")) != null)
+             and ((($w.cap_add // []) | length) == 0)
+             and ((($w.ports // []) | length) == 0)
+             and (($w.profiles // []) == ["data"])
+             and ((($w.user // "") | tostring) | test("^[1-9][0-9]*(:[0-9]+)?$"))
+             and ((($w.labels // {}) | keys | map(select(startswith("traefik."))) | length) == 0)
+             and ((($w.environment // {}).PG_SSLMODE // "") == "verify-full")
+             and ((($w.environment // {}).PRODPLAN_ESB_BASE_URL // "")
+                  | IN("https://services.esb.co.id/core", "https://stg7.esb.co.id/core-stg"))
+             and ((($w.environment // {}).PRODPLAN_ENABLED // "") | tostring | test("^(true|false)$"))
+             and ((($w.environment // {}).PRODPLAN_WRITE_ENABLED // "") | tostring | test("^(true|false)$")))' \
+      <<< "$json" > /dev/null \
+    || err "[$label] prodplan: wajib hanya network prodplan-db+insight-plan+egress-prodplan (+prodplan-rpc overlay prodplan-odoo), read_only, cap_drop ALL tanpa cap_add, tanpa port/Traefik, profil data, user non-root uid, PG_SSLMODE verify-full, PRODPLAN_ESB_BASE_URL salah satu dari dua URL ESB, flag boolean (docs/04 §30.1/§30.3)"
+  #      (e) sidecar: namespace benar, CN/listen/target persis (tanpa --disable-authentication sudah dicek langkah 3)
+  jq -e '(.services["prodplan-tls"] // null) as $t | $t == null
+         or (($t.network_mode == "service:prodplan")
+             and (([$t.command[]? | select(startswith("--allow-cn=")) | ltrimstr("--allow-cn=")] | sort) == ["insight-web-pp", "prometheus"])
+             and ([$t.command[]? | select(startswith("--allow-uri=") or startswith("--allow-all") or startswith("--allow-ou=") or startswith("--allow-dns="))] | length == 0)
+             and ([$t.command[]? | select(. == "--listen=0.0.0.0:8443")] | length == 1)
+             and ([$t.command[]? | select(. == "--target=127.0.0.1:8080")] | length == 1))' <<< "$json" > /dev/null \
+    || err "[$label] prodplan-tls: wajib network_mode service:prodplan, --allow-cn persis insight-web-pp + prometheus, listen 0.0.0.0:8443 -> 127.0.0.1:8080 (docs/04 §30.1)"
+  jq -e '(.services["insight-web-pp-tls"] // null) as $t | $t == null
+         or (($t.network_mode == "service:insight-web")
+             and (([$t.command[]? | select(startswith("--verify-cn=")) | ltrimstr("--verify-cn=")]) == ["prodplan"])
+             and ([$t.command[]? | select(. == "--listen=127.0.0.1:7443")] | length == 1)
+             and ([$t.command[]? | select(. == "--target=prodplan:8443")] | length == 1)
+             and ([$t.command[]? | select(. == "--override-server-name=prodplan")] | length == 1))' <<< "$json" > /dev/null \
+    || err "[$label] insight-web-pp-tls: wajib network_mode service:insight-web, --verify-cn=prodplan, listen 127.0.0.1:7443 -> prodplan:8443, --override-server-name=prodplan (docs/04 §30.1)"
   # 6a) G21 (docs/04 §13.1 no. 3, L-61): kunci tanda tangan kebijakan poin WAJIB di-mount ke odoo (penanda tangan) DAN
   #     api-gateway (pemverifikasi) dengan env *_FILE yang cocok; di luar keduanya sudah ditolak loop di atas.
   local lp
@@ -812,7 +1013,7 @@ check_compose() {
       || err "[$label] api-gateway: EMAIL_SMTP_TLS_MODE wajib implicit|starttls (ADR-048, L-160)"
   fi
 
-  # 8) G41: kill switch ekstraksi ESB default MATI di render prod + overlay (aktivasi lewat .env/config, runbook esb-extract)
+  # 8) G41/G69: kill switch ekstraksi ESB (Core + OMS) default MATI di render prod + overlay (aktivasi lewat .env/config, runbook esb-extract)
   if [[ "$kind" == prod-esb || "$label" == prod-stack ]]; then
     jq -e '.services["esb-extract"] != null' <<< "$json" > /dev/null \
       || err "[$label] esb-extract tidak ter-render (overlay docker-compose.esb.yml / profil data)"
@@ -821,6 +1022,9 @@ check_compose() {
     # SEC-185: pagar --ignore-window di production default MATI
     jq -e '(.services["esb-extract"].environment.ESB_ALLOW_IGNORE_WINDOW // "") == "false"' <<< "$json" > /dev/null \
       || err "[$label] esb-extract: ESB_ALLOW_IGNORE_WINDOW harus diteruskan dengan default false di render prod (SEC-185)"
+    # G69: kill switch ESB OMS terpisah dari ESB_ENABLED, default MATI
+    jq -e '(.services["esb-extract"].environment.ESB_OMS_ENABLED // "") == "false"' <<< "$json" > /dev/null \
+      || err "[$label] esb-extract: ESB_OMS_ENABLED harus diteruskan dengan default false di render prod (docs/04 §33)"
     # SEC-180: render dari isi repo (CI menyalin .env.example -> .env) tidak boleh membawa username akun ESB. Di luar CI
     # .env lokal (gitignored) sah berisi username, jadi hanya peringatan; cek teks file repo ada di check_files.
     if ! jq -e '[(.services["esb-extract"].environment // {}) | to_entries[]
@@ -856,6 +1060,24 @@ check_compose() {
       jq -e --arg s "$svc" '(.services[$s].environment.WA_UNOFFICIAL_ENABLED // "") == "false"' <<< "$json" > /dev/null \
         || err "[$label] ${svc}: WA_UNOFFICIAL_ENABLED harus diteruskan dengan default false di render prod (ADR-044, docs/04 §28.10)"
     done
+  fi
+
+  # 11) G66 (docs/04 §30.3/§30.15): kill switch prodplan default MATI di render prod + overlay (aktivasi lewat .env/config)
+  #     A1 (§30.17.11/§30.17.15): render prod-prodplan-odoo / prod-stack juga PRODPLAN_ODOO_PROVISION_ENABLED=false
+  #     (env akun service lama sudah ditolak di 6b7 untuk semua render, menggantikan cek SEC-180 PRODPLAN_ESB_USER_*).
+  if [[ "$label" == prod-prodplan || "$label" == prod-prodplan-odoo || "$label" == prod-stack ]]; then
+    jq -e '.services.prodplan != null and .services["prodplan-tls"] != null and .services["insight-web-pp-tls"] != null' \
+        <<< "$json" > /dev/null \
+      || err "[$label] prodplan/prodplan-tls/insight-web-pp-tls tidak ter-render (overlay docker-compose.prodplan.yml / profil data)"
+    for ks in prodplan:PRODPLAN_ENABLED prodplan:PRODPLAN_WRITE_ENABLED insight-web:INSIGHT_PRODPLAN_ENABLED \
+              prodplan:PRODPLAN_ODOO_PROVISION_ENABLED; do
+      jq -e --arg s "${ks%%:*}" --arg k "${ks#*:}" '(.services[$s].environment[$k] // "") == "false"' <<< "$json" > /dev/null \
+        || err "[$label] ${ks%%:*}: ${ks#*:} harus diteruskan dengan default false di render prod (docs/04 §30.3/§30.17.11)"
+    done
+  fi
+  if [[ "$label" == prod-prodplan-odoo || "$label" == prod-stack ]]; then
+    jq -e '.networks["prodplan-rpc"] != null' <<< "$json" > /dev/null \
+      || err "[$label] network prodplan-rpc tidak ter-render (overlay docker-compose.prodplan-odoo.yml)"
   fi
 
   check_stack_identity "$label" "$json"
@@ -904,9 +1126,12 @@ check_stack_identity() {
   [[ -z "$bad" ]] \
     || err "[$label] router Traefik tanpa traefik.enable=true + traefik.docker.network=${stack}_<network bersama Traefik>: ${bad//$'\n'/ }"
 
-  # (d) pg_hba `samenet` = subnet interface postgres -> postgres HANYA di network data (least privilege)
-  jq -e '(.services.postgres == null) or (((.services.postgres.networks // {}) | keys) == ["data"])' <<< "$json" > /dev/null \
-    || err "[$label] postgres wajib hanya di network data (pg_hba.conf memakai samenet)"
+  # (d) pg_hba `samenet` = subnet interface postgres -> postgres HANYA di network data (least privilege).
+  #     Pengecualian tunggal G66 (docs/04 §30.1, L-252): data + prodplan-db, dan anggota prodplan-db persis
+  #     {postgres, prodplan} (dicek 6b7) -> perluasan samenet hanya menjangkau container prodplan.
+  jq -e '(.services.postgres == null)
+         or (((.services.postgres.networks // {}) | keys | sort) | IN(["data"], ["data", "prodplan-db"]))' <<< "$json" > /dev/null \
+    || err "[$label] postgres wajib hanya di network data (+ prodplan-db overlay G66) (pg_hba.conf memakai samenet)"
 
   # (e) alias scrape Prometheus hanya di network internal service pemiliknya
   local spec svc alias
@@ -996,15 +1221,30 @@ check_files() {
     || err "infra/odoo-rpc-gateway/haproxy.cfg: listener :8443 tanpa ssl + 'ca-file ... verify required' (mTLS)"
   grep -qE '^[[:space:]]*acl[[:space:]]+cn_bff[[:space:]]+ssl_c_s_dn\(CN\)[[:space:]]+-m[[:space:]]+str[[:space:]]+api-gateway$' "$hap" \
     || err "infra/odoo-rpc-gateway/haproxy.cfg: allowlist CN klien harus persis api-gateway"
-  # G44 (docs/04 §28.2) + G50 (§28.7): hanya tiga ACL CN (cn_bff = api-gateway, cn_forecast = forecast-worker,
-  # cn_segment = segment-worker), semuanya `-m str` (persis, bukan sub/beg/reg); CN lain = perubahan kontrak.
+  # G44 (docs/04 §28.2) + G50 (§28.7) + G66 A1 (§30.17.11): hanya empat ACL CN (cn_bff = api-gateway, cn_forecast =
+  # forecast-worker, cn_segment = segment-worker, cn_prodplan = prodplan-odoo), semuanya `-m str` (persis, bukan
+  # sub/beg/reg); CN lain = perubahan kontrak.
   local cn_acls
   cn_acls=$(grep -E '^[[:space:]]*acl[[:space:]]+[a-z_]+[[:space:]]+ssl_c_s_dn\(CN\)' "$hap" \
             | sed -E 's/^[[:space:]]*acl[[:space:]]+//; s/[[:space:]]+/ /g' | sort)
-  [[ "$cn_acls" == "$(printf '%s\n%s\n%s' 'cn_bff ssl_c_s_dn(CN) -m str api-gateway' \
+  [[ "$cn_acls" == "$(printf '%s\n%s\n%s\n%s' 'cn_bff ssl_c_s_dn(CN) -m str api-gateway' \
                        'cn_forecast ssl_c_s_dn(CN) -m str forecast-worker' \
-                       'cn_segment ssl_c_s_dn(CN) -m str segment-worker' | sort)" ]] \
-    || err "infra/odoo-rpc-gateway/haproxy.cfg: ACL CN klien hanya cn_bff=api-gateway, cn_forecast=forecast-worker, cn_segment=segment-worker (-m str), ditemukan: ${cn_acls//$'\n'/; }"
+                       'cn_segment ssl_c_s_dn(CN) -m str segment-worker' \
+                       'cn_prodplan ssl_c_s_dn(CN) -m str prodplan-odoo' | sort)" ]] \
+    || err "infra/odoo-rpc-gateway/haproxy.cfg: ACL CN klien hanya cn_bff=api-gateway, cn_forecast=forecast-worker, cn_segment=segment-worker, cn_prodplan=prodplan-odoo (-m str), ditemukan: ${cn_acls//$'\n'/; }"
+  # G66 A1 (§30.17.11/§30.17.15): CN prodplan-odoo HANYA p_esb_identity (satu path persis); path itu tidak di daftar lain;
+  # aturan deny path memuat `cn_prodplan !p_esb_identity`; batas body 16 KiB untuk CN itu.
+  { [[ "$(grep -cE '^[[:space:]]*acl[[:space:]]+p_esb_identity[[:space:]]' "$hap" || true)" == 1 ]] \
+      && grep -qE '^[[:space:]]*acl[[:space:]]+p_esb_identity[[:space:]]+path[[:space:]]+-m[[:space:]]+str[[:space:]]+/json/2/efn\.esb\.identity/efn_esb_provision$' "$hap"; } \
+    || err "infra/odoo-rpc-gateway/haproxy.cfg: p_esb_identity wajib tepat satu baris /json/2/efn.esb.identity/efn_esb_provision"
+  if grep -qE '^[[:space:]]*acl[[:space:]]+p_(allowed|forecast|segment|big_body)[[:space:]].*efn\.esb\.identity' "$hap"; then
+    err "infra/odoo-rpc-gateway/haproxy.cfg: path efn.esb.identity bocor ke CN lain (hanya p_esb_identity / CN prodplan-odoo)"
+  fi
+  grep -qE '^[[:space:]]*http-request[[:space:]]+deny[[:space:]].*\|\|[[:space:]]+cn_prodplan[[:space:]]+!p_esb_identity([[:space:]]|$)' "$hap" \
+    || err "infra/odoo-rpc-gateway/haproxy.cfg: aturan deny path tanpa 'cn_prodplan !p_esb_identity' (CN prodplan-odoo wajib dibatasi satu path)"
+  { grep -qE '^[[:space:]]*acl[[:space:]]+h_cl_pp_big[[:space:]]+req\.hdr_val\(content-length\)[[:space:]]+gt[[:space:]]+16384$' "$hap" \
+      && grep -qE '^[[:space:]]*http-request[[:space:]]+deny[[:space:]]+deny_status[[:space:]]+413[[:space:]].*cn_prodplan[[:space:]]+h_cl_pp_big' "$hap"; } \
+    || err "infra/odoo-rpc-gateway/haproxy.cfg: batas body CN prodplan-odoo 16 KiB (h_cl_pp_big) hilang (docs/04 §30.17.11)"
   # G50: path kampanye per CN - proposal_upsert HANYA di p_segment; claim/ack HANYA di p_allowed (BFF)
   grep -qE '^[[:space:]]*acl[[:space:]]+p_segment[[:space:]]+path[[:space:]]+-m[[:space:]]+str[[:space:]]+/json/2/efn\.campaign/efn_campaign_proposal_upsert$' "$hap" \
     || err "infra/odoo-rpc-gateway/haproxy.cfg: p_segment wajib persis /json/2/efn.campaign/efn_campaign_proposal_upsert"
@@ -1071,7 +1311,7 @@ check_stack_files() {
   grep -qE '^[[:space:]]+network:[[:space:]]*"@EFN_STACK@_internal"[[:space:]]*$' "$tf" \
     || err "infra/traefik/traefik.yml: providers.docker.network wajib \"@EFN_STACK@_internal\" (K25-06)"
   local body
-  local net_re='efn_(internal|edge|data|egress|cache|socket-proxy|objstore|insight-[a-z]+|esb|egress-esb|forecast-[a-z]+|segment-[a-z]+|rmq|wa-[a-z]+|mail)([^a-z_-]|$)'
+  local net_re='efn_(internal|edge|data|egress|cache|socket-proxy|objstore|insight-[a-z]+|login-ingress|esb|egress-esb|forecast-[a-z]+|segment-[a-z]+|rmq|wa-[a-z]+|mail|prodplan-db|prodplan-rpc|egress-prodplan)([^a-z_-]|$)'
   body="$(grep -vE "$COMMENT_RE" "$tf" || true)"
   if grep -qE "$net_re" <<< "$body"; then
     err "infra/traefik/traefik.yml: nama network tetap efn_* (pakai @EFN_STACK@_<network>)"
@@ -1088,6 +1328,9 @@ check_stack_files() {
   fi
   grep -qE '^hostssl[[:space:]]+[^[:space:]]+[[:space:]]+efn_odoo[[:space:]]+samenet[[:space:]]+scram-sha-256' "$hba" \
     || err "infra/postgres/pg_hba.conf: baris efn_odoo wajib hostssl ... samenet scram-sha-256"
+  # G66 (docs/04 §30.1): role efn_prodplan hanya ke DB efn_prodplan, TLS + SCRAM (sebelum baris reject)
+  grep -qE '^hostssl[[:space:]]+efn_prodplan[[:space:]]+efn_prodplan[[:space:]]+samenet[[:space:]]+scram-sha-256[[:space:]]*$' "$hba" \
+    || err "infra/postgres/pg_hba.conf: baris G66 wajib persis 'hostssl efn_prodplan efn_prodplan samenet scram-sha-256'"
   # SEC-G50-06 + K25-06: relay admin WA bind HANYA "${WA_RELAY_BIND_IP}:8443" (IP wa-ingress dari compose) + loopback
   # health; env tidak ada/kosong = .alert (start gagal), bukan bind semua interface.
   local rc="${ROOT_DIR}/infra/wa-egress/admin-relay.cfg" binds
@@ -1115,10 +1358,11 @@ check_esb_users() {
   for f in "$COMPOSE_DIR"/docker-compose*.yml "$COMPOSE_DIR/.env.example"; do
     [[ -f "$f" ]] && files+=("$f")
   done
+  # G66: PRODPLAN_ESB_USER_<BRAND> (prodplan, docs/04 §30.3) diperlakukan sama.
   for f in "${files[@]}"; do
     while IFS= read -r line; do
-      [[ "$line" =~ ^[0-9]+:[[:space:]]*-?[[:space:]]*(ESB_USER_[A-Za-z0-9_]+)[:=](.*)$ ]] || continue
-      key="${BASH_REMATCH[1]}"; val="${BASH_REMATCH[2]}"
+      [[ "$line" =~ ^[0-9]+:[[:space:]]*-?[[:space:]]*((PRODPLAN_)?ESB_USER_[A-Za-z0-9_]+)[:=](.*)$ ]] || continue
+      key="${BASH_REMATCH[1]}"; val="${BASH_REMATCH[3]}"
       val="${val%%[[:space:]]#*}"                       # buang komentar akhir baris
       val="${val#"${val%%[![:space:]]*}"}"              # trim kiri
       val="${val%"${val##*[![:space:]]}"}"              # trim kanan
@@ -1130,7 +1374,7 @@ check_esb_users() {
         [[ -z "$val" || "$val" == "$expect" ]] \
           || err "${f#"${ROOT_DIR}"/}: ${key} di-hardcode; wajib ${expect} (SEC-180, username ESB hanya di .env lokal)"
       fi
-    done < <(grep -nE '^[[:space:]]*-?[[:space:]]*ESB_USER_[A-Za-z0-9_]+[:=]' "$f" || true)
+    done < <(grep -nE '^[[:space:]]*-?[[:space:]]*(PRODPLAN_)?ESB_USER_[A-Za-z0-9_]+[:=]' "$f" || true)
   done
 
   # Pola disusun dari potongan agar file ini sendiri tidak cocok.
@@ -1184,16 +1428,26 @@ case "$MODE" in
       --profile migrate
     check_compose prod-migration -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.esb.yml \
       -f docker-compose.migration.yml --profile migrate
+    # G66 (docs/04 §30.15): overlay prodplan (postgres + network prodplan-db, insight-web + sidecar klien, egress ESB)
+    check_compose dev-prodplan -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.prodplan.yml
+    check_compose prod-prodplan -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.prodplan.yml
+    # G66 A1 (docs/04 §30.17.11): + overlay provisioning Odoo (network prodplan-rpc, API key + mTLS CN prodplan-odoo)
+    check_compose dev-prodplan-odoo -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.prodplan.yml \
+      -f docker-compose.prodplan-odoo.yml
+    check_compose prod-prodplan-odoo -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.prodplan.yml \
+      -f docker-compose.prodplan-odoo.yml
     # K25-06 (docs/runbooks/multi-env-local.md): stack bernama lain + subnet lain (gladi prod lokal di host yang rentang
     # 172.16-31-nya dipakai project lain) wajib lolos SEMUA aturan di atas + identitas stack. Overlay esb, forecast,
-    # segment, wa-unofficial (+ mail di dev) ikut agar semua network (oktet 0..21) ter-render.
+    # segment, wa-unofficial, prodplan, prodplan-odoo (+ mail di dev) ikut agar semua network (oktet 0..26) ter-render.
     CC_STACK=efn-prod CC_BASE=10.250
     check_compose prod-stack -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.local-edge.yml \
       -f docker-compose.esb.yml -f docker-compose.forecast.yml -f docker-compose.segment.yml \
-      -f docker-compose.wa-unofficial.yml --profile wa-unofficial
+      -f docker-compose.wa-unofficial.yml -f docker-compose.prodplan.yml -f docker-compose.prodplan-odoo.yml \
+      --profile wa-unofficial
     CC_STACK=efn-dev CC_BASE=10.252
     check_compose dev-stack -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.forecast.yml \
-      -f docker-compose.segment.yml -f docker-compose.wa-unofficial.yml --profile wa-unofficial
+      -f docker-compose.segment.yml -f docker-compose.wa-unofficial.yml -f docker-compose.prodplan.yml \
+      -f docker-compose.prodplan-odoo.yml --profile wa-unofficial
     CC_STACK="" CC_BASE=""
     check_files
     ;;

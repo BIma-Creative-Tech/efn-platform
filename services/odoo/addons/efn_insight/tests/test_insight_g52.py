@@ -167,6 +167,19 @@ class TestInsightG52(TransactionCase):
             moved.company_id = self.wtz
             moved.flush_recordset()
 
+    def test_g70_ok_branch_company_match(self):
+        # G70: akun ESB `ok` hanya untuk PT ber-kode OK; PT OK tidak menerima akun ESB lain.
+        ok_company = self.env["res.company"].create({"name": "PT Uji G52 OK", "efn_brand_code": "OK"})
+        branch = self.Branch.create(
+            {"company_id": ok_company.id, "esb_brand": "ok", "esb_branch_id": 9030, "name": "OK Uji"}
+        )
+        self.assertEqual(branch.esb_brand, "ok")
+        for company, brand in ((self.pb, "ok"), (ok_company, "pb")):
+            with self.subTest(company=company.efn_brand_code, brand=brand), self.assertRaises(ValidationError):
+                self.Branch.create(
+                    {"company_id": company.id, "esb_brand": brand, "esb_branch_id": 9031, "name": "salah PT"}
+                )
+
     def test_branch_id_range(self):
         for value in (0, -1):
             with self.subTest(value=value), self.assertRaises(ValidationError):

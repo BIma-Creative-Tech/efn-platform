@@ -1,5 +1,7 @@
 # Runbook: ekstraksi ESB Core → ClickHouse (`esb-extract`, G41)
 
+> G69: sumber kedua **ESB OMS** (penjualan level struk, POST-baca allowlist, kill switch `ESB_OMS_ENABLED`) → §10.
+
 Kontrak: `docs/04_SERVICE_CONTRACTS.md` §25 · Keputusan: `docs/decisions/ADR-040-integrasi-esb-core-datamart.md` (**Proposed**) · Kode: `services/esb-extract` (paket `efn_esb`) · Compose: `infra/compose/docker-compose.esb.yml` (overlay, profil `data`) · Skema: `infra/clickhouse/init/12-g41-esb.sql`, akses `infra/clickhouse/access/esb-access.sql`.
 
 ## 0. Ringkas
@@ -8,7 +10,7 @@ Kontrak: `docs/04_SERVICE_CONTRACTS.md` §25 · Keputusan: `docs/decisions/ADR-0
 |---|---|
 | Fungsi | Menarik data POS ESB (penjualan per baris menu, pembayaran harian, produksi CK, pengiriman, transfer, master) dari **ESB Core API produksi** `https://services.esb.co.id/core` ke ClickHouse (`efn_esb.*` raw + checkpoint, `efn_dwh.*esb*` mart). |
 | Arah | **Hanya baca** dari ESB: `GET` saja, kecuali `POST /auth/login`. Klien menolak method lain di level kode. |
-| Kredensial | Satu user API per brand. Username = env `ESB_USER_<BRAND>` yang diisi di `infra/compose/.env` lokal (gitignored) / config rilis, **tidak pernah di repo** (SEC-180); password = Docker secret `esb_core_password_<brand>`. ClickHouse: user `efn_esb` (secret `clickhouse_password_esb`, role `esb_writer`, SELECT/INSERT tabel ESB saja, tanpa DDL). |
+| Kredensial | Satu user API per brand. Username = env `ESB_USER_<BRAND>` yang diisi di `infra/compose/.env` lokal (gitignored) / config rilis, **tidak pernah di repo** (SEC-180); password = Docker secret `esb_core_password_<brand>`. ClickHouse: user `efn_esb` (secret `clickhouse_password_esb`, role `esb_writer`, SELECT/INSERT tabel ESB saja; tanpa CREATE/DROP TABLE; pengecualian tabel agregat Insight: TRUNCATE pada `efn_dwh.agg_esb_*_build`, ALTER DELETE (REPLACE/DROP PARTITION) pada `efn_dwh.agg_esb_*`, §6a). |
 | Jaringan | `esb` (internal: hanya `clickhouse` ↔ `esb-extract`) + `egress-esb` (internet, **khusus** `esb-extract`, `enable_icc=false`, subnet `172.30.8.0/24`; SEC-183). **Tidak** di network `data` (PostgreSQL/RabbitMQ) maupun `egress` bersama (BFF dll.). Allowlist host ESB ditegakkan aplikasi (§9). |
 | Kill switch | `ESB_ENABLED=false` (default) → proses idle, tidak memanggil ESB maupun ClickHouse. |
 | Data pribadi | Tidak menarik customer/member. Supplier hanya kode, nama perusahaan, status. `salesNum` = ID transaksi (bukan PII). Raw JSON di `efn_esb.raw_doc` TTL 36 bulan. |
@@ -122,6 +124,103 @@ Perkiraan durasi (hitung ulang dengan angka nyata dari `extract_run`): panggilan
 
 Jangan menjalankan loop `run` dan `backfill` untuk brand yang sama bersamaan (lihat "Satu proses per brand" di atas). Penulisan tetap idempoten (ReplacingMergeTree + checkpoint), tetapi aturan ini soal beban ke server klien, bukan konsistensi data. Bila 429 muncul (§7), turunkan rate dulu.
 
+### 5a. G65 — histori pembelian & stok awal (PB, docs/04 §27.13)
+
+Prasyarat: `clickhouse-init` sudah dijalankan ulang dengan `23-g65-esb-purchase-stock.sql` (tabel `fact_esb_purchase_line`, `fact_esb_stock_opening`, kolom `dim_esb_supplier.supplier_id`, view `v_esb_g65_quality`).
+
+1. **`purchase_line` (harian, default mati).** Backfill 24 bulan ±1,5–2,2 rb GET (±15–20 menit), satu malam:
+   ```bash
+   $DC run -d --name efn-esb-backfill-pb-po esb-extract \
+     python -m efn_esb backfill --brand pb --from 2024-12-01 --to <kemarin> --entity purchase_line
+   ```
+   Bila `dim_esb_supplier` belum punya `supplier_id > 0`, proses otomatis menarik `master` sekali dulu. Agar ikut loop harian: tambahkan `purchase_line` ke `ESB_ENTITIES` (opsional). Status PO yang berubah > 7 hari (Receiving → Finished) **wajib** ditangkap ulang dengan `--force` bulanan dan **sekali tepat sebelum export cutover** (L-114).
+2. **`stock_opening` (snapshot per cabang, setelah freeze ESB).** `--date` = **tanggal cutover** (bukan cutover − 1), wajib eksplisit; tanpa `--allow-unverified`. ±477 GET ≈ 4–8 menit untuk PB:
+   ```bash
+   $DC run --rm esb-extract python -m efn_esb snapshot --brand pb --entity stock_opening --date 2026-12-01
+   ```
+   Exit 1 / `status=partial` = ada cabang gagal (cabang lain tetap tersimpan); jalankan ulang perintah yang sama. Dry-run boleh tanggal uji lebih awal (mis. 2026-11-25).
+3. Cek:
+   ```sql
+   SELECT * FROM efn_dwh.v_esb_g65_quality;   -- purchase_unmapped (map_source name/none), stock_opening_missing_branch
+   SELECT map_source, count() FROM efn_dwh.fact_esb_purchase_line FINAL WHERE brand = 'pb' GROUP BY map_source;
+   SELECT countIf(supplier_id > 0), count() FROM efn_dwh.dim_esb_supplier FINAL WHERE brand = 'pb';
+   ```
+   `v_esb_g65_quality` hanya terbaca admin/`efn_mig` (tabel G65 tidak di-grant ke Metabase/Insight, L-258).
+
+### 5b. G68 — laba rugi outlet, waste & pemakaian internal, fill rate (PB, docs/04 §32)
+
+(Semula G67 / §31; dinomori ulang G68 saat merge #165 — "G67" = margin bahan, §6b.) Prasyarat: `clickhouse-init`
+dijalankan ulang dengan `25-g68-esb-pl-waste-fillrate.sql` + access terbaru (5 tabel, view `v_esb_*` G68, grant
+`esb_writer`/`efn_insight_definer`, policy ESB = 25 termasuk 3 view margin bahan). Semua GET (tanpa tulis ESB, tanpa
+`services/prodplan`). Entitas opt-in: default `ESB_ENTITIES` tidak berubah. Satu brand per proses (aturan §5 berlaku);
+selama backfill PB berjalan, keluarkan `pb` dari loop `run` atau turunkan `ESB_RATE_PER_SEC` keduanya ke `1.0`.
+
+Rentang 24 bulan PB: `--from 2024-12-01 --to <kemarin WIB>` (`--to` wajib < hari ini). Urutan (§32.1.6):
+
+| Malam | Perintah | GET ≈ | Durasi ≈ |
+|---|---|---|---|
+| 0 (kapan saja, tanpa ESB) | `retransform --entity delivery_ref` 24 bulan | 0 | menit |
+| 1 | `backfill --entity profit_loss` lalu `--entity item_journal` | 126 + 16 rb | ±2,5 jam |
+| 1–2 | `backfill --entity transfer_request` (resumable, lanjut malam berikut) | 45 rb | ±6,2 jam |
+| 2 | `backfill --entity delivery --entity delivery_ref --force` hanya hari `raw_missing` | kecil | — |
+
+```bash
+# Malam 0: isi fact_esb_delivery_ref_line dari raw_doc goods-delivery G41 -- TANPA login/panggilan ESB, boleh di luar
+# jendela. Keluaran mencetak hari raw_missing (nomor dokumen dipakai ulang ESB / detail hilang) -> malam 2.
+$DC run --rm esb-extract \
+  python -m efn_esb retransform --brand pb --entity delivery_ref --from 2024-12-01 --to <kemarin>
+
+# Malam 1 (22:00-05:00 WIB): P&L per cabang x tahun (semua tipe cabang + nonaktif bila
+# ESB_BACKFILL_INCLUDE_INACTIVE=true) + total brand, lalu jurnal item (detail per dokumen).
+# PENTING (satu proses per brand, §5): tiga perintah `run -d` di bawah JANGAN berjalan bersamaan -- masing-masing punya token
+# bucket sendiri sehingga beban ke ESB berlipat. Jalankan SATU per satu; mulai berikutnya setelah `docker ps` tidak lagi
+# menampilkan container sebelumnya (log: `backfill brand=pb status=ok`). Alternatif: satu proses dengan beberapa
+# `--entity` (mis. `--entity profit_loss --entity item_journal`).
+$DC run -d --name efn-esb-backfill-pb-pl esb-extract \
+  python -m efn_esb backfill --brand pb --from 2024-12-01 --to <kemarin> --entity profit_loss
+$DC run -d --name efn-esb-backfill-pb-ij esb-extract \
+  python -m efn_esb backfill --brand pb --from 2024-12-01 --to <kemarin> --entity item_journal
+
+# Malam 1-2: transfer request (±45 rb GET). Berhenti sendiri saat jendela tutup (status=window_closed); jalankan ulang
+# perintah yang SAMA malam berikutnya (slice ber-checkpoint dilewati).
+$DC run -d --name efn-esb-backfill-pb-gtr esb-extract \
+  python -m efn_esb backfill --brand pb --from 2024-12-01 --to <kemarin> --entity transfer_request
+
+# Malam 2: hanya hari raw_missing dari malam 0 (satu perintah per rentang hari).
+$DC run --rm esb-extract python -m efn_esb backfill --brand pb --from <hari> --to <hari> \
+  --entity delivery --entity delivery_ref --force
+```
+
+`delivery_ref` tanpa `delivery` ditolak `backfill` (exit 2): itu turunan tanpa GET sendiri; isi dari raw lewat
+`retransform`. `retransform` entitas lain → exit 2 "tidak didukung".
+
+Sebelum mengaktifkan `delivery_ref` harian, ulangi `retransform --entity delivery_ref` untuk rentang malam 0 sampai kemarin
+(hari setelah malam 0 tidak punya checkpoint `delivery_ref`; gap-fill harian hanya melihat checkpoint `delivery`, dan hari tanpa
+checkpoint dibaca fill rate sebagai "tidak ada kiriman" sehingga rasio terlihat terlalu rendah).
+
+Sesudah backfill, harian: tambahkan `profit_loss,item_journal,transfer_request,delivery_ref` ke `ESB_ENTITIES`
+(beban PB ±210 GET/hari). `profit_loss` ditarik sekali/hari setelah `ESB_SALES_READY_HOUR_WIB` untuk tahun yang memuat
+`ESB_PL_REFRESH_MONTHS` (default 2) bulan terakhir. Jadwal ulang paksa (jendela malam):
+
+- tiap awal bulan: `backfill --force` 35 hari terakhir untuk `item_journal` dan `transfer_request` (jurnal susulan/void
+  > 7 hari);
+- hari kerja ke-10 bulan berikut (penutupan buku, Q-ESB33): `backfill --force --entity profit_loss` dengan `--from`
+  1 Januari tahun lalu dan `--to` kemarin (±84 GET).
+
+Cek setelah backfill (laporkan ke lead untuk mengisi konstanta status, §32.13):
+
+```sql
+SELECT * FROM efn_dwh.v_esb_g68_quality ORDER BY check_name, item;   -- admin/lead saja
+SELECT status_id, status_name, count() FROM efn_dwh.fact_esb_transfer_request_line FINAL WHERE brand = 'pb'
+GROUP BY status_id, status_name ORDER BY count() DESC;                 -- isi GTR_COUNTED_STATUS (sementara 3, 6)
+SELECT status_name, count() FROM efn_dwh.fact_esb_item_journal_line FINAL WHERE brand = 'pb'
+GROUP BY status_name ORDER BY count() DESC;                            -- isi ITEM_JOURNAL_COUNTED_STATUS
+SELECT entity, first_day, last_day, days FROM efn_dwh.v_esb_coverage WHERE brand = 'pb';
+SELECT min(period_month), max(period_month) FROM efn_dwh.v_esb_pl_monthly WHERE brand = 'pb';
+```
+
+Uji perilaku view (fixture sintetis, ClickHouse 24.8): `services/esb-extract/tests/clickhouse/g68_views_harness.sh`.
+
 ## 6. Memantau
 
 ```bash
@@ -148,6 +247,144 @@ Sinyal yang perlu ditindaklanjuti:
 | Umur data penjualan > 1 hari setelah 06:00 WIB | incremental H-1 gagal | §7, lalu ulangi `backfill --from <tgl> --to <tgl>` |
 
 Belum ada alert Prometheus untuk ESB (service tanpa endpoint metrik). Usulan G42: metrik kesegaran per brand dari `v_esb_data_quality` → alert `EfnEsbExtractStale` (warning, > 26 jam) — dicatat di laporan devsecops G41.
+
+## 6a. Tabel agregat Insight (`refresh-aggregates`, 22 Nov 2026)
+
+Halaman Insight `v_esb_sales_branch_daily`, `v_esb_sales_daily`, `v_esb_flow_daily` membaca **tabel** `efn_dwh.agg_esb_sales_branch_daily`, `agg_esb_sales_daily`, `agg_esb_flow_daily` (skema `infra/clickhouse/init/20-esb-aggregates.sql`), bukan lagi view yang dihitung ulang setiap query (galat 159/241 setelah data 1 tahun). View `efn_dwh.v_esb_*` asli tetap ada dan menjadi sumber refresh. Row policy `efn_insight_scope` tetap pada view `efn_insight.*` (tidak berubah).
+
+Bauran menu (`efn_insight.v_esb_menu_mix`) membaca `efn_dwh.v_esb_menu_mix_agg` (badan sama dengan `v_esb_menu_mix`, di atas `agg_esb_sales_daily`).
+
+Agg **dan** build permanen `<agg>_build` dibuat `clickhouse-init` (admin; MergeTree, `storage_policy = 'encrypted'`); esb-extract **tidak** punya CREATE/DROP TABLE (review SEC-AG-01). Refresh per bulan kalender: cek kunci → `TRUNCATE` build → `INSERT` bulan itu dari view → pagar penyusutan → cek kunci → `ALTER TABLE agg REPLACE PARTITION ID '<yyyymm>' FROM build` → heartbeat kunci; lalu `DROP PARTITION` untuk bulan agg yang tidak ada lagi di sumber. **Atomik per bulan, tidak atomik lintas bulan**: selama refresh (±12 dtk untuk 1 tahun PB) sebagian bulan sudah baru dan sebagian masih lama; bila refresh gagal di tengah, bulan yang sudah diganti tetap baru dan sisanya tetap isi lama.
+
+**Pagar penyusutan (SEC-AG-03).** Bulan yang hasil barunya 0 baris padahal agg berisi, turun > 50%, atau bulan agg yang tidak ada lagi di rentang sumber **dilewati**; agregat berstatus `error` dengan `error = shrink <yyyymm,...>` (Insight tetap membaca isi lama bulan itu). Penyebab umum: checkpoint/fakta belum lengkap setelah restore DR, `CH_RAW_DATABASE` salah, data sumber benar-benar dihapus. Bila penyusutan memang disengaja (data sumber dikoreksi/dihapus): `... refresh-aggregates --allow-shrink` (manual saja; loop `run`/`backfill` tidak pernah memakai flag ini).
+
+**Kunci (SEC-AG-02).** `efn_esb.aggregate_refresh_lock`: satu refresh pada satu waktu. Pemegang = run yang belum melepas kunci dan heartbeat terakhirnya < 15 menit (heartbeat tiap bulan selesai). Proses mati → kunci basi sendiri setelah 15 menit lalu boleh diambil alih. Pemegang dicek ulang sebelum setiap TRUNCATE/REPLACE/DROP PARTITION; kehilangan kunci → berhenti tanpa menulis (`error = lock_lost`).
+
+| Kapan | Siapa |
+|---|---|
+| Akhir setiap siklus `run` yang menulis slice `sales`/`fin_sold`/`production`/`delivery`/`transfer`/`master` | otomatis (gagal = log `ERROR aggregate=... status=error`, dicoba lagi siklus berikutnya; ekstraksi tidak terpengaruh) |
+| Akhir `backfill` yang menulis slice | otomatis (exit code backfill tidak berubah; baris `refresh-aggregates status=gagal` → jalankan manual) |
+| **Setelah deploy pertama** skema ini (tabel awalnya KOSONG → halaman Insight kosong) | **manual, wajib** |
+| Setelah menyalin data ESB dari DR / mesin lain (`INSERT ... SELECT` / restore ke tabel fakta) | **manual, wajib** |
+| Setelah `clickhouse-init` membuat ulang agg/build (log `tabel agregat Insight dibuat ulang`: kolom view sumber berubah) | **manual, wajib** |
+| Setelah pemulihan tabel agg (lihat di bawah) | **manual, wajib** |
+
+```bash
+# Manual (hanya ClickHouse, tidak memanggil ESB; jalan juga dengan ESB_ENABLED=false). Exit 0 = semua ok.
+$DC run --rm --no-deps esb-extract python -m efn_esb refresh-aggregates
+# Penyusutan disengaja (data sumber dikoreksi/dihapus) -- lihat pagar penyusutan di atas
+$DC run --rm --no-deps esb-extract python -m efn_esb refresh-aggregates --allow-shrink
+```
+
+Log per agregat: `aggregate=<nama> status=ok|busy|error rows=<n> months=<n> seconds=<n>` (tanpa isi data). `busy` = refresh lain memegang kunci (mis. loop `run`); tunggu (maks 15 menit bila proses itu mati) lalu ulangi. `error=shrink ...` → pagar penyusutan; `error=lock_lost` → proses lain mengambil alih kunci; `error=<Kelas> code=<n>` → galat ClickHouse (mis. 159 timeout, 241 memori, 497 hak akses).
+
+**Pemulihan bila tabel agg hilang / kosong / rusak (SEC-AG-05).** Gejala: halaman Insight galat `UNKNOWN_TABLE` (60) atau kosong, `refresh-aggregates` gagal `code=60`, atau `clickhouse-init` gagal dengan `tabel agregat Insight hilang / bukan MergeTree+encrypted`.
+
+1. Bila init gagal karena engine/policy: hapus tabel yang disebut (admin): `chq <<< "DROP TABLE IF EXISTS efn_dwh.<tabel> SYNC"`; hak tulis esb_writer pada tabel itu sudah dicabut otomatis dan dipasang ulang oleh init berikutnya.
+2. `$DC up -d --force-recreate clickhouse-init` → log berakhir `... diterapkan`, exit 0 (membuat ulang agg/build kosong, MergeTree + encrypted).
+3. `$DC run --rm --no-deps esb-extract python -m efn_esb refresh-aggregates` → exit 0. (Agg kosong bukan penyusutan; `--allow-shrink` tidak perlu.)
+4. Verifikasi di bawah + `SELECT name, engine, storage_policy FROM system.tables WHERE database = 'efn_dwh' AND name LIKE 'agg_esb_%'` (6 baris, `MergeTree`, `encrypted`).
+
+**Kesegaran** (kapan terakhir dibangun):
+
+```bash
+chq <<'SQL'
+SELECT name, max(finished_at) AS last_ok, argMax(rows, finished_at) AS rows
+FROM efn_esb.aggregate_refresh WHERE status = 'ok' GROUP BY name ORDER BY name;
+SELECT name, status, finished_at, error FROM efn_esb.aggregate_refresh ORDER BY finished_at DESC LIMIT 10;
+SQL
+```
+
+**Verifikasi setelah refresh** (angka per bulan view sumber = tabel agregat; jalankan sebagai admin, berat untuk view → satu bulan per baris lewat `WHERE`, mulai dari bulan terbaru):
+
+```bash
+chq <<'SQL'
+-- 1) Jumlah agregat per bulan (cepat)
+SELECT toStartOfMonth(sales_date) AS m, sum(net) AS net, sum(trx_count) AS trx, count() AS rows
+FROM efn_dwh.agg_esb_sales_branch_daily GROUP BY m ORDER BY m;
+-- 2) Bandingkan satu bulan dengan view sumber (ulangi per bulan; selisih harus 0)
+SELECT 'branch' AS t,
+  (SELECT sum(net) FROM efn_dwh.v_esb_sales_branch_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31')
+- (SELECT sum(net) FROM efn_dwh.agg_esb_sales_branch_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31') AS d_net,
+  (SELECT sum(trx_count) FROM efn_dwh.v_esb_sales_branch_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31')
+- (SELECT sum(trx_count) FROM efn_dwh.agg_esb_sales_branch_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31') AS d_trx;
+SELECT 'sales' AS t,
+  (SELECT sum(net) FROM efn_dwh.v_esb_sales_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31')
+- (SELECT sum(net) FROM efn_dwh.agg_esb_sales_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31') AS d_net,
+  (SELECT count() FROM efn_dwh.v_esb_sales_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31')
+- (SELECT count() FROM efn_dwh.agg_esb_sales_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31') AS d_rows;
+SELECT 'flow' AS t,
+  (SELECT sum(sold) + sum(ck_prod) + sum(ck_out) FROM efn_dwh.v_esb_flow_daily WHERE day BETWEEN '2026-11-01' AND '2026-11-30')
+- (SELECT sum(sold) + sum(ck_prod) + sum(ck_out) FROM efn_dwh.agg_esb_flow_daily WHERE day BETWEEN '2026-11-01' AND '2026-11-30') AS d_qty;
+-- 3) Filter tanggal terdorong ke fakta (partisi): "Parts" terpilih harus jauh lebih kecil dari total
+EXPLAIN indexes = 1 SELECT count() FROM efn_dwh.v_esb_sales_daily WHERE sales_date BETWEEN '2026-10-01' AND '2026-10-31';
+SQL
+```
+
+Selisih kecil boleh terjadi bila ekstraksi menulis slice baru di antara refresh dan query verifikasi (agregat = potret saat refresh; refresh berikutnya menyusul).
+
+**Perubahan skema/sumber.** Kolom view sumber berubah (CREATE OR REPLACE VIEW di init) → `clickhouse-init` membandingkan kolom (urutan, nama, tipe) agg/build dengan view, menghapus keduanya dan membuat ulang kosong dengan kolom baru (admin, bukan esb-extract) → jalankan `refresh-aggregates`. Wrapper `efn_insight.*` di `insight-access.sql` hanya ikut berubah bila kolom keluarannya berubah. Mengubah ORDER BY/partisi: ubah `efn_esb/aggregates.py` `table_definition` **dan** `20-esb-aggregates.sql` bersamaan (diuji sama persis); tabel lama tidak berubah oleh CREATE IF NOT EXISTS → hapus agg + build manual (admin) sebelum `clickhouse-init`, lalu refresh.
+
+## 6b. Margin bahan (`refresh-margin`, G67, docs/04 §31)
+
+Halaman Insight `/margin-bahan` (persona `exec`) membaca `efn_insight.v_esb_ing_price_monthly`, `v_esb_menu_cost_monthly`, `v_esb_ing_group_monthly` (DEFINER, row policy kelas PT) di atas view `efn_dwh.v_esb_*` = **versi refresh terakhir per brand** dari tabel `efn_dwh.mart_esb_*` (`infra/clickhouse/init/24-margin-bahan.sql`; MergeTree, `storage_policy = 'encrypted'`, TTL 60 hari). Penulis tunggal: esb-extract (`efn_esb/margin.py`), role esb_writer `SELECT, INSERT` saja. Algoritme: README esb-extract + docstring `margin.py` (§31.2 langkah 1–6). Harga beli & biaya resep = data komersial sensitif (L-260): tidak di-grant ke Metabase/text2sql/forecast/mig/segment.
+
+**Env** (overlay `docker-compose.esb.yml`, nilai di `.env`):
+
+| Env | Default | Catatan |
+|---|---|---|
+| `ESB_MARGIN_BRANDS` | kosong = **fitur mati** | efn-prod: `pb` (L-259). Brand wajib ada di `ESB_BRANDS`; `ESB_ENTITIES` wajib memuat `purchase_line` (harga PO harian, §5a) — jika tidak, `run` gagal start dengan pesan jelas |
+| `ESB_MARGIN_MONTHS` | `13` | jendela = N bulan kalender **penuh** terakhir (2..24); PO dimuat 3 bulan lebih awal untuk rata-rata bergulir |
+| `ESB_MARGIN_WEEKDAY` / `ESB_MARGIN_HOUR_WIB` | `0` (Senin) / `2` | jadwal mingguan (L-261) |
+
+**Jadwal (otomatis, loop `run`).** Di akhir setiap siklus, untuk setiap brand margin: bila hari WIB = `ESB_MARGIN_WEEKDAY`, jam WIB ≥ `ESB_MARGIN_HOUR_WIB`, dan refresh `ok` terakhir > 6 hari → (1) `snapshot --entity bom_detail` brand itu (±1 GET per BOM aktif; PB ±1.700 GET ≈ 15 menit pada 2 req/dtk, anggaran `ESB_BACKFILL_MAX_CALLS`), (2) hitung, (3) INSERT versi baru. Paling banyak satu percobaan per brand per hari WIB (gagal → minggu depan atau manual). Snapshot tidak `ok` → catatan `error=snapshot_<status>` dan **tidak** dihitung (resep basi tidak dipakai diam-diam). Brand `auth_suspended` dilewati. Apa pun yang gagal hanya dicatat; ekstraksi harian tidak terpengaruh.
+
+**Refresh manual** (hanya ClickHouse, tidak memanggil ESB, jalan juga dengan `ESB_ENABLED=false`; memakai resep snapshot terakhir yang ada):
+
+```bash
+# Refresh pertama setelah deploy skema 24 (tabel awalnya KOSONG -> halaman kosong). Resep dulu bila belum pernah:
+$DC run --rm esb-extract python -m efn_esb snapshot --brand pb --entity bom_detail
+$DC run --rm --no-deps esb-extract python -m efn_esb refresh-margin --brand pb     # satu brand
+$DC run --rm --no-deps esb-extract python -m efn_esb refresh-margin                # semua ESB_MARGIN_BRANDS
+```
+
+Exit 0 = semua `ok`; 1 = ada `error`/`busy`; 2 = env tidak sah. Log: `margin=margin_<brand> status=ok|busy|error rows=<n> months=<n> seconds=<n>` (tanpa isi data). Arti `error`:
+
+| `error` | Penyebab | Tindakan |
+|---|---|---|
+| `no_company` | brand tanpa cabang aktif ber-PT di `dim_esb_branch` | cek entitas `branch` / `ESB_BRANDS` |
+| `no_bom` | belum ada snapshot `bom_detail` brand itu | `snapshot --brand <b> --entity bom_detail`, lalu ulangi |
+| `no_purchase` | tidak ada baris PO ber-checkpoint di jendela | aktifkan `purchase_line` + backfill (§5a) |
+| `no_sales` | tidak ada penjualan menu di jendela | cek `agg_esb_sales_daily` / `refresh-aggregates` (§6a) |
+| `snapshot_<status>` | snapshot mingguan gagal (`partial`, `auth_failed`, `limit`, `error`) | lihat §7; lalu snapshot + `refresh-margin` manual |
+| `busy` | refresh lain (margin / `refresh-aggregates`) memegang kunci | tunggu (maks 15 menit bila proses itu mati), ulangi |
+| `lock_lost` / `<Kelas> code=<n>` | kunci diambil alih / galat ClickHouse (159 timeout, 241 memori, 497 hak) | ulangi; 497 → cek grant `esb-access.sql` |
+
+**Kesegaran & verifikasi** (admin):
+
+```bash
+chq <<'SQL'
+SELECT name, status, finished_at, rows, error FROM efn_esb.aggregate_refresh
+WHERE startsWith(name, 'margin_') ORDER BY finished_at DESC LIMIT 10;
+-- Versi yang tampil di Insight per brand + jumlah baris per tabel
+SELECT brand, max(_version) AS v, count() FROM efn_dwh.mart_esb_menu_cost_monthly GROUP BY brand;
+SELECT 'price', count() FROM efn_dwh.v_esb_ing_price_monthly UNION ALL
+SELECT 'menu', count() FROM efn_dwh.v_esb_menu_cost_monthly UNION ALL
+SELECT 'group', count() FROM efn_dwh.v_esb_ing_group_monthly;
+-- Cakupan: porsi COGS ESB dari menu ber-BOM per bulan (target tinggi; rendah = nama BOM Menu tidak cocok menu jual)
+SELECT month, sumIf(cogs, bom_matched = 1) / sum(cogs) AS cogs_cov, avgIf(leaf_coverage, bom_matched = 1) AS leaf_cov
+FROM efn_dwh.v_esb_menu_cost_monthly WHERE brand = 'pb' GROUP BY month ORDER BY month;
+-- Menu terlaris tanpa BOM (cek normalisasi nama ' T' / 'KIOSK - ')
+SELECT menu_name, sum(qty) AS q FROM efn_dwh.v_esb_menu_cost_monthly
+WHERE brand = 'pb' AND bom_matched = 0 GROUP BY menu_name ORDER BY q DESC LIMIT 20;
+SQL
+```
+
+**Pemulihan.**
+- Tabel `mart_esb_*` hilang / bukan MergeTree+encrypted → `clickhouse-init` GAGAL (`tabel agregat Insight hilang / bukan MergeTree+encrypted`, hak esb_writer pada tabel itu dicabut): admin `DROP TABLE IF EXISTS efn_dwh.<tabel> SYNC` → `$DC up -d --force-recreate clickhouse-init` → `refresh-margin`.
+- Angka salah setelah koreksi data sumber (PO/BOM dibetulkan di ESB): backfill/snapshot ulang sumbernya, lalu `refresh-margin` (versi baru menggantikan tampilan; versi lama terbuang sendiri setelah 60 hari). Tidak ada `ALTER DELETE`/`TRUNCATE` dari esb-extract; penghapusan versi tertentu (mis. versi salah yang terlanjur tampil dan tidak bisa segera diganti) = admin: `ALTER TABLE efn_dwh.mart_esb_<t> DELETE WHERE brand = 'pb' AND _version = '<v>'` pada ketiga tabel.
+- Refresh gagal di tengah INSERT (jarang; satu INSERT per tabel): versi terakhir ketiga tabel bisa berbeda sampai refresh `ok` berikutnya — jalankan `refresh-margin` manual.
+- Tidak ada refresh `ok` > 60 hari → TTL membuang semua versi, halaman kosong (sengaja, bukan data basi): jalankan `refresh-margin`.
 
 ## 7. ESB menolak permintaan
 
@@ -178,3 +415,99 @@ Belum ada alert Prometheus untuk ESB (service tanpa endpoint metrik). Usulan G42
 | Hapus total | `$DC rm -sf esb-extract`; data ClickHouse tetap (hapus mart/raw hanya dengan keputusan pemilik data; `raw_doc` habis sendiri oleh TTL 36 bulan). |
 
 **Sisa risiko jaringan:** network `egress-esb` hanya berisi `esb-extract` dengan `enable_icc=false` (SEC-183), jadi tidak ada jalur L3 langsung ke BFF atau service lain di `egress` bersama. Namun Docker tetap tidak membatasi **tujuan internet**: bila proses `esb-extract` disusupi, ia bisa menghubungi host internet lain. Mitigasi saat ini = allowlist host di klien (`ESB_BASE_URL` tetap, https saja, tanpa redirect lintas host, tanpa proxy env), container non-root/read-only tanpa capability, kredensial ClickHouse minimum, dan tidak berada di network `data`. Allowlist di tingkat jaringan (nftables subnet `172.30.8.0/24` → IP `services.esb.co.id`:443, atau egress proxy) belum ada untuk service mana pun (sama dengan 9router/WhatsApp); subnet khusus ini membuat aturan per service tersebut mudah ditambahkan nanti.
+
+## 10. G69 — sumber kedua ESB OMS (penjualan level struk)
+
+Kontrak: amandemen ADR-040 §6c, `docs/04_SERVICE_CONTRACTS.md` §33. ESB OMS (`https://esbcore.co.id/external/general/*`) memberi penjualan per **struk** (jam masuk/keluar, kanal/visit purpose, pax, promo, pembayaran, baris menu dengan `menuCode`) yang tidak ada di ESB Core. Produksi tetap dari Core (§5). Brand awal: **PB saja**.
+
+| Hal | Nilai |
+|---|---|
+| Arah | **POST-baca** saja, allowlist path persis: `get-branch`, `get-visit-purpose`, `get-payment-method`, `sales-branch-summary`, `sales-head` (query hanya `page`). GET, `push/*`, `sales-data`, `create-*`, `update-*`, host lain → ditolak kode (`MethodNotAllowed`). Redirect tidak diikuti. Klien Core tidak berubah (GET-only). |
+| Kredensial | `Authorization: Basic` dengan `ESB_USER_<BRAND>` + secret `esb_core_password_<brand>` yang **sama** dengan Core (tidak ada secret baru, tidak ada login JWT → sesi Core tidak terputus). Rotasi password brand (§8) otomatis berlaku untuk OMS. |
+| URL | `ESB_OMS_BASE_URL=https://esbcore.co.id` **tetap di overlay** (bukan dari `.env`); `scripts/check-encryption.sh` gagal bila bukan persis nilai itu atau bila service lain memegang `ESB_OMS_*`. |
+| Kill switch | `ESB_OMS_ENABLED=false` (default), **terpisah** dari `ESB_ENABLED`: `ESB_OMS_ENABLED` mengatur tarikan OMS, `ESB_ENABLED` mengatur tarikan Core. Mematikan satu tidak mematikan yang lain (perilaku persis bila `ESB_ENABLED=false` + `ESB_OMS_ENABLED=true`: lihat README `services/esb-extract`). |
+| Data pribadi / kartu | Dibuang sebelum raw & mart: `memberID/memberCode/memberName` (hanya `has_member`), `cardNumber`, `accountName`, `verificationCode`, `voucherCode`, `notes`, `cancelNotes`, `additionalInfo`, `createdBy`, `editedBy`, `selfOrderID`. |
+| Jaringan | Sama dengan Core: `esb` + `egress-esb` (§9). |
+
+**Env** (overlay `docker-compose.esb.yml`, nilai di `.env`):
+
+| Env | Default | Catatan |
+|---|---|---|
+| `ESB_OMS_ENABLED` | `false` | kill switch OMS |
+| `ESB_OMS_BRANDS` | `pb` | wajib subset `ESB_BRANDS` |
+| `ESB_OMS_RATE_PER_SEC` | `2.0` | token bucket per brand, terpisah dari bucket Core (beban total ke ESB = Core + OMS) |
+| `ESB_OMS_INTERVAL_SECONDS` | `900` | tarik ulang hari ini (slice diganti utuh) |
+| `ESB_OMS_INTRADAY_HOURS` | `07-23` | jam WIB tarikan intraday |
+| `ESB_OMS_CORRECTION_DAYS` | `1,7` | koreksi H-1, H-7 |
+| `ESB_OMS_MAX_CALLS_PER_RUN` / `ESB_OMS_BACKFILL_MAX_CALLS` | `5000` / `60000` | rem darurat |
+| `ESB_OMS_MAX_PAGES` | ikut `ESB_MAX_PAGES` (500) | batas keras halaman per slice; slice yang menyentuhnya = partial, tanpa checkpoint |
+| `ESB_OMS_ALLOW_PRODUCTION` | `false` | OMS aktif di `APP_ENV` production hanya bila persis `true` (SEC-OMS-04); lihat §10.1 butir 4 |
+
+### 10.1 Prasyarat
+
+1. §1–§2 sudah berjalan untuk brand itu (username di `.env`, secret password terisi, `probe` Core lolos).
+2. Skema ClickHouse G69 (`infra/clickhouse/init/26-g69-esb-oms.sql`) sudah diterapkan: `$DC up -d --force-recreate clickhouse-init`, log berakhir `... diterapkan`, exit 0.
+3. Production / prod lokal: prasyarat §1a berlaku juga untuk OMS, **ditambah** entri inventaris PDP diperbarui untuk data level struk (tanpa member/kartu, lihat tabel di atas) dan ditandatangani DPO, serta izin beban dari pemilik akun ESB mencakup host OMS (Q-ESB7).
+4. **efn-prod lokal (keputusan pemilik proyek 25 Nov 2026):** efn-prod = staging berdata produksi yang direset saat go-live; OMS boleh aktif di sana dengan `ESB_OMS_ALLOW_PRODUCTION=true` **hanya** di `prod-local.overrides` worktree efn-prod (tidak di-commit). Tanpa flag ini `APP_ENV=production` menolak start (`ESB_OMS_ALLOW_PRODUCTION`). **Checklist go-live:** hapus flag ini dari override sampai Q-ESB1, Q-OMS2, Q-OMS3, dan persetujuan DPO.
+
+### 10.2 Probe (tanpa menulis data)
+
+```bash
+$DC run --rm --no-deps esb-extract python -m efn_esb oms-probe --brand pb
+```
+
+Probe butuh `ESB_OMS_ENABLED=true` (dan `ESB_ENABLED=true`) di env container; bila `false` probe keluar 0 tanpa panggilan apa pun. Keluaran yang diharapkan: status HTTP per endpoint + **jumlah** (cabang, visit purpose, metode bayar, baris ringkasan) saja, tanpa nama/angka penjualan. `--no-deps`: tidak butuh ClickHouse. Gagal → §10.6.
+
+### 10.3 Menyalakan (PB)
+
+1. `infra/compose/.env`: `ESB_OMS_ENABLED=true`, `ESB_OMS_BRANDS=pb` (brand wajib juga ada di `ESB_BRANDS`).
+2. `$DC up -d esb-extract` lalu `$DC logs -f --tail=100 esb-extract`. Diharapkan: siklus OMS tiap `ESB_OMS_INTERVAL_SECONDS` di jam `ESB_OMS_INTRADAY_HOURS` WIB, tanpa password/header `Authorization`/isi struk di log.
+3. Verifikasi (admin): `v_esb_oms_freshness` menunjukkan tarikan terakhir < 30 menit di jam buka; `v_esb_oms_recon_daily` `diff_pct` ≈ 0 untuk hari kemarin.
+
+```bash
+chq <<'SQL'
+SELECT * FROM efn_dwh.v_esb_oms_freshness;
+SELECT sales_date, count() AS cabang, max(abs(diff_summary_pct)) AS max_diff_summary,
+       max(abs(diff_bills_pct)) AS max_diff_bills, max(abs(diff_core_pct)) AS max_diff_core
+FROM efn_dwh.v_esb_oms_recon_daily WHERE sales_date >= today() - 7 GROUP BY sales_date ORDER BY sales_date;
+SQL
+```
+
+Render setelah mengubah `.env` (bukan di CI): `check-encryption` render prod mensyaratkan `ESB_OMS_ENABLED` default `false`; di host yang sengaja menyalakan OMS, pesan itu memang muncul untuk render lokal yang membaca `.env` tersebut — sama seperti `ESB_ENABLED`.
+
+### 10.4 Backfill (jendela malam)
+
+Aturan §5 berlaku: hanya di `ESB_BACKFILL_WINDOW` (22:00–05:00 WIB), satu proses per brand (keluarkan brand dari `ESB_OMS_BRANDS` atau set `ESB_OMS_ENABLED=false` + recreate sebelum backfill brand yang sama). `oms-backfill` hanya menerima `--brand --from --to [--force]` (tanpa `--ignore-window`; `--force` = tarik ulang slice yang sudah done).
+
+```bash
+$DC run -d --name efn-esb-oms-backfill-pb esb-extract \
+  python -m efn_esb oms-backfill --brand pb --from 2026-10-01 --to 2026-11-24
+docker logs -f efn-esb-oms-backfill-pb
+```
+
+Perkiraan beban: `sales-head` 20 struk/halaman, ±0,5 dtk per panggilan → panggilan ≈ Σ (struk per cabang-hari / 20, dibulatkan ke atas, +1). Mulai dengan rentang pendek (1–2 bulan), ukur dari log/`extract_run`, lalu perpanjang. Resumable lewat checkpoint slice (brand, `oms_sales`, cabang, tanggal). Jangan menaikkan `ESB_OMS_RATE_PER_SEC` di atas 2 tanpa persetujuan pemilik akun.
+
+### 10.5 Mematikan
+
+| Tingkat | Langkah |
+|---|---|
+| OMS saja (Core tetap) | `.env` `ESB_OMS_ENABLED=false` → `$DC up -d esb-extract`. Backfill: `docker stop efn-esb-oms-backfill-<brand>`. Data mart tetap (Insight menampilkan data terakhir dengan label "data per HH:MM WIB"). |
+| Satu brand | keluarkan dari `ESB_OMS_BRANDS`, recreate. |
+| Darurat | §9 (putus `egress-esb` = Core ikut berhenti). |
+
+### 10.6 Gejala & tindakan
+
+| Gejala | Penyebab | Tindakan |
+|---|---|---|
+| **403** dengan halaman Cloudflare (error **1010**) | `User-Agent` default library (mis. `Python-urllib/*`) diblokir Cloudflare di depan `esbcore.co.id` | Bug klien (header `User-Agent` eksplisit wajib) → laporkan ke efn-data-ai-engineer. Jangan mencoba ulang paksa / mengganti IP. Bukan masalah kredensial. |
+| **403** JSON dari ESB (bukan Cloudflare) | akun tidak berhak cabang/endpoint | sama dengan §7 403 (minta hak baca, Q-ESB1) |
+| **401** | password brand salah/diganti, akun terkunci, atau username salah — **kredensial sama dengan Core**, jadi Core biasanya ikut gagal | Cek `probe` Core (§4) sekali; bila Core juga 401 → ikuti §7 401/§8. Bila hanya OMS 401 sementara Core OK → akun belum diberi akses OMS oleh pemilik akun; matikan OMS (`ESB_OMS_ENABLED=false`) agar tidak memicu penguncian akun, hubungi pemilik akun. |
+| `MethodNotAllowed` di log | kode mencoba path/method di luar allowlist | bug → laporkan; jangan melonggarkan allowlist tanpa amandemen ADR-040/docs/04 §33 |
+| 429 / 5xx / timeout | beban | §7; turunkan `ESB_OMS_RATE_PER_SEC` (mis. 1.0) atau naikkan `ESB_OMS_INTERVAL_SECONDS` |
+| `sales-head` berhenti di batas halaman | halaman setelah terakhir mengulang halaman terakhir (perilaku API); batas keras halaman per slice tercapai | slice ditandai `partial`, dicoba ulang; bila berulang laporkan (kemungkinan cabang-hari sangat ramai) |
+
+### 10.7 Sisa risiko
+
+- **Egress tidak dibatasi tujuan.** Network `egress-esb` tetap tidak membatasi host internet (§9); allowlist `services.esb.co.id` + `esbcore.co.id` hanya ditegakkan di aplikasi. Dengan dua host tujuan, **egress proxy dengan allowlist host (atau nftables subnet `egress-esb` → IP kedua host :443) direkomendasikan sebelum production**.
+- Satu kredensial ESB (saat ini akun admin, Q-ESB1) dipakai dua klien; kebocoran berdampak ke keduanya. Rotasi §8.
+- Data level struk lebih granular dari Core: retensi & akses mengikuti entri PDP yang ditandatangani DPO (§10.1 no. 3).

@@ -35,6 +35,8 @@ def test_strict_default_recorded_and_clean(tmp_path: Path, keys: b.Keys, maps: M
         "skip_unlinked_menu_boms": False,
         "allow_default_ratio": False,
         "drop_zero_qty_components": False,
+        "allow_zero_cost": False,
+        "skip_unconvertible_stock": False,
     }
     assert bundle.manifest["skipped"]["unlinked_menu_boms"] == {"count": 0, "bom_ids": []}
     report = validate_bundle(bundle)
@@ -42,7 +44,7 @@ def test_strict_default_recorded_and_clean(tmp_path: Path, keys: b.Keys, maps: M
 
 
 def test_default_uom(tmp_path: Path, keys: b.Keys, maps: Maps, source: FakeSource) -> None:
-    source.dims["dim_esb_product"].append(product("PKG1", "Kemasan", "Bahan", "", 0, None))
+    source.dims["dim_esb_product"].append(product("PKG1", "Kemasan", "Packaging", "", 0, None))
     errors, _ = levels(export(tmp_path / "a", keys, maps, source, ExportOptions()))
     assert "PRODUCT_UOM" in errors  # default ketat tetap error
     bundle = export(tmp_path / "b", keys, maps, source, ExportOptions(default_uom="uom.product_uom_unit"))

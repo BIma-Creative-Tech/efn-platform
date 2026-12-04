@@ -365,6 +365,12 @@ R-O12, R-O13, R-L12 (§4).
 - ~~**Q-ESB23** (PO) Urutan cutover per brand; IMD/CUP boleh migrasi master sebelum Q-ESB5?~~ **Terjawab 18 Nov 2026:** pilot = **Paris Baguette (PB)**; brand supermarket di luar G43. Sisa (urutan setelah PB, master IMD/CUP sebelum Q-ESB5) mengikuti default ADR-042 §3.6 sampai PO menyatakan lain.
 - **Q-ESB24** (Finance/DPO) Penandatangan berita acara rekonsiliasi per brand (usulan Finance + Ops brand + PO) dan retensi bundel migrasi **≤ 90 hari setelah berita acara** diterima? (R-L12)
 
+**Penjualan level struk ESB OMS (G69, ADR-040 §6c Proposed, 25 Nov 2026).** Rincian di `docs/04` §33.9. Q-ESB1 kini juga
+mencakup OMS. Risiko terkait R-S17, R-O09, R-O10, R-L01.
+- **Q-OMS1** (IT klien / PIC ESB) Token statis `core-api.esb.co.id` untuk material usage & member — di luar G69.
+- **Q-OMS2** (IT klien / vendor ESB) Izin beban intraday OMS (hari berjalan tiap 15 menit 07–23 WIB, PB)? Sampai ada, production `ESB_OMS_ENABLED=false`. (R-O10)
+- **Q-OMS3** (DPO/Finance) Retensi data struk: raw 36 bulan, mart 10 tahun (usulan, sama G41)?
+
 ### 5.13 VPS Bima Creative untuk dev & ekstraksi ESB (ADR-043, 18 Nov 2026)
 Rincian di ADR-043 §6. Tahap B (ekstraksi ESB di VPS) diblokir sampai Q-VPS1..Q-VPS4 + Q-ESB1/7/9 terjawab. Usulan
 risiko baru (belum masuk tabel §4): **R-S19** pihak ketiga memegang kredensial & data ESB, **R-S20** agen AI/akun dev
@@ -393,6 +399,46 @@ pertanyaan architect di `docs/04` §28.12.
 - **IT klien / Ops / Marketing / Finance:** **Q-SM15** nomor WA terpisah · **Q-SM19** penyedia SMTP · **Q-SM22** override
   restriksi · **Q-SM23** usulan lewat cut-off · **Q-SM24** cap kampanye · **Q-SM27** histori & target akurasi (R-T21) ·
   **Q-SM28** ambang near-expiry & service level · **Q-SM29** persona Insight.
+
+### 5.15 Production planning di atas ESB (G66, ADR-051 Proposed, 24 Nov 2026)
+Rincian di ADR-051 §5 dan `docs/04` §30. Tulis ke ESB **production terkunci di kode** sampai Q-PP1 + Q-PP2 terjawab.
+Usulan risiko baru (belum masuk tabel §4):
+- **R-S23** Kredensial/akun tulis ESB disalahgunakan atau menulis ke environment yang salah (production saat uji).
+  Mitigasi: allowlist host + method/path di kode + test, `PROD_WRITE_UNLOCKED=False`, banner environment di UI, akun
+  non-admin (Q-PP1), secret terpisah dari `esb-extract`, subnet egress sendiri. Terkait R-S17.
+- **R-O15** Dokumen produksi yang dibuat lewat API **langsung Authorized** di ESB (uji staging 24 Nov 2026) sehingga
+  stok/HPP salah bila rencana keliru. Mitigasi: SoD dua orang di aplikasi, ringkasan dampak sebelum posting, posting
+  eksplisit, pembatalan = DELETE dokumen, uji staging dulu, batas dokumen per posting.
+- **R-T23** Rencana dihitung dari stok/BOM basi atau tidak lengkap (tanpa netting WIP, tanpa FEFO, tanpa transfer
+  tertunda). Mitigasi: stok disegarkan di setiap hitung + umur maksimum saat submit/posting, peringatan per baris,
+  keterbatasan tampil di UI. Terkait R-T06.
+
+Pertanyaan terbuka klien **Q-PP1..Q-PP14**: `docs/04` §30.14 + §30.16 (paling menentukan: Q-PP1 akun API non-admin, Q-PP2
+penerimaan "produksi tanpa tahap draft", Q-PP3 mode costing PB production, Q-PP4 sumber pesanan outlet).
+
+**Keputusan pemilik proyek 25 Nov 2026 (ADR-051 amandemen A1 §8, `docs/04` §30.17):**
+- ~~**Q-PP1** akun API non-admin~~ **Diganti:** login per pengguna ke ESB (token pengguna untuk semua baca/tulis; akun
+  service dihapus). Syarat membuka tulis production kini = akun ESB **perorangan non-admin** per planner/kepala gudang + PR
+  terpisah (Q-PP17); semua POST/DELETE akun admin ke production ditahan.
+- ~~**Q-PP2** produksi tanpa draft~~ **Diterima:** gerbang = SoD dua orang di aplikasi.
+- ~~**Q-PP6** daftar lokasi sumber~~ **Terjawab:** mengikuti izin cabang pengguna di ESB (`/branch/list/user`), tanpa
+  daftar terpisah.
+- Login ESB yang berhasil diduplikasi ke Odoo sebagai shadow user diarsipkan (rancangan fit-gap G66b; Q-ESBU1..Q-ESBU6).
+
+Usulan risiko baru (belum masuk tabel §4):
+- **R-S24** Perantara kredensial: password ESB pengguna terlihat sesaat oleh insight-web & prodplan. Mitigasi: TLS semua hop,
+  tidak pernah disimpan/dicatat (test), nonce di body login, batas laju per IP + lockout per username, review security.
+- **R-S25** Token ESB pengguna (ESB terjangkau internet) bocor dari prodplan. Mitigasi: hanya memori, ≤ 1 jam, tidak ke
+  browser/PG/log, cookie buram + hash di server, logout ESB, tanpa core dump.
+- **R-S26** Provisioning JIT membuat akun Odoo yang disalahgunakan. Mitigasi: user diarsipkan tanpa password/email/grup PP,
+  aktivasi manual Superadmin, bot non-admin satu method lewat L7 gateway, flag default `false`.
+- **R-O16** Token ESB 1 jam tanpa refresh → posting/job terhenti. Mitigasi: `needs_login` tanpa POST ganda, "Lanjutkan
+  posting", cek sisa umur token sebelum tulis, alert (Q-PP15).
+- **R-T24** Asumsi "data tersaring izin ESB" salah atau cache mencampur data antar-pengguna. Mitigasi: pembatasan cabang di
+  aplikasi, cache per aktor, uji akun non-admin sebelum production (Q-PP16).
+
+Pertanyaan baru **Q-PP15..Q-PP19** (`docs/04` §30.17.14): refresh token ESB, penyaringan per pengguna, akun perorangan
+(staging minimal dua akun non-admin untuk uji SoD), lockout ESB, arti `authorized`/`userRoleID` admin.
 
 ---
 

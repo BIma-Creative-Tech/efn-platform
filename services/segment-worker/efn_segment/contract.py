@@ -41,7 +41,7 @@ MAX_METRIC_ABS = 1e12
 MEMBERS_FIELDS = ("schema_version", "company_code", "run_id", "segment_code", "subject_keys", "chunk_no")
 MEMBERS_KEYS = frozenset(MEMBERS_FIELDS)
 # = COMPANY_CODES BFF (src/loyalty/loyalty.service.ts) dan ETL (efn_etl/entities.py); diuji test_members_fixture.py.
-COMPANY_CODES = frozenset({"EFN", "GL", "PB", "BCR", "BCF", "WTZ", "IMD", "CUP", "FARM", "SMD"})
+COMPANY_CODES = frozenset({"EFN", "GL", "PB", "BCR", "BCF", "WTZ", "IMD", "CUP", "OK", "FARM", "SMD"})
 PROPOSAL_KEYS = frozenset(
     {"schema_version", "company_code", "run_id", "segment_code", "member_count", "metrics", "summary", "generated_at"}
 )

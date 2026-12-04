@@ -23,7 +23,7 @@ Mati secara default: `INSIGHT_ENABLED` harus tepat `true`. Bila tidak, semua hal
 | `POST /logout` | hapus cookie -> 303 `/keluar` |
 | `GET /api/health` | `{"status":"ok"}` tanpa detail, tidak menyentuh ClickHouse |
 | `GET /api/export/<tabel>?<filter>` | CSV (BOM, escape formula C3). Tabel: `branch-rank flow-outliers flow-products top-menu menu-mix-branch pay-methods pay-branches dist-matrix dist-gap mov-category dq-freshness dq-alias dq-no-sales dq-non-ea dq-last-run`. Cakupan = sesi, data = pemuat yang sama dengan halaman. 401/503/500 tanpa badan. |
-| `/`, `/flow`, `/sales`, `/payments`, `/distribution`, `/data-quality`, `/forecast`, `/glosarium` | halaman F&B/gabungan (Forecast: ESB belum ada, SMD sudah). Path mengikuti §26.8; `/glosarium` = daftar istilah. |
+| `/`, `/flow`, `/sales`, `/payments`, `/yoy`, `/distribution`, `/data-quality`, `/forecast`, `/glosarium` | halaman F&B/gabungan (Forecast: ESB belum ada, SMD sudah). Path mengikuti §26.8; `/glosarium` = daftar istilah. |
 | `/exec`, `/store`, `/dc`, `/category`, `/marketing` | halaman Supermarket per persona |
 | `/visitors` | Pengunjung lintas PT (V-01): SMD + PT F&B sesi |
 | `/belum-aktif`, `/sesi-berakhir`, `/keluar` | halaman informasi publik |
@@ -32,7 +32,7 @@ Mati secara default: `INSIGHT_ENABLED` harus tepat `true`. Bila tidak, semua hal
 Sidebar tiga grup yang **bisa dilipat**, dan sidebar bisa **diciutkan jadi ikon** (>= 1280 px; di bawahnya otomatis rail). Preferensi (`insight-nav`) disimpan di
 `localStorage` (try/catch; nilai rusak -> bawaan). Tombol grup `aria-expanded`; saat ciut, nama tetap ada untuk pembaca layar dan tooltip lewat `title`.
 - **Ringkasan** (F&B + Supermarket): Ikhtisar `/`, Penjualan `/sales`, Pembayaran `/payments`
-- **Food & Beverage**: Produksi vs Penjualan `/flow`, Distribusi CK `/distribution`, Kualitas Data ESB `/data-quality`
+- **Food & Beverage**: Tahun lalu vs sekarang `/yoy`, Produksi vs Penjualan `/flow`, Distribusi CK `/distribution`, Kualitas Data ESB `/data-quality`
 - **Supermarket**: Eksekutif `/exec`, Toko `/store`, DC `/dc`, Kategori `/category`, Marketing `/marketing`, Forecast `/forecast`
 Visibilitas = aturan sesi yang ada (`lib/sm-personas.ts navGroups`): Ringkasan bila ada PT F&B atau exec ber-SMD; F&B bila ada kode ESB (exec ber-SMD tanpa
 PT F&B hanya melihat "Distribusi CK / DC" = bagian DC supermarket); Supermarket = persona di `roles` + `INSIGHT_SM_ENABLED`, Forecast hanya untuk exec ber-SMD.
@@ -79,6 +79,35 @@ checkout -> beli, produk paling dilihat vs dibeli (konversi), pencarian teratas 
 - k-anonim: produk dan kata kunci hanya bila >= `K_ANON` (10) perangkat (literal di SQL; kata kunci juga sudah >= k di agregat ETL).
 - Demo: lihat `services/etl/README.md` bagian V-01 (flag BFF + `ETL_ENABLE_BEHAVIOR=true` + `clickhouse-init`).
 - Belum: query belum dijalankan ke ClickHouse 24.8; satuan "unik" = perangkat-hari (bukan unik per periode); ekspor CSV halaman ini belum.
+## Laba Rugi Outlet, Waste & Pemakaian Internal, Fill Rate Outlet ke CK (G68, docs/04 §32; ADR-040 amandemen G68, ADR-041, Proposed)
+Tiga halaman di grup sidebar Food & Beverage (disisipkan sebelum Forecast), aktif hanya bila **`INSIGHT_G68_ENABLED=true`** (default `false`).
+Data = view `efn_insight.v_esb_*` yang dibangun paket W-A (§32.6/§32.7; kelas PT, row policy `efn_insight_scope`); SQL belum dijalankan terhadap ClickHouse.
+
+| Rute | Siapa | Query (`lib/queries.ts`) | Filter |
+|---|---|---|---|
+| `/pnl` | persona `exec` saja (`fnbRouteDenial` memetakan `/pnl` ke exec; flag F&B ikut berlaku), tanpa `brs` | `pnl_kpi`, `pnl_trend_monthly`, `pnl_statement`, `pnl_branch_rank`, `pnl_accounts` | `pt`, `branch`, **`mfrom`/`mto`** (`YYYY-MM`, maks 24 bulan, bawaan 12 bulan s.d. bulan ini, `lib/pnl.ts parseMonthRange`) |
+| `/waste` | pengguna F&B ber-cakupan PT (tanpa `brs`) | `waste_kpi`, `waste_trend`, `waste_by_purpose`, `waste_branch_rank`, `waste_top_products` | `pt`, `branch`, `from`/`to`, **`uclass`** (bawaan waste + internal_use) |
+| `/fill-rate` | idem | `fr_kpi`, `fr_trend_weekly`, `fr_by_outlet`, `fr_by_supplier`, `fr_top_short_products`, `fr_suppliers` (opsi filter) | `pt`, `branch` (outlet peminta), `from`/`to` (tanggal permintaan), **`supplier`** (`brand:branch_id`, maks 10) |
+
+- Gerbang: `lib/g68-access.ts` (proxy.ts lapis 1, `lib/g68-page.ts` lapis 2, row policy lapis 3). Sesi ber-cabang ditolak (`BRANCH_BLOCKED_PATHS` + `/pnl` lewat persona exec). SMD tidak ditawarkan
+  dan `pt=SMD` ditolak (halaman ESB-saja).
+- P&L: baris `summary` ESB dipetakan ke lima kunci tetap lewat nama pos (`lib/pnl.ts PL_SYNONYMS`, dipakai SQL dan TS); nama pos sebenarnya belum terverifikasi [B]. Pos tak dikenal tetap tampil di tabel.
+  Persen (laba kotor, EBITDA, laba bersih terhadap penjualan bersih) dihitung di TS, bukan SQL. Baris "Tidak teralokasi ke outlet" = total brand - jumlah cabang (hanya bila filter cabang kosong).
+- Fill rate: rasio dihitung dari kolom aditif view (`line_ratio_sum / lines`, dst.), bukan rata-rata rasio; tanpa ambang warna (target belum ditetapkan, Q-ESB31).
+- Parameter baru katalog: `m_to` (`Date`), `uclass` dan `supplier` (`Array(String)`). Alias keluaran diberi sufiks (`*_sum`, `*_label`) agar tidak sama dengan kolom view.
+- Glosarium: entri baru laba kotor, EBITDA, laba bersih, tidak teralokasi, waste, pemakaian internal, `fill-rate-line` ("Fill rate outlet (baris)"), % permintaan penuh, waktu kirim, permintaan matang.
+  Entri `fill-rate` (SMD) tidak diubah definisinya; pola deteksinya kini mengecualikan "Fill rate outlet".
+- Belum dibangun: ekspor CSV untuk tiga halaman (kontrak: `/pnl` hanya exec; lainnya mengikuti C3). Halaman info publik baru `/g68-belum-aktif`.
+
+## Anomali Penjualan (G70, docs/04 §34; ADR-040/041 amandemen G70, Proposed)
+Halaman `/anomalies` ("Anomali Penjualan") di grup F&B (setelah item G68, sebelum Forecast), aktif hanya bila **`INSIGHT_G70_ENABLED=true`** (default `false`; mati -> rewrite ke `/g70-belum-aktif`).
+Sumber = view `efn_insight.v_esb_oms_anom_*` + `v_esb_oms_anomaly_daily` (kelas BR; dibangun efn-data-ai-engineer, kontrak `docs/agent-reports/g70-contract.md` A.5); SQL belum dijalankan terhadap ClickHouse.
+
+- Isi: kartu per jenis (`date_shift`, `retail_sc`, `summary_gap`, `payment_gap`, `bill_seq_gap`) dengan jumlah item + nilai, penjelasan satu kalimat dan tindak lanjut; tabel per cabang-hari; rincian per jenis
+  (param `kind`, bawaan = jenis peringatan pertama yang punya item); ekspor CSV per tabel (`anom-*` di `lib/table-defs.ts`). `bill_seq_gap` ditandai **Info**, bukan peringatan.
+- Gerbang: `lib/g70-access.ts` (proxy.ts lapis 1, `lib/g70-page.ts` lapis 2, row policy kelas BR lapis 3). Beda dari G68: **sesi ber-cabang (kepala toko) boleh**; `lib/g70-page.ts` memotong filter `branch` ke `brs` sesi
+  dan ekspor `anom-*` juga memotongnya. Sesi ber-cabang tidak punya FilterBar global, jadi halaman memuat formulir tanggal sendiri. Eksekutif / Finance (semua sesi ber-kode ESB) melihat semua cabang dalam cakupan PT.
+- Brand `ok` (Oriental Kopi): `lib/brands.ts` (warna baru `--c8`, penanda `emptyCircle`), `lib/claims.ts` (`ESB_CODES`, `ESB_BRANDS`, `BRS_ITEM_RE`, batas `codes` v2 7 -> 12 = `MAX_CODES_V2`; v1 6 -> 7 = `MAX_CODES_V1`, jumlah `ESB_CODES`), regex cabang di `lib/filters.ts`.
 
 ## Filter (URL, divalidasi server; tidak valid -> bawaan + pemberitahuan)
 **Perilaku (21 Nov 2026): filter langsung berlaku**, tanpa tombol Terapkan. Chip brand ("Semua" eksplisit) dan preset tanggal memakai `router.push` seketika;
@@ -103,6 +132,11 @@ Halaman Penjualan juga memakai `sort` (`net|qty|margin`) dan `rank` (`top|bottom
 | `EFN_ALLOW_PLAINTEXT` | hanya dev non-production (http ke ClickHouse/Odoo) |
 | `INSIGHT_FNB_PERSONA_ENABLED` | `false`; aktif hanya string persis `true` (G52, §28.15.10). Production `false` sampai pemetaan cabang dimuat + QA/security G52 lulus |
 | `INSIGHT_ACCEPT_EIT2` | `true` (rollout G52); bila diset hanya `true` persis yang menerima `eit2`/`eis2`. Set `false` setelah Odoo 19.0.3.0.0 di semua env |
+| `INSIGHT_G68_ENABLED` | `false`; aktif hanya string persis `true` (G68, §32.8). Mati -> `/pnl`, `/waste`, `/fill-rate` rewrite ke `/g68-belum-aktif` dan item menu tersembunyi. Production `false` sampai QA + security review G68 lulus dan backfill PB selesai |
+| `INSIGHT_G70_ENABLED` | `false`; aktif hanya string persis `true` (G70, §34). Mati -> `/anomalies` rewrite ke `/g70-belum-aktif`, item menu tersembunyi, ekspor `anom-*` 403. Production `false` sampai view anomali + QA + security review lulus |
+| `INSIGHT_PRODPLAN_ENABLED` | `false`; aktif hanya string persis `true` (G66, §30.3). Mati -> `/produksi*` rewrite ke `/pp-belum-aktif` |
+| `PRODPLAN_URL` | `http://127.0.0.1:7443` (sidecar `insight-web-pp-tls`); nilai lain -> modul nonaktif (fail closed) |
+| `PRODPLAN_ASSERT_KEY_FILE` | `/run/secrets/prodplan_assert_key` (hex >= 64, beda dari tiga kunci lain; penanda tangan `ppa2`) |
 | `INSIGHT_CH_MAX_CONCURRENCY` | `12` (1..24): semaphore query **halaman** ke ClickHouse |
 | `INSIGHT_CH_EXPORT_CONCURRENCY` | `3` (1..8): semaphore **ekspor CSV**, terpisah dari semaphore halaman (SEC-189). Gabungan <= 24 = `max_concurrent_queries_for_user` |
 
@@ -152,12 +186,82 @@ Query G52 (18; **belum dijalankan terhadap ClickHouse 24.8**, view `efn_insight.
 `fstore_payment_mix`, `fstore_ck_receipts`, `fstore_branch_list`, `fmkt_discount_kpi`, `fmkt_discount_trend`, `fmkt_discount_menu`, `fmkt_discount_branch`,
 `fmkt_channel_mix`, `fmkt_takeaway_share`. Query `fstore_*` tidak boleh memuat `cogs`/`mdr` (diuji statis di `tests/fnb-queries.test.ts`).
 
+## Tahun lalu vs sekarang (`/yoy`, 24 Nov 2026)
+
+Tujuan: perbandingan tahunan yang sah (temuan analisis 24 Nov: tabel bulanan lama membandingkan Nov 2025 penuh dengan
+1-20 Nov 2026, hari 17 Nov 2026 hanya separuh toko, dan "harga net per unit" tercampur item gratis/paket).
+
+- Pembanding = rentang filter digeser **364 hari** (hari dalam minggu sama). Maks. 364 hari; bagian promo/menu maks. 124
+  hari (membaca baris penjualan, bukan agregat).
+- Hanya pasangan cabang-hari yang slice `sales` selesai di **kedua** sisi (`efn_insight.v_esb_sales_done_day`); hari yang
+  belum lengkap dikeluarkan dari dua sisi dan disebut di banner (`yoy_gaps`).
+- Cabang sebanding = berjualan di kedua periode dan penjualan pertama >= 28 hari sebelum awal periode tahun lalu. Jembatan:
+  efek transaksi + efek nilai per transaksi (cabang sebanding) + cabang baru/tutup/belum sebanding = selisih total.
+- Harga jual vs COGS per menu (`efn_insight.v_esb_menu_econ_daily`, per **nama** menu): harga list = baris a la carte
+  berbayar (price > 0); item gratis (price 0) dan komponen paket dipisah; potongan bundel = nilai list komponen - harga
+  paket (tidak ada di kolom diskon ESB).
+- Eksekutif F&B (`/fnb/exec`) memakai aturan pembanding yang sama: `yoy_from/yoy_to` = 364 hari (sebelumnya tanggal
+  kalender -1 tahun); delta YoY dari kolom `*_cmp` vs `*_yoy` (pasangan lengkap), nilai periode ini tetap penuh.
+- ADR-040/041 (Proposed). Logika murni `lib/yoy.ts` (tests/yoy.test.ts); SQL `infra/clickhouse/init/23-insight-yoy.sql`.
+- Belum: COGS ESB tidak memuat roti tidak terjual, komisi ojol, MDR; apakah ESB menghitung ulang COGS transaksi lama belum
+  diverifikasi terhadap laporan ESB arsip Finance.
+
+## Margin bahan (`/margin-bahan`, G67; docs/04 §31, ADR-040/041 Proposed)
+
+- Akses: hanya persona `exec` (gerbang sama dengan `/fnb/exec`: `lib/fnb-personas.ts` `EXEC_ONLY_PATHS`, dicek di `proxy.ts` dan
+  di halaman lewat `fnbRangePage('exec')`); menu hanya untuk exec (`fnbExecOnlyNavItems`). Filter: hanya Brand / PT.
+- Data: `efn_insight.v_esb_ing_price_monthly`, `v_esb_menu_cost_monthly`, `v_esb_ing_group_monthly` (query `mb_*`, hanya `pt`).
+  Logika murni `lib/margin-bahan.ts` (tests/margin-bahan.test.ts). Tanggal refresh (`aggregate_refresh`) belum di-grant ke
+  insight, jadi halaman menampilkan bulan terakhir data.
+- Belum: render di browser dan query terhadap ClickHouse nyata (view menunggu `24-margin-bahan.sql` + grant insight).
+
+## Production Order (`/produksi`, G66; docs/04 §30, ADR-051 + ADR-041 §3.7, Proposed)
+Modul perencanaan produksi Central Kitchen di atas ESB. **insight-web tetap tanpa akses DB/ESB**: semua data lewat API `prodplan` dari sisi server
+(`lib/prodplan-client.ts`, sidecar loopback `127.0.0.1:7443`, timeout 15 dtk). **Identitas per pengguna ESB (§30.17, amandemen A1 ADR-051)**:
+pengguna masuk di `/produksi/masuk` dengan username + password **ESB** miliknya; password diteruskan sekali ke `POST /v1/session` (tidak
+disimpan, tidak di-log) dan prodplan membalas `sid` yang disimpan di cookie `__Host-epp` (HttpOnly, Secure, SameSite=Strict, maks 1 jam).
+Setiap panggilan membawa `X-EFN-Actor: ppa2...` (`lib/prodplan-token.ts`, HMAC `prodplan_assert_key`, 8 kunci, umur 60 dtk, `jti`, terikat
+method + path + hash body, membawa `sid`; tanpa identitas/peran). Peran, cabang, dan nama berasal dari respons sesi prodplan; browser tidak
+pernah menerima/mengirim token itu.
+- Gerbang `/produksi*` = **sesi ESB**, bukan grup Odoo: `proxy.ts` (lapis 1: cookie `__Host-epp` berbentuk sah, selain itu rewrite ke
+  `/produksi/masuk`; tidak menjalankan autentikasi Odoo), `lib/pp-page.ts` (halaman, `GET /v1/session`) dan `lib/prodplan-guard.ts` (route API).
+  Halaman Insight lain tetap sesi Odoo dan tidak pernah membaca `__Host-epp`. Menu "Produksi" di sesi Odoo ber-peran PP tetap tampil sebagai tautan.
+- Halaman (`app/(pp)/produksi/*`): daftar, `baru`, `[id]` (tab Permintaan, Kebutuhan, Usulan batch, Transfer, Posting, Riwayat), `kemasan`;
+  `app/produksi/masuk` (form masuk, tanpa cangkang). Header modul: nama ESB, brand, peran, sisa waktu sesi, Keluar; tanpa navigasi ke Insight lain.
+- API (route handler, di luar matcher proxy): `POST /api/prodplan/login` (10 percobaan / 15 menit per IP) dan `/logout`, `GET /api/prodplan/expired`
+  (hapus cookie + alihkan ke `?e=expired`), `POST /api/prodplan/<aksi>` (daftar aksi tertutup di `lib/prodplan-actions.ts`; same-origin ketat,
+  JSON, 60 mutasi/menit per sesi) dan `GET /api/prodplan/jobs/{id}` (polling job 2 dtk, maks 5 menit). 401 `session_expired` menghapus cookie.
+- Posting yang berhenti karena sesi habis (`needs_login`) dilanjutkan lewat tombol "Lanjutkan posting" (`resume-posting`).
+- Galat prodplan dipetakan ke pesan Indonesia dari tabel kita (`lib/prodplan-errors.ts`); teks/`details` server disaring.
+- Bentuk JSON respons prodplan **diasumsikan** (`lib/prodplan-types.ts`, parser defensif) sampai `services/prodplan` ada.
+
 ## Dev
 ```
 docker run --rm -v "$(pwd -W)":/app -w /app node:22-alpine sh -c "npm install && npm test && npm run lint && npm run typecheck && npm run build"
 ```
 Dev lokal membutuhkan ClickHouse (profil `data`) dan secret; tanpa itu halaman menampilkan kartu galat per blok. Data contoh sintetis dev **tidak dibangun**.
 Cookie `__Host-` + `Secure` hanya diterima browser di `https://` atau `http://localhost`.
+
+## Penjualan level struk ESB OMS (G69, 25 Nov 2026; brand PB)
+Dua bagian baru, **tersembunyi rapi** (tanpa kartu galat) bila view OMS belum ada, OMS belum aktif, atau tidak ada struk pada hari itu (hanya pembatasan laju
+yang tampil sebagai kartu galat). Sumber = view `efn_insight.v_esb_oms_*` (kontrak `docs/04` §33.5; dibangun
+`infra/clickhouse/init/26-g69-esb-oms.sql`). Tanpa dependency baru.
+- `/fnb/store` **Penjualan per jam & kanal** (`components/oms/StoreHourlySection.tsx`): hari + cabang halaman; KPI struk, pax, rata-rata nilai struk
+  (penjualan bersih / struk), item per struk; grafik batang per jam (tab Penjualan bersih / Struk); tabel kanal (visit purpose).
+  **Pilihan hari sendiri** lewat search param `oms_day` (hanya `today` atau `date`; selain itu diabaikan): "Hari ini (berjalan)" dan "Tanggal filter halaman" tanpa
+  mengubah filter tanggal lain. Bawaan = hari ini (WIB, dihitung di server) bila `foms_freshness` mengembalikan waktu, selain itu tanggal filter. Label "Hari ini, data per
+  HH:MM WIB" / "Data final". Jam 23 memuat struk yang ditutup lewat tengah malam (aturan view).
+- `/flow` **Sell-through per jam** (`components/oms/SellThroughSection.tsx`): hanya bila tepat satu cabang terpilih (selain itu petunjuk "Pilih satu outlet", dan hanya
+  bila OMS aktif); sampai kemarin saja (pasokan Core baru ada keesokan hari); produk dengan satuan resep non-EA (EA/PCS/PC setara) ditandai "satuan beda" tanpa persen/jam
+  habis. Untuk hari terakhir filter periode; per produk FIN: pasokan toko hari itu
+  (`v_esb_flow_daily`, definisi SUPPLY yang sama dengan sell-through halaman), terjual, % terjual sebelum 12:00/15:00/18:00 dan sampai tutup, perkiraan jam habis,
+  catatan porsi tak terpetakan.
+- Query `foms_freshness | foms_hourly | foms_fin_hourly | foms_fin_supply | foms_fin_quality` di `lib/queries.ts`. Semua view OMS kelas BR (punya
+  `brand` + `branch_id`): cabang memakai makro BR yang sama dengan view BR lain. `product_key` view OMS = kode produk polos; join ke pasokan dan filter produk memakai
+  `<brand>:<product_key>`. Kesegaran = `max(last_finished_at)` (view per cabang, hanya hari ini); porsi tak terpetakan = Σ`unmapped_qty` / Σ`menu_qty` x 100.
+  Logika murni di `lib/oms-vm.ts`.
+- Test: `tests/oms-vm.test.ts` (kumulatif, persen jam patok, jam habis, kosong), `tests/oms-queries.test.ts` (view, parameter, cakupan). Fixture sintetis.
+- Belum diverifikasi: Vitest/lint/typecheck/build dan SQL insight-web terhadap view final belum dijalankan; tampilan di browser/pembaca layar.
 
 ## Belum dibangun / belum diverifikasi
 G52 (22 Nov 2026): kode ditulis tanpa dijalankan (tanpa Node di host): Vitest, lint, typecheck, build, dan SQL 18 query belum dijalankan; payload_b64/sig_b64 vektor D..G

@@ -29,7 +29,7 @@ NOW = datetime(2026, 11, 18, 3, 0, tzinfo=UTC)
 
 def params(**kw: object) -> RunParams:
     base: dict = {"brand": "pb", "cutover": CUTOVER, "legacy_days": 400, "sales_line_months": 24,
-                  "segment_max_rows": 15, "blocked": frozenset({"IMD", "CUP"})}  # fmt: skip
+                  "segment_max_rows": 15, "blocked": frozenset({"IMD", "CUP", "OK"})}  # fmt: skip
     base.update(kw)
     return RunParams(**base)
 
@@ -40,9 +40,12 @@ def data(source: FakeSource) -> MasterData:
 
 def test_expand_steps() -> None:
     assert expand_steps(["master"])[:2] == ["branch", "uom"] and "cost" in expand_steps(["master"])
-    assert expand_steps(["history", "legacy_flow"]) == ["legacy_flow", "legacy_sales_daily", "legacy_sales_line"]
-    assert expand_steps(["cutover"])[-1] == "cutover-param"
-    for bad in (["stock"], ["opening"], ["apa"]):
+    assert expand_steps(["history", "legacy_flow"]) == [
+        "legacy_flow", "legacy_sales_daily", "legacy_sales_line", "legacy_purchase_line"
+    ]  # fmt: skip
+    assert expand_steps(["cutover"])[-2:] == ["stock", "cutover-param"]
+    assert expand_steps(["stock"]) == ["stock"]  # G65: stock dibangun
+    for bad in (["opening"], ["cutover", "opening"], ["apa"]):
         with pytest.raises(StepError):
             expand_steps(bad)
 
@@ -315,7 +318,7 @@ def test_export_refuses_blocked_companies_imd_cup_by_default(
 
         src = OtherSource()
         default_params = RunParams(brand="pb", cutover=CUTOVER, legacy_days=400, sales_line_months=24)
-        assert default_params.blocked == frozenset({"IMD", "CUP"})
+        assert default_params.blocked == frozenset({"IMD", "CUP", "OK"})
         with pytest.raises(GateError, match=code):
             export_history(src, data(src), default_params, ["legacy_flow"], maps, keys, tmp_path, tmp_path)
 

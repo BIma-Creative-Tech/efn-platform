@@ -8,6 +8,8 @@ policy (scope PB tidak melihat WTZ, sig salah -> 0 baris, tanpa setting -> error
 import re
 from pathlib import Path
 
+from efn_esb.aggregates import AGGREGATES
+
 ROOT = Path(__file__).resolve().parents[3]
 CH = ROOT / "infra" / "clickhouse"
 DDL12 = (CH / "init" / "12-g41-esb.sql").read_text(encoding="utf-8")
@@ -15,12 +17,20 @@ DDL13 = (CH / "init" / "13-g42-insight.sql").read_text(encoding="utf-8")
 DDL19 = (CH / "init" / "19-insight-review.sql").read_text(encoding="utf-8")
 DDL21 = (CH / "init" / "21-g52-insight-fnb.sql").read_text(encoding="utf-8")
 DDL22 = (CH / "init" / "22-g53-insight-fnb-forecast.sql").read_text(encoding="utf-8")
+DDL23 = (CH / "init" / "23-insight-yoy.sql").read_text(encoding="utf-8")
+DDL20 = (CH / "init" / "20-esb-aggregates.sql").read_text(encoding="utf-8")
+DDL24 = (CH / "init" / "24-margin-bahan.sql").read_text(encoding="utf-8")
+DDL25 = (CH / "init" / "25-g68-esb-pl-waste-fillrate.sql").read_text(encoding="utf-8")
 ACCESS = (CH / "access" / "insight-access.sql").read_text(encoding="utf-8")
 INIT_SH = (CH / "clickhouse-init.sh").read_text(encoding="utf-8")
 ESB_POLICY_SH = (CH / "access" / "insight-esb-policy.sh").read_text(encoding="utf-8")
-# G52 §28.15.7 + G53: jumlah policy ESB (11 + 4); konstanta yang sama di clickhouse-init.sh (ESB_POLICY_EXPECTED).
-ESB_POLICY_COUNT = 15
-
+DDL26 = (CH / "init" / "26-g69-esb-oms.sql").read_text(encoding="utf-8")
+DDL27 = (CH / "init" / "27-esb-payment-oms-fallback.sql").read_text(encoding="utf-8")
+DDL28 = (CH / "init" / "28-esb-sales-oms-fallback.sql").read_text(encoding="utf-8")
+DDL29 = (CH / "init" / "29-g70-esb-oms-anomaly.sql").read_text(encoding="utf-8")
+# G52 §28.15.7 + G53 + YoY 24 Nov 2026 + G67 margin bahan (+3) + G68 §32.7 (+5) + G69 OMS §33.5 (+7) + G70 anomali
+# §34.5 (+6 BR): jumlah policy ESB (21 PT + 17 BR); sama dengan ESB_POLICY_EXPECTED di init.
+ESB_POLICY_COUNT = 38
 # G52: WHERE opsional satu baris (hanya v_esb_store_payment_daily: `WHERE branch_id != 0`).
 INSIGHT_VIEW_RE = re.compile(
     r"CREATE OR REPLACE VIEW efn_insight\.(\w+) DEFINER = efn_insight_definer SQL SECURITY DEFINER AS\n"
@@ -45,8 +55,45 @@ EXPECTED_INSIGHT_VIEWS = {
     "v_esb_store_menu_daily",
     "v_esb_store_payment_daily",
     "v_esb_store_receipt_daily",
+    "v_esb_sales_done_day",  # Insight YoY 24 Nov 2026 (23-insight-yoy.sql)
+    "v_esb_menu_econ_daily",
+    "v_esb_ing_price_monthly",  # G67 margin bahan (24-margin-bahan.sql)
+    "v_esb_menu_cost_monthly",
+    "v_esb_ing_group_monthly",
+    # G68 §32.6 (25-g68-esb-pl-waste-fillrate.sql), kelas PT
+    "v_esb_pl_monthly",
+    "v_esb_item_usage_daily",
+    "v_esb_item_usage_product_monthly",
+    "v_esb_fill_rate_daily",
+    "v_esb_fill_rate_product_monthly",
+    "v_esb_oms_bill",  # G69 ESB OMS (26-g69-esb-oms.sql)
+    "v_esb_oms_hourly",
+    "v_esb_oms_menu_hourly",
+    "v_esb_oms_fin_hourly",
+    "v_esb_oms_fin_mapping_quality",
+    "v_esb_oms_recon_daily",
+    "v_esb_oms_freshness",
+    "v_esb_oms_anom_date_shift",  # G70 anomali OMS (29-g70-esb-oms-anomaly.sql)
+    "v_esb_oms_anom_retail_sc",
+    "v_esb_oms_anom_summary_gap",
+    "v_esb_oms_anom_payment_gap",
+    "v_esb_oms_anom_bill_seq_gap",
+    "v_esb_oms_anomaly_daily",
 }
 REVIEW_DWH_VIEWS = {"v_esb_movement_daily", "v_esb_coverage"}
+YOY_DWH_VIEWS = {"v_esb_sales_done_day", "v_esb_menu_econ_daily"}
+DONE_DAY_COLUMNS = ["brand", "company_code", "branch_id", "day"]
+MENU_ECON_COLUMNS = (
+    "sales_date brand company_code branch_id menu_name menu_category qty_paid gross_paid disc_paid cogs_paid "
+    "qty_free cogs_free qty_pkg cogs_pkg pkg_qty pkg_gross pkg_disc"
+).split()
+# Tabel agregat harian (22 Nov 2026, init/20-esb-aggregates.sql): nama tabel -> spesifikasi (view sumber, kolom).
+AGG_BY_NAME = {agg.name: agg for agg in AGGREGATES}
+# Cadangan penjualan OMS (init/28): tabel agregat penjualan -> view gabungan Core + OMS yang dibaca wrapper.
+FALLBACK_VIEWS = {
+    "agg_esb_sales_daily": "v_esb_sales_daily_fb",
+    "agg_esb_sales_branch_daily": "v_esb_sales_branch_daily_fb",
+}
 # Kontrak kolom (frontend menulis query paralel terhadap daftar ini; urutan = urutan SELECT).
 MOVEMENT_COLUMNS = [
     "day",
@@ -75,9 +122,9 @@ def strip_comments(sql: str) -> str:
 
 
 def dwh_view_body(name: str) -> str:
-    """Badan view efn_dwh.<name> (tanpa komentar) dari 12/13/19/21/22."""
+    """Badan view efn_dwh.<name> (tanpa komentar) dari 12/13/19/20/21/22/23/24/25/26/27/28/29."""
     header = f"CREATE OR REPLACE VIEW efn_dwh.{name} AS"
-    for ddl in (DDL22, DDL21, DDL19, DDL13, DDL12):
+    for ddl in (DDL29, DDL28, DDL27, DDL26, DDL25, DDL24, DDL23, DDL22, DDL21, DDL20, DDL19, DDL13, DDL12):
         if header in ddl:
             return strip_comments(ddl.split(header, 1)[1].split(";", 1)[0])
     raise AssertionError(f"view efn_dwh.{name} tidak ditemukan")
@@ -87,7 +134,7 @@ def output_columns(name: str) -> list[str]:
     """Kolom keluaran SELECT teratas (setiap kolom wajib `AS <nama>`)."""
     body = dwh_view_body(name)
     head = body[body.index("SELECT") + len("SELECT") :].split("\nFROM", 1)[0]
-    return re.findall(r"\bAS (\w+)", head)
+    return re.findall(r"\bAS (\w+)\b(?!\()", head)  # lewati tipe CAST(x AS Nullable(...))
 
 
 def insight_views() -> dict[str, tuple[list[str], str]]:
@@ -118,8 +165,95 @@ def test_insight_views_set_and_explicit_columns() -> None:
         assert "*" not in cols, name
         assert "company_code" in cols, name  # target row policy
         assert len(cols) == len(set(cols)), name
-        src_cols = output_columns(source.split(".", 1)[1])
+        src = source.split(".", 1)[1]
+        src_cols = list(AGG_BY_NAME[src].columns) if src in AGG_BY_NAME else output_columns(src)
         assert set(cols) <= set(src_cols), (name, set(cols) - set(src_cols))
+
+
+def test_aggregate_wrappers_read_agg_tables_with_same_columns_and_row_policy() -> None:
+    """3 wrapper lambat membaca tabel agregat; kolom keluaran (urutan sama) = view efn_dwh sumber = tabel agregat,
+    jadi lib/queries.ts insight-web tidak berubah.
+    Row policy tetap di view efn_insight (loop init + pagar fail-closed)."""
+    views = insight_views()
+    assert {agg.source for agg in AGGREGATES} == {
+        "v_esb_sales_branch_daily",
+        "v_esb_sales_daily",
+        "v_esb_flow_daily",
+    }
+    for agg in AGGREGATES:
+        cols, source = views[agg.source]  # nama wrapper efn_insight = nama view efn_dwh sumber
+        # Penjualan: view cadangan OMS di atas tabel agregat (init/28); flow: tabel agregat langsung.
+        if agg.name in FALLBACK_VIEWS:
+            assert source == f"efn_dwh.{FALLBACK_VIEWS[agg.name]}", agg.name
+            assert f"FROM efn_dwh.{agg.name} AS c" in dwh_view_body(FALLBACK_VIEWS[agg.name]), agg.name
+        else:
+            assert source == f"efn_dwh.{agg.name}", agg.name
+        assert cols == list(agg.columns) == output_columns(agg.source), agg.name
+        assert "company_code" in agg.columns and agg.order_by[0] == "company_code"
+        assert f"GRANT SELECT ON efn_dwh.{agg.name} TO efn_insight_definer;" in ACCESS
+    # View lain tetap membaca view efn_dwh (movement tidak disentuh; payment = gabungan Core + cadangan OMS, init/27).
+    assert views["v_esb_movement_daily"][1] == "efn_dwh.v_esb_movement_daily"
+    assert views["v_esb_payment_daily"][1] == "efn_dwh.v_esb_payment_daily_fb"
+    assert output_columns("v_esb_payment_daily_fb") == [*output_columns("v_esb_payment_daily"), "source"]
+    # Tidak ada sumber selain efn_dwh.v_* / efn_dwh.agg_esb_* (mis. build setengah jadi).
+    for name, (_cols, source) in views.items():
+        assert "_build" not in source, name
+        assert re.fullmatch(r"efn_dwh\.(v_esb_\w+|agg_esb_\w+)", source), name
+    # Wrapper agregat ada di daftar row policy kelas PT (insight-esb-policy.sh; test lain memeriksa predikatnya).
+    block = ESB_POLICY_SH.split('ESB_POLICY_VIEWS="\n', 1)[1].split('\n"\n', 1)[0]
+    policy = dict(line.split() for line in block.splitlines() if line.strip())
+    assert all(policy.get(agg.source) == "PT" for agg in AGGREGATES)
+    # insight_reader tidak pernah mendapat hak langsung pada tabel agregat (hanya lewat view + policy).
+    assert not re.search(r"agg_esb_\w+ TO insight_reader", ACCESS)
+    # Objek yang tidak lagi dirujuk wrapper dicabut eksplisit (grant deploy lama tidak hilang sendiri).
+    # dim_esb_menu + fact_esb_sales_line tetap: dibaca v_esb_menu_econ_daily (YoY, init/23).
+    revoked = ("v_esb_sales_branch_daily", "v_esb_sales_daily", "v_esb_menu_mix")
+    for obj in revoked:
+        assert f"REVOKE SELECT ON efn_dwh.{obj} FROM efn_insight_definer;" in ACCESS, obj
+        assert f"GRANT SELECT ON efn_dwh.{obj} TO efn_insight_definer;" not in ACCESS, obj
+
+
+def test_menu_mix_wrapper_reads_fallback_with_identical_body() -> None:
+    """Bauran menu = badan efn_dwh.v_esb_menu_mix persis, hanya sumbernya v_esb_sales_daily_fb (agg Core + cadangan OMS,
+    init/28) -> kolom wrapper tidak berubah; v_esb_menu_mix asli tetap untuk Metabase."""
+    views = insight_views()
+    assert views["v_esb_menu_mix"][1] == "efn_dwh.v_esb_menu_mix_fb"
+    original = re.sub(r"\s+", " ", dwh_view_body("v_esb_menu_mix")).strip()
+    fb = re.sub(r"\s+", " ", dwh_view_body("v_esb_menu_mix_fb")).strip()
+    assert "FROM efn_dwh.v_esb_sales_daily AS v" in original
+    assert fb == original.replace("FROM efn_dwh.v_esb_sales_daily AS v", "FROM efn_dwh.v_esb_sales_daily_fb AS v")
+    assert output_columns("v_esb_menu_mix_fb") == output_columns("v_esb_menu_mix") == views["v_esb_menu_mix"][0]
+    assert "CREATE OR REPLACE VIEW efn_dwh.v_esb_menu_mix AS" in DDL12  # asli tidak dihapus
+    assert "REVOKE SELECT ON efn_dwh.v_esb_menu_mix_agg FROM efn_insight_definer;" in ACCESS
+
+
+def test_sales_oms_fallback_views() -> None:
+    """Cadangan penjualan OMS (init/28, docs/04 §33.5b): kolom = tabel agregat + source; OMS hanya untuk brand-hari
+    tanpa Core, tanpa hari berjalan, struk final + baris tidak batal; cogs OMS NULL (bukan 0 -> margin tidak palsu)."""
+    for agg_name, fb in FALLBACK_VIEWS.items():
+        assert output_columns(fb) == list(AGG_BY_NAME[agg_name].columns) + ["source"], fb
+        body = dwh_view_body(fb)
+        assert body.count("UNION ALL") == 1, fb
+        assert "CAST(NULL AS Nullable(Decimal(38, 2))) AS cogs" in body, fb
+        assert "CAST(c.cogs AS Nullable(Decimal(38, 2))) AS cogs" in body, fb
+        assert "'core' AS source" in body and "'oms' AS source" in body, fb
+        assert "FROM efn_dwh.v_esb_oms_sales_line_fb" in body, fb
+    line = dwh_view_body("v_esb_oms_sales_line_fb")
+    core_days = "(SELECT DISTINCT brand, sales_date FROM efn_dwh.agg_esb_sales_branch_daily)"
+    assert f"AND (brand, sales_date) NOT IN {core_days}" in line
+    assert "AND sales_date < toDate(now('Asia/Jakarta'))" in line
+    assert "WHERE is_cancelled = 0" in line and "WHERE is_final = 1" in line
+    assert line.count("WHERE entity = 'oms_sales'") == 2  # baris + struk dari irisan OMS terakhir saja
+    # Wrapper penjualan + toko + bauran menu membaca view cadangan; kolom wrapper tidak bertambah `source`.
+    views = insight_views()
+    for name in ("v_esb_sales_daily", "v_esb_store_menu_daily"):
+        assert views[name][1] == "efn_dwh.v_esb_sales_daily_fb", name
+    for name in ("v_esb_sales_branch_daily", "v_esb_store_sales_daily"):
+        assert views[name][1] == "efn_dwh.v_esb_sales_branch_daily_fb", name
+    sales = ("v_esb_sales_daily", "v_esb_sales_branch_daily", "v_esb_store_sales_daily", "v_esb_store_menu_daily")
+    assert all("source" not in views[name][0] for name in sales)
+    # Sumber Core murni untuk konsumen lain (text2sql/forecast/margin bahan) tidak berubah.
+    assert "_fb" not in DDL12 + DDL13 + DDL20 + DDL24
 
 
 def test_data_quality_uses_pt_mapped_source() -> None:
@@ -244,8 +378,13 @@ def test_movement_kind_and_item_group_rules() -> None:
 
 def test_coverage_from_finished_daily_checkpoints_mapped_to_pt() -> None:
     body = dwh_view_body("v_esb_coverage")
-    entities = "entity IN ('sales', 'payment', 'production', 'delivery', 'transfer', 'fin_sold')"
+    # G68 §32.4: + item_journal, transfer_request, delivery_ref; profit_loss TIDAK (slice tahun).
+    entities = (
+        "entity IN ('sales', 'payment', 'production', 'delivery', 'transfer', 'fin_sold', 'item_journal',\n"
+        "                               'transfer_request', 'delivery_ref')"
+    )
     assert body.count(entities) == 2
+    assert "profit_loss" not in body
     assert body.count("status = 'done'") == 2
     # Per brand ('*') -> semua PT brand; per toko -> PT cabang. Tanpa cabang terdaftar -> tidak ada baris.
     assert "scope_key = '*'" in body and "scope_key != '*'" in body
@@ -271,7 +410,8 @@ def test_definer_grants_exactly_referenced_objects() -> None:
     needed: set[str] = set()
     for _, source in insight_views().values():
         name = source.split(".", 1)[1]
-        needed |= {source} | referenced_objects(name)
+        # Tabel agregat = tabel biasa (tidak merujuk objek lain saat dibaca).
+        needed |= {source} | (set() if name in AGG_BY_NAME else referenced_objects(name))
     assert granted == needed, (needed - granted, granted - needed)
     assert "efn_esb.raw_doc" not in granted and "efn_esb.bom_ratio" not in granted
     assert "ON efn_dwh.* TO efn_insight_definer" not in ACCESS
@@ -470,3 +610,33 @@ def test_policy_codes_predicate_uses_company_code() -> None:
     sm_at = INIT_SH.index("\n. /init/access/insight-sm-policy.sh\n")
     assert INIT_SH.index('[ "$INSIGHT_KEY" != "$SCOPE_KEY" ]') < esb_at < sm_at
     assert INIT_SH.index("\nunset INSIGHT_KEY\n") > sm_at
+
+
+def test_yoy_views_contract_and_rules() -> None:
+    """Insight YoY 24 Nov 2026: view idempoten, kolom kontrak, wrapper + row policy PT, aturan pemisahan baris."""
+    code = strip_comments(DDL23)
+    assert set(re.findall(r"CREATE OR REPLACE VIEW efn_dwh\.(\w+) AS", DDL23)) == YOY_DWH_VIEWS
+    assert not re.search(r"\b(DROP|TRUNCATE|ALTER|INSERT|CREATE TABLE)\b", code)
+    assert "SELECT *" not in code
+    assert output_columns("v_esb_sales_done_day") == DONE_DAY_COLUMNS
+    assert output_columns("v_esb_menu_econ_daily") == MENU_ECON_COLUMNS
+    for name in YOY_DWH_VIEWS:
+        assert _top_level_items(name) == len(output_columns(name)), name
+        assert f"GRANT SELECT ON efn_dwh.{name} TO efn_insight_definer;" in ACCESS
+    views = insight_views()
+    assert views["v_esb_sales_done_day"] == (DONE_DAY_COLUMNS, "efn_dwh.v_esb_sales_done_day")
+    assert views["v_esb_menu_econ_daily"] == (MENU_ECON_COLUMNS, "efn_dwh.v_esb_menu_econ_daily")
+    # Kelas PT: memuat cogs (menu) / dipakai bersama view PT; sesi persona toko (brs terisi) ditolak.
+    manifest = esb_policy_manifest()
+    assert all(manifest[name] == "PT" for name in YOY_DWH_VIEWS)
+    done = dwh_view_body("v_esb_sales_done_day")
+    # Hanya slice penjualan selesai; PT dari cabang, cabang tak dikenal -> '' (fail closed, tanpa PT default brand).
+    assert "WHERE entity = 'sales' AND status = 'done'" in done
+    assert "CAST(ifNull(b.company_code, ''), 'String') AS company_code" in done
+    econ = dwh_view_body("v_esb_menu_econ_daily")
+    # Versi slice terakhir saja; dikelompokkan per NAMA menu (kode SC000xx dan DB/TB lama bergabung).
+    assert "FROM efn_esb.extract_checkpoint FINAL WHERE entity = 'sales'" in econ
+    assert "GROUP BY sales_date, brand, company_code, branch_id, menu_name\n" in econ
+    assert "s.row_type = 'ALACARTE' AND s.price > 0" in econ
+    assert "s.row_type = 'ALACARTE' AND s.price = 0" in econ
+    assert "s.row_type = 'PACKAGE_COMPONENT'" in econ and "s.row_type = 'PACKAGE_HEADER'" in econ

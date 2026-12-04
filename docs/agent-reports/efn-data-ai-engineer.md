@@ -64,6 +64,340 @@ Tidak ada env baru di ETL/Insight. Nyalakan: BFF `BEHAVIOR_TRACKING_ENABLED=true
 - UI halaman `/visitors` belum dilihat di browser/pembaca layar; ekspor CSV halaman ini belum; nama produk PB bergantung `dim_product`
   (produk online PB harus ada di Odoo/ETL dims).
 - Unik per periode (bukan perangkat-hari) dan pemetaan outlet untuk PB belum.
+## G70 — Brand Oriental Kopi (`ok`/`OK`) + anomali penjualan OMS, sisi data (4 Des 2026)
+
+Worktree `E:\Projects\efn-platform-g70`, branch `feat/g70-oriental-kopi-anomaly`. Kontrak: `docs/agent-reports/g70-contract.md`
+§A + bagian ClickHouse §B, lalu `docs/04` §34 + keputusan efn-lead T-0..T-9 (4 Des). Tidak di-commit.
+
+**TIDAK ADA YANG DIJALANKAN.** Sesi ini tidak punya alat shell (hanya baca/tulis file), jadi pytest, ruff, dan harness
+ClickHouse **belum dieksekusi sama sekali**. Semua di bawah = hasil penulisan + pemeriksaan manual.
+
+### File
+- `services/esb-extract/efn_esb/config.py` — `ok` di `KNOWN_BRANDS`, `DEFAULT_COMPANY ok→OK`, `OK` di
+  `ALLOWED_COMPANY_CODES` (tanpa CK default); `ESB_OMS_RETAIL_CATEGORIES` + `parse_retail_categories` (fail closed:
+  brand dikenal, tidak ganda, kategori `^[A-Z0-9 &/._-]{1,64}$`); `OmsSettings.retail_categories`.
+- `efn_esb/oms_transform.py` — kolom `esb_sales_date` (struk), `other_tax_pct/_value/_on_vat`, `vat_pct` (baris;
+  `other_tax_value` NULL bila tak dikirim, mis. extras); `G70_ADDED_COLUMNS`; tabel `dim_esb_oms_retail_category` +
+  `retail_category_rows` (penanda `''` untuk brand tanpa kategori). Urutan `line_no` tidak berubah.
+- `efn_esb/oms_runner.py` — kategori retail ditulis di siklus master; `run_oms_reparse` (raw_doc → mart `_version` baru →
+  checkpoint `oms_sales` baru terakhir; `has_member` dari mart; `raw_missing` dikembalikan).
+- `efn_esb/__main__.py` — perintah `oms-reparse` (kill switch OMS, `--to` < hari ini WIB → exit 2).
+- `infra/clickhouse/init/29-g70-esb-oms-anomaly.sql` — baru: 5 ALTER ADD COLUMN IF NOT EXISTS, dimensi kategori retail,
+  pembantu `v_esb_oms_anom_bill`, 6 view §34.4.
+- `infra/clickhouse/access/insight-access.sql` (6 wrapper + grant penutupan), `insight-esb-policy.sh` (6 baris BR, regex
+  `brs` + `ok`), `clickhouse-init.sh` (`ESB_POLICY_EXPECTED=38`), `esb-access.sql` (writer tabel baru),
+  `init/08-g20-entities.sql` + `init/22-g53-insight-fnb-forecast.sql` (kode `OK`).
+- `infra/compose/docker-compose.esb.yml`, `infra/compose/.env.example`, `scripts/secrets.list` — `ESB_USER_OK` (kosong),
+  `ESB_PASSWORD_OK_FILE`, secret `esb_core_password_ok` (`host:disabled`), `ESB_OMS_RETAIL_CATEGORIES`.
+- Test: baru `tests/test_g70.py`, `tests/clickhouse/g70_anomaly_harness.sh`; diubah `test_oms.py`, `test_ddl.py`,
+  `test_insight_access.py`, `test_insight_fnb_access.py`, `test_g68_ddl.py`, `test_margin.py` (32 → 38, regex `ok`).
+- `services/esb-extract/README.md` — bagian G70.
+
+### Keputusan lead yang diterapkan
+T-0 regex `ok`; T-reparse checkpoint baru terakhir; T-1 `tax_on_sc = 0` bila `other_tax_on_vat = 0`; T-2
+`hidden_tax = total − (price×qty − discount_value) − sc_value − vat_value` (sc_value termasuk estimasi); T-3
+summary_gap hanya cabang-hari ber-checkpoint `oms_sales`; T-4 hari berjalan dikecualikan (filter di pembantu, view
+baris retail, summary_gap); T-5 payment_gap severity `info` di ringkasan; T-6 kategori versi terbaru + penanda `''` +
+`upper(trimBoth())`; T-9 angka 38 di 4 file test + init.
+
+### Asumsi skema
+- raw_doc sales-head: `endpoint='oms_sales_head'`, `doc_key='<YYYY-MM-DD>|<branch_code>'`, payload = list struk ter-strip
+  (G69). Kunci `salesDate`, `otherTax*`, `vat` tidak terkena denylist `strip_oms`/L-110 (diperiksa terhadap daftar kunci).
+- `is_cancelled` sudah 1 untuk `Print Cancelled` (penanda `cancel`), jadi tidak ada aturan baru.
+- `grand_total_oms` di `v_esb_oms_recon_daily` = 0 (bukan NULL) bila tanpa struk (LEFT JOIN, `join_use_nulls=0`).
+- Hitungan desimal: Decimal128 lalu `round(…, 2)` → `toDecimal64(…, 2)`; perbandingan ambang pajak lewat `toFloat64`.
+
+### Temuan untuk efn-lead
+1. `scripts/migration/tests/test_company_codes_layers.py::test_esb_extract_default_company_matches_importer_targets`
+   akan MERAH sampai `efn_legacy_history/esb_import/importer.py` `BRAND_COMPANIES` memuat `ok` → `{"OK"}` dan
+   `ESB_COMPANIES`/`ESB_CODES` di test & Odoo memuat `OK` (lingkup agent Odoo/lead, tidak saya sentuh).
+2. docs/04 §34.2 menyebut "Raw tidak ada → `raw_missing`": diimplementasikan untuk slice ber-checkpoint tanpa raw.
+   Raw tanpa checkpoint sengaja **dilewati** (slice gagal tidak dihidupkan) — mohon dikonfirmasi.
+3. `oms-reparse` membaca raw yang mungkin lebih lama dari tarikan loop OMS bila dijalankan untuk hari koreksi (H-1/H-7)
+   saat loop hidup; versi reparse (lebih baru) akan menang. Mitigasi = prosedur (README/docstring), bukan kunci kode.
+4. bill_seq_gap: rentang `missing_seqs` dibatasi 100.000 nomor dan sisa digit ≤ 17 (anti ledakan `range`); di luar itu
+   struk dihitung `nonstandard_bills`.
+5. `README` G69 masih menyebut `ESB_POLICY_EXPECTED=27` (basi sejak G69); tidak saya ubah.
+
+### Perintah verifikasi (belum dijalankan) + hasil
+- `docker run --rm -v "$(pwd -W)":/w -w /w/services/esb-extract python:3.12 sh -c "pip install -q -r requirements-dev.txt && ruff check . --config /w/ruff.toml && pytest -q"` → **belum dijalankan** (tanpa shell di sesi ini).
+- `tests/clickhouse/g70_anomaly_harness.sh` (cara pakai di header; container clickhouse-init) → **belum dijalankan**.
+  Mencakup: date_shift 03:59 vs 04:00, retail_sc (SC nyata/estimasi, Print Cancelled, kategori lama, hidden 0,50 vs 0,51,
+  T-1, T-2), summary_gap 999 vs 1000 + tanpa checkpoint, payment_gap gabungan lunas / 100 vs 101 / anak tanpa induk,
+  bill_seq_gap (lubang, void, non-standar), hari ini tidak muncul, row policy BR (`ok:3`, scope PB).
+
+### Belum / risiko terbuka
+- Semua test & SQL belum dieksekusi; kemungkinan galat tipe ClickHouse (Decimal campuran di `if`, `range` UInt64) baru
+  terlihat saat harness dijalankan.
+- [B] `paymentTotal` vs kembalian tunai (T-5), arti `otherTax*`, pola `billNum` brand selain `ok`.
+- Brand `pb`/`imd` wajib `oms-reparse` sebelum halaman anomali dinyalakan; `ok` via `oms-backfill --from 2026-11-26`.
+
+## Rekonsiliasi merge #165 + penomoran ulang G67 → G68 (25 Nov 2026)
+
+Worktree `efn-platform-g67`, branch `feat/esb-insight-pl-waste-fillrate`, saat lead menjalankan `git merge origin/main`
+(5f16eb3 = PR #165 "Margin bahan", yang lebih dulu memakai label G67, docs/04 §31, `24-margin-bahan.sql`, L-259..L-264).
+**Tidak ada yang dijalankan** (tanpa shell/git): pytest, ruff, dan `git rm` file lama dikerjakan lead.
+
+- Konflik diselesaikan dengan **mempertahankan kedua fitur**: docs/04, laporan ini, `insight-access.sql`,
+  `insight-esb-policy.sh`, `clickhouse-init.sh`, `efn_esb/__main__.py`, `efn_esb/runner.py`, `tests/test_ddl.py`,
+  `tests/test_insight_access.py`, `tests/test_insight_fnb_access.py`.
+- **Jumlah policy ESB = 25** (20 kelas PT + 5 kelas BR): 12 PT dasar (G52/G53/YoY) + 3 margin bahan + 5 G68. Dikunci di
+  `clickhouse-init.sh` (`ESB_POLICY_EXPECTED=25`), `test_insight_access.py` (`ESB_POLICY_COUNT`),
+  `test_insight_fnb_access.py`, `test_margin.py` (semula 20), `test_g68_ddl.py` (PT = 20).
+- Gelombang paket W-A ini **dinomori ulang G68**: docs/04 §31 → **§32** (v21.6 → v21.7; baris v21.6 untuk margin bahan
+  ditambahkan karena #165 tidak menambah baris versi), L-260..L-268 → **L-270..L-278** (bentrok dengan L-259..L-264
+  margin bahan; L-27x belum dipakai di repo), `24-g67-…sql` → `25-g68-esb-pl-waste-fillrate.sql`, `extract_g67.py` /
+  `transform_g67.py` → `*_g68.py` (`G67_TABLES`/`G67_EXTRACTORS` → `G68_*`), test `test_g67*.py` → `test_g68*.py`,
+  harness → `g68_views_harness.sh`, view `v_esb_g67_quality` → `v_esb_g68_quality`, flag `INSIGHT_G67_ENABLED` →
+  `INSIGHT_G68_ENABLED` (compose, `deploy.sh`, `deploy-validate.sh`), SEC-G67-01 → SEC-G68-01 di kode/test. ADR-040 §6b
+  menjadi "Amandemen G68" (#165 tidak menambah amandemen). Isi bagian di bawah tidak diubah (rekaman historis; baca
+  G67/§31/L-26x sebagai G68/§32/L-27x).
+- `test_g68_ddl.py::test_init_file_renumbered_after_margin_bahan` sengaja gagal selama file lama
+  `infra/clickhouse/init/24-g67-esb-pl-waste-fillrate.sql` masih ada (DDL ganda di glob `init/*.sql`).
+
+## Gelombang 67 → 68 paket W-A — esb-extract + ClickHouse: laba rugi outlet, waste, fill rate (25 Nov 2026)
+
+> Dinomori ulang G68 saat merge #165 (lihat bagian rekonsiliasi di atas).
+
+Branch `feat/esb-insight-pl-waste-fillrate` (worktree `efn-platform-g67`). Kontrak `docs/04` §31 + ADR-040 §6b. **Tidak
+ada yang dijalankan** (tanpa shell): pytest, ruff, DDL di ClickHouse 24.8, dan harness view dijalankan lead.
+
+### File
+- Baru: `services/esb-extract/efn_esb/extract_g67.py`, `efn_esb/transform_g67.py` (murni),
+  `infra/clickhouse/init/24-g67-esb-pl-waste-fillrate.sql`, `tests/test_g67.py`, `tests/test_g67_ddl.py`,
+  `tests/clickhouse/g67_views_harness.sh`.
+- Diubah: `efn_esb/config.py` (entitas opt-in, `BACKFILL_ENTITIES`, `RETRANSFORM_ENTITIES`, `ESB_PL_REFRESH_MONTHS`),
+  `normalize.py` (whitelist G67, `whitelist_tree`, `whitelist_doc`), `planning.py` (`pl_*`), `extract.py`
+  (`SliceResult.derived`, `BrandRuntime.delivery_ref/product_ids/pl_branches`, `delivery_ref` di `extract_delivery`),
+  `runner.py` (P&L di run/backfill, checkpoint turunan, `run_retransform`, `_finish(calls)`), `store.py`
+  (`load_product_ids`, `load_raw`), `__main__.py` (`retransform`, validasi `delivery_ref`), `init/19-insight-review.sql`
+  (`v_esb_coverage` + 3 entitas), `access/esb-access.sql`, `access/insight-access.sql`, `access/insight-esb-policy.sh`,
+  `clickhouse-init.sh` (`ESB_POLICY_EXPECTED=22`), `infra/compose/docker-compose.esb.yml` (`ESB_PL_REFRESH_MONTHS`),
+  test `test_insight_access.py`, `test_insight_fnb_access.py`, `test_ddl.py`, `test_runner.py` (FakeStore), README,
+  `docs/runbooks/esb-extract.md` §5b.
+
+### Nama final (antarmuka W-B)
+Tabel: `fact_esb_profit_loss`, `fact_esb_item_journal_line`, `fact_esb_transfer_request_line`,
+`fact_esb_delivery_ref_line`, `dim_esb_product_id`. View dibungkus `efn_insight.*` (kolom = §31.6 persis, kelas PT):
+`v_esb_pl_monthly`, `v_esb_item_usage_daily`, `v_esb_item_usage_product_monthly`, `v_esb_fill_rate_daily`,
+`v_esb_fill_rate_product_monthly`. Internal: `v_esb_fill_rate_line` (kolom §31.6), `v_esb_item_journal_line` (baru),
+`v_esb_g67_quality` (admin saja). Nilai `section` baris summary = kunci pos ESB camelCase (`netSales`, `grossProfit`,
+`operationalExpenses`, `earningBeforeInterestTaxDepreciationAmortization`, `netProfitLoss`, …); `scope` = `branch|brand`.
+
+### Penyimpangan dari teks kontrak (DDL menang untuk detail)
+1. `fact_esb_profit_loss.source_lines UInt16` (tambahan): jumlah baris akun sumber yang dijumlah; dasar cek
+   `dup_account` (penjumlahan di transform menghapus jejak duplikat).
+2. View internal `v_esb_item_journal_line` (tambahan): satu tempat untuk filter versi slice, `ITEM_JOURNAL_COUNTED_STATUS`,
+   dan `multiIf` kelas purpose (dipakai dua view usage + quality). Di-grant ke definer (dirujuk), tidak dibungkus.
+3. Jumlah policy ESB **17 → 22** (kontrak menulis 15 → 20; basis di main sudah 17 karena YoY). `20-esb-aggregates.sql`
+   tidak ada di worktree ini (#164 belum termasuk) → rekonsiliasi angka saat merge.
+4. `lines_open` = baris `is_mature = 0` dengan `request_qty > 0` (semua status): kolom `v_esb_fill_rate_line` dikunci
+   kontrak tanpa status/bypass, jadi baris batal yang masih muda ikut "masih berjalan" sampai matang.
+5. `uom_mismatch` = ada GD untuk (permintaan, produk) tetapi TIDAK ada satu pun bersatuan sama. GD yang punya satuan sama
+   **dan** satuan lain → baris dihitung dengan qty satuan sama saja (yang beda satuan diabaikan, tidak dikonversi).
+6. `v_esb_g67_quality` menambah `gtr_bypass_gd` dan `gtr_product_unmapped`; `pl_sign_check` = porsi baris akun negatif
+   per seksi beban + `formula_abs_diff` (|netProfitLoss − rumus fallback §31.1.1|).
+7. `dim_esb_product_id` hanya diisi `transfer_request` (source `gtr`); `master` belum (opsional, `productID` di `/product`
+   [B]).
+
+### Asumsi skema / perilaku
+- Respons `get()` = objek `result` envelope (sama G41). P&L: seksi top-level = list baris akun; summary `details` dipakai
+  bila setiap elemen punya `periods`/`area`, jika tidak `total` untuk bulan M. Scope brand: semua `details` dijumlah,
+  prefix label tidak dicek, `area` opsional; scope cabang: prefix label dan `area.id` wajib = cabang, `area.value` wajib.
+- Konstanta sementara: `ITEM_JOURNAL_COUNTED_STATUS` = nama `authorized/finished/closed` (lower/trim);
+  `GTR_COUNTED_STATUS` = `status_id IN (3, 6)` (pola `TRANSFER_COUNTED_STATUS` G41); `GTR_ORIGIN_IS_SUPPLIER = True`.
+- `delivery_ref` ditulis hanya bila `delivery` DAN `delivery_ref` aktif; checkpoint `delivery_ref` (calls 0) setelah
+  checkpoint `delivery`, versi sama. `backfill --entity delivery_ref` tanpa `delivery` → exit 2 (arahkan ke retransform).
+- Retransform: list raw `inventory/goods-delivery` (`doc_key=D`) + detail `inventory/goods-delivery/{num}` dengan
+  `doc_date = D`; tanpa raw baru; `extract_run.mode='retransform'`, `calls=0`; exit 1 bila ada `raw_missing`.
+- P&L `run`: cabang aktif semua tipe + `*`, sekali/hari (checkpoint slice tahun selesai setelah 03:00 WIB hari ini);
+  `backfill`: semua cabang (nonaktif bila `ESB_BACKFILL_INCLUDE_INACTIVE`). `month` dihitung dari versi slice (WIB).
+- `ESB_PL_REFRESH_MONTHS` tidak valid → 2 (kontrak: tidak gagal start).
+
+### Uji (sintetis, belum dijalankan)
+`test_g67.py`: label bulan + fail closed (8 kasus detail), akun ganda, summary total-saja, scope brand, parameter GET
+(`branchIDs` tunggal, tanpa `branchIDs[]`, month 11/12), whitelist PII (raw + mart), `line_no`/`detail_id` fallback stabil,
+`value` ROUND_HALF_UP, tolak tanggal/nomor detail beda (tanpa tulis), GTR arah/PT peminta/merge/resolusi kode,
+pasangan productID ambigu, `delivery_ref` kirim/terima terpisah + referensi per baris, checkpoint turunan terakhir,
+**retransform = hasil extract & idempoten (2x)**, `raw_missing` (detail hilang, nomor dipakai ulang, list hilang),
+planning P&L run/backfill, run_cycle/run_backfill P&L, konfigurasi, CLI (exit 2, kill switch).
+`test_g67_ddl.py`: kolom/tipe/ORDER BY/PARTITION, kontrak kolom 7 view, filter versi slice, rumus fill rate, kelas
+purpose, grant positif/negatif, policy PT, `insight_reader` tanpa efn_dwh. Harness `g67_views_harness.sh`: 7 kasus wajib
+§31.6.1 (+ trans_type lain, status batal, bypass), angka daily/product, P&L versi slice + selisih brand, kelas/status
+jurnal, resolusi `ID:`, negatif row policy di kelima view (WTZ, `company_code ''`, `brs` terisi).
+
+### Putaran perbaikan (security + QA, 25 Nov 2026)
+- SEC-G67-01: `BrandConfig.multi_company` (override ke PT lain); total brand P&L brand multi-PT → `company_code=''`
+  (row policy membuang), PB tetap PT default. Test positif PB + negatif Bacha; harness: scope BCF / BCF+BCR tidak melihat
+  total brand Bacha. docs/04 §31.1.1 diselaraskan.
+- QA P2#4: `is_counted` + `r.product_code != ''` (quality `gtr_product_unmapped` sudah ada); harness TFE.
+- QA P3: `first_delivery_date` = `minIf(delivery_date, qty_sent > 0)`, NULL bila sebelum `transfer_date`; `lead_days_*`
+  hanya baris dengan `first_delivery_date` terisi; harness TF10 (GD qty 0 diabaikan → +4 hari), TF11 (GD sebelum
+  permintaan → NULL). Angka harness daily D30 `7|4|7|4|2|4.6|1|0|8|4`, produk P1 EA `6|47|34|39`.
+
+### Belum terverifikasi
+Semua **[B]** §31.13 (struktur summaries, bentuk respons total brand, tanda beban, filter tanggal list, stabilitas `ID`,
+arti `hpp`/`qty` GTR/`bypassGoodsDelivery`, arah GTR, daftar status, `referenceNumber` header vs baris, performa view fill
+rate). Belum ada uji extractor terhadap ESB nyata; backfill PB + distribusi status menunggu lead (malam). Sintaks SQL
+(ClickHouse 24.8, analyzer baru) belum dieksekusi: `makeDate`, tuple-IN dengan `if()`, `if(..., NULL)` → Nullable(Date).
+
+
+## G66 amandemen A1 — prodplan: login per pengguna ESB (docs/04 §30.17, ADR-051 §8) (25 Nov 2026)
+
+Worktree `efn-platform-pplogin`, branch `feat/prodplan-esb-login`. **Belum dijalankan** (tanpa shell): ruff + pytest
+oleh lead di container.
+
+**File (services/prodplan/efn_prodplan):** `actor.py` (ppa2: 8 kunci, `sid`, `Actor` dari sesi), `session.py` (baru:
+`SessionStore` memori, `LoginLimiter`, `LoginGate`, `EsbClients`, `LoginService`), `access.py` (baru: aturan
+`KODE:hak` + `/user/access` + `/branch/list/user`), `provision.py` (baru: provisioning Odoo, flag default mati),
+`esb.py` (klien bertoken pengguna, `login()` sekali tanpa retry, `logout()` 5 dtk, 401 → `EsbTokenRejected` + sesi
+dibuang, allowlist `POST /auth/logout` + `GET /user/access`), `config.py` (hapus akun service + `SOURCE_LOCATIONS`;
+`PRODPLAN_ESB_COMPANY_CODES`, aturan peran, `PRODPLAN_ODOO_*`; `PROD_WRITE_UNLOCKED=False` tetap), `api.py` (route
+sesi, aturan `sid`, `session_expired`, DELETE, `resume-posting`), `service.py` (visibilitas brand+cabang → 404,
+`branch_forbidden`/`esb_access_missing`, `run_as_sub`, `resume_posting`, GET bertoken pemanggil), `outbox.py`
+(`needs_login`, token 120/30 dtk), `jobs.py` (token pemicu, sumber transfer = cabang sesi maks 20, cache per aktor),
+`workflow.py`, `store.py` (`PgActorStore`, purge aktor 400 hari), `metrics.py`, `logs.py`, `__main__.py`.
+**Migrasi:** `infra/postgres/init/24-prodplan-esb-login.sql`. **Test baru:** `test_session.py`, `test_access.py`,
+`test_needs_login.py`, `test_provision.py`, `test_migration_24.py`; diperbarui: actor, api, config, esb, outbox,
+outbox_edges, round2, workflow.
+
+**Asumsi skema ESB:** kode akses di `accessDetails[].accessID` (hak = boolean `true` persis); cabang
+`branchID`/`branchName` + `dataCount`; JWT `exp`/`userRoleID` dibaca tanpa verifikasi tanda tangan; `companyCode`
+login dicocokkan persis dengan `PRODPLAN_ESB_COMPANY_CODES`.
+
+**Penyimpangan/keputusan kecil:** `SessionView` + `actor_id` (permintaan insight-web); `expires_at` ISO 8601 UTC `Z`;
+payload provisioning `company_code` = kode PT internal (`PB`), bukan `companyCode` ESB; `cancel` menolak baris
+`needs_login` yang mungkin sudah tercipta (409 `invalid_state`); job tanpa sesi = `JobAbort("needs_login")`; outbox
+brand tanpa sesi → `needs_login` (dulu ditunda 600 dtk); `GET /v1/meta` dengan sid tak dikenal → `session_expired`.
+
+**Belum terverifikasi:** semua eksekusi; bentuk `/json/2` Odoo; guard `RAISE EXCEPTION` migrasi di PG nyata; nama
+constraint CHECK status (dicari lewat definisi); path filter CI `prodplan` belum memuat `24-*.sql` (bukan lingkup).
+## Gelombang 67 — "Margin bahan", sisi data (25 Nov 2026)
+
+Branch `feat/insight-margin-bahan` (tanpa commit). Kontrak `docs/04` §31 (+ §25.7, pola PR #164). Tanpa ADR baru
+(turunan baca ADR-040/041, Proposed). Frontend `/margin-bahan` bukan bagian paket ini.
+
+**Status verifikasi: BELUM ADA YANG DIJALANKAN.** Sesi ini tidak punya akses shell (hanya baca/tulis file), jadi
+perintah wajib `ruff check` + `ruff format --check` + `pytest` di container `python:3.12-slim` dan uji DDL di
+ClickHouse 24.8 **belum** dijalankan. Kode ditulis mengikuti gaya ruff/black secara manual (≤ 120 kolom, trailing
+comma), tetapi lead wajib menjalankan perintah verifikasi sebelum merge.
+
+### File
+| File | Isi |
+|---|---|
+| `infra/clickhouse/init/24-margin-bahan.sql` (baru) | 3 tabel `efn_dwh.mart_esb_ing_price_monthly` / `mart_esb_menu_cost_monthly` / `mart_esb_ing_group_monthly` (MergeTree, `ORDER BY (brand, company_code, _version, month, …)`, `TTL toDateTime(_loaded_at) + INTERVAL 60 DAY`, `storage_policy = 'encrypted'`) + 3 view `efn_dwh.v_esb_*` versi terakhir per brand |
+| `infra/clickhouse/access/esb-access.sql` | esb_writer `SELECT, INSERT` pada 3 tabel (sumber sudah ter-grant: dim_esb_bom(_line), fact_esb_purchase_line, dim_esb_branch, agg_esb_sales_daily, extract_checkpoint, aggregate_refresh(_lock)) |
+| `infra/clickhouse/access/insight-access.sql` | definer `SELECT` 3 view + 3 tabel; 3 wrapper `efn_insight.*` DEFINER (kolom = tabel tanpa `_version`). Grant YoY/G52/G53 tidak disentuh |
+| `infra/clickhouse/access/insight-esb-policy.sh` | +3 view kelas PT |
+| `infra/clickhouse/clickhouse-init.sh` | `ESB_POLICY_EXPECTED=20`; pagar fail-closed MergeTree+encrypted mencakup 3 tabel margin (`MARGIN_TABLES`) |
+| `infra/compose/docker-compose.esb.yml` | env `ESB_MARGIN_*` diteruskan (default kosong = mati); dibutuhkan `test_contract.py` |
+| `services/esb-extract/efn_esb/margin.py` (baru) | algoritme §31.2 langkah 1–6 (logika murni) + I/O (`refresh_margin`, kunci `RefreshLock` agregat, catatan `aggregate_refresh` `margin_<brand>`) |
+| `services/esb-extract/efn_esb/config.py` | `MarginSettings` (`ESB_MARGIN_BRANDS/MONTHS/WEEKDAY/HOUR_WIB`, validasi rentang + brand dikenal) + `validate_margin` (brand wajib di `ESB_BRANDS`, `purchase_line` wajib di `ESB_ENTITIES`) |
+| `services/esb-extract/efn_esb/runner.py` | `MarginSchedule` (jadwal mingguan: snapshot `bom_detail` → hitung; satu percobaan per brand per hari WIB; tidak pernah melempar) |
+| `services/esb-extract/efn_esb/__main__.py` | subcommand `refresh-margin [--brand B]` (tanpa ESB); loop `run` memanggil jadwal setelah `refresh-aggregates`; fail-fast konfigurasi margin saat start |
+| `services/esb-extract/tests/test_margin.py` (baru) | algoritme (sintetis: harga berbobot, bergulir 4 bulan, indeks dasar, satuan dominan, kelompok fallback, BOM rekursif + siklus + batas kedalaman, kanonisasi ` T`/`KIOSK - `, Laspeyres + skala COGS), refresh palsu (versi, parameter, busy, error per prasyarat, galat CH tanpa pesan, lock_lost), jadwal, CLI, config, DDL/grant/policy/pagar init |
+| `tests/test_insight_access.py`, `tests/test_insight_fnb_access.py`, `tests/test_ddl.py` | +3 view, jumlah policy 20, DDL 24 ikut sumber badan view, grant esb_writer termasuk tabel 24 |
+| `services/esb-extract/README.md`, `docs/runbooks/esb-extract.md` §6b | env, jadwal, refresh manual, arti error, verifikasi, pemulihan |
+
+### Asumsi skema / data
+- `dim_esb_bom(_line)` = snapshot: versi terakhir per brand = `_version = max(_version)` (pola `efn_mig.source.dim`).
+- `fact_esb_purchase_line` dibaca `FINAL` + `(brand, purchase_date, _version) IN checkpoint purchase_line '*'` (pola §25.4).
+  Batal = `status_name` mengandung `cancel`/`batal`/`void` (tanpa beda huruf) — **nama status ESB untuk batal belum
+  diverifikasi**. IDR = `currency` ∈ {'', IDR, Rp} (pola `efn_mig.mapping.IDR_CODES`). Baris tanpa `product_code` dibuang.
+- Nama PO: kurung berisi `product_code` dibuang untuk tampilan (`Nama (KODE)` → `Nama`).
+- Menu: BOM `bom_type_name` = `Menu` (tanpa beda huruf) dicocokkan lewat **nama BOM dan nama produk hasil** setelah
+  kanonisasi; nama ganda → `bom_id` terbesar. Kecocokan `bom_name` ↔ `menu_name` penjualan belum dicek di data nyata
+  (runbook §6b punya query cakupan COGS + menu terlaris tanpa BOM).
+- Sub-BOM: `product_code` komponen = `product_code` BOM non-Menu **aktif** (ganda → `bom_id` terbesar).
+
+### Keputusan desain yang menyimpang / menafsirkan kontrak (perlu konfirmasi lead)
+1. **`company_code` = satu PT per brand** (PT dengan cabang aktif terbanyak di `dim_esb_branch`, seri kode terkecil).
+   Kontrak hanya menulis "PT brand (dim_esb_branch)". Menduplikasi baris per PT (pola `v_esb_product_list`) akan
+   menggandakan angka untuk pengguna yang melihat beberapa PT. Konsekuensi: brand multi-PT (Bacha BCF/BCR) hanya
+   terlihat oleh PT mayoritas. PB (L-259) satu PT → tidak berpengaruh.
+2. **Jendela = N bulan kalender penuh terakhir** (bulan berjalan tidak ikut); bulan pertama = bulan dasar. PO dimuat
+   mulai 3 bulan sebelum jendela agar `price_4m` bulan dasar penuh 4 bulan.
+3. Baris `ing_price_monthly` hanya untuk bulan yang punya `price_4m`; bulan tanpa penerimaan → `receipt_qty`/`value`/
+   `price` = 0 (kolom kontrak tidak Nullable), `price_4m`/`idx` tetap terisi. Bahan tanpa harga 4 bulan di jendela tidak
+   punya baris (= daun tanpa harga PO).
+4. Daun tanpa harga PO masuk kelompok **`Tanpa harga PO`** di `ing_group_monthly` (idx 1 → kontribusi 0) agar Σ
+   kelompok = nilai keranjang total; frontend boleh menyembunyikannya.
+5. Baris BOM bernilai ≤ 0 (`qty × last_hpp`) diabaikan; menu dengan total bobot 0 = tanpa BOM (`bom_matched 0`).
+   "Kedalaman maks 8" = maksimum 8 BOM dalam satu rantai (menu + 7 sub-BOM).
+6. Skala Laspeyres = rata-rata COGS bulanan menu cocok / nilai keranjang bulan dasar; bila salah satunya ≤ 0 → skala 1
+   (Rupiah HPP ESB). COGS hanya dari menu cocok dengan total qty jendela > 0.
+7. Jadwal: hari WIB = weekday **dan jam ≥ `ESB_MARGIN_HOUR_WIB` (sepanjang sisa hari itu)**, bukan jam tepat (interval
+   loop bisa > 1 jam); maksimum satu percobaan per brand per hari. Snapshot `bom_detail` tidak `ok` → **tidak dihitung**
+   (`error=snapshot_<status>`), bukan hitung dengan resep lama. Refresh pertama setelah deploy = manual (runbook).
+8. CLI `refresh-margin` **tidak** melakukan snapshot (hanya ClickHouse, jalan dengan `ESB_ENABLED=false`, pola
+   `refresh-aggregates`); snapshot manual = `snapshot --entity bom_detail`.
+9. `ESB_MARGIN_MONTHS` minimum 2 (kontrak hanya menyebut maks 24).
+10. Kunci = kunci heartbeat agregat yang sama: refresh margin dan `refresh-aggregates` saling menunggu (`busy`).
+11. Pagar fail-closed `clickhouse-init.sh` diperluas ke 3 tabel margin (tidak diminta eksplisit; pola SEC-AG-01).
+
+### Belum terverifikasi / tindak lanjut
+- **Semua perintah verifikasi** (ruff, format, pytest) dan uji DDL 24 di ClickHouse 24.8 — tidak bisa dijalankan sesi ini.
+- SQL ClickHouse yang belum pernah dieksekusi: `argMaxIf`, `multiSearchAnyCaseInsensitive` dengan parameter
+  `Array(String)`, `has(param, upper(toString(currency)))`, `toDecimal128(...) * toDecimal128(...)`, TTL
+  `toDateTime(_loaded_at)` pada MergeTree encrypted, view `(t.brand, t._version) IN (SELECT brand, max(_version) …)`.
+- Data nyata efn-prod: cakupan BOM↔menu, rasio biaya/unit vs COGS ESB (median 1,00 di analisis lokal), volume baris.
+- **Tanggal refresh terakhir untuk halaman** (§31.5 "aggregate_refresh"): `efn_esb.aggregate_refresh` tidak terbaca
+  insight_reader dan kontrak view tidak memuat `_version`/`_loaded_at`. Perlu keputusan lead: (a) tambah kolom
+  `refreshed_at` di view/wrapper (ubah kontrak §31.3), atau (b) wrapper kecil baru `efn_insight.v_esb_margin_refresh`
+  (brand, company_code, refreshed_at) kelas PT (policy 21). Belum dibangun.
+- Harness perilaku row policy (`tests/clickhouse/g52_row_policy_harness.sh`) belum diperluas ke 3 view baru (predikat
+  PT sama persis dengan view PT lain; diuji statis).
+
+## Gelombang 65 paket W-A — esb-extract: `purchase_line` + `stock_opening` (24 Nov 2026)
+
+Branch `feat/esb-migration-purchase-stock` (worktree `efn-platform-esbmig`). Kontrak `docs/04` §27.13.1–27.13.3,
+§27.13.9 (L-250..L-258); ADR-042 §0b (Proposed). **Tidak ada yang dijalankan** (tanpa shell/Python/ClickHouse); lead
+menjalankan pytest + ruff di container.
+
+### File
+- Baru: `services/esb-extract/efn_esb/extract_g65.py`, `efn_esb/transform_g65.py`, `tests/test_g65.py`,
+  `infra/clickhouse/init/23-g65-esb-purchase-stock.sql`.
+- Diubah: `efn_esb/config.py` (`purchase_line` di ENTITIES/DAILY, bukan default; `SNAPSHOT_BRANCH_SCOPED`),
+  `normalize.py` (whitelist `PURCHASE_RECAP_FIELDS`, `PURCHASE_HEADER_FIELDS`, `STOCK_MOVEMENT_FIELDS`; `name_norm`),
+  `transform.py` (`DIM_SUPPLIER_COLUMNS` + `supplier_id`), `extract.py` (`BrandRuntime.suppliers`,
+  `master_forced_for_ids`, `extractor_for` G65), `planning.py` (`snapshot_tasks`), `runner.py` (`ALL_TABLES` + G65,
+  `prepare_brand(need_supplier_ids)`, `_absorb` master → supplier, snapshot per cabang), `store.py` (`load_suppliers`),
+  `__main__.py` (`snapshot --entity stock_opening`, `--date` wajib), `infra/clickhouse/access/esb-access.sql`
+  (esb_writer), `infra/clickhouse/access/mig-access.sql` (mig_rw: role ini didefinisikan di file itu, bukan di
+  esb-access.sql), README, runbook §5a, test lama (`test_ddl.py`, `test_ddl_g43.py`, `test_transform.py`,
+  `test_config.py`, `test_runner.py` FakeStore.load_suppliers). `clickhouse-init.sh` tidak diubah (glob `init/*.sql`).
+
+### Antarmuka ke W-B (tabel final)
+- `efn_dwh.fact_esb_purchase_line`: `brand, company_code, purchase_date, purchase_num, line_no, required_date,
+  branch_id, branch_name, supplier_id, supplier_code, supplier_name, status_id, status_name, currency, product_code,
+  product_name, category_name, sub_category_name, uom, qty, receipt_qty, pricelist_price, price, discount, vat_value,
+  total, map_source, _version, _loaded_at` — persis §27.13.2. Checkpoint: entitas `purchase_line`, scope `*`, day =
+  purchase_date.
+- `efn_dwh.fact_esb_stock_opening`: `brand, company_code, opening_date, branch_id, branch_code, location_name,
+  product_id, product_detail_id, product_code, product_name, uom, value_per_unit, qty_balance, amount_balance,
+  _version, _loaded_at`. Checkpoint: entitas `stock_opening`, scope `<branch_id>`, day = opening_date.
+- `efn_dwh.dim_esb_supplier.supplier_id UInt64 DEFAULT 0` (ALTER).
+- `efn_dwh.v_esb_g65_quality` (kolom = `v_esb_data_quality`): `purchase_unmapped`, `stock_opening_missing_branch`.
+
+### Asumsi / keputusan
+- **Penyimpangan disengaja dari §27.13.2**: dua cek kualitas TIDAK ditambahkan ke `v_esb_data_quality` tetapi ke view
+  baru `v_esb_g65_quality` (hanya mig_rw). `v_esb_data_quality` adalah INVOKER dan dibaca `metabase_reader` +
+  `efn_insight_definer`; UNION ke tabel G65 akan membuat view itu gagal untuk mereka (L-258 melarang grant). Perlu
+  diserap architect ke §27.13.2.
+- `map_source` baris = pemetaan terlemah (cabang, supplier): header < name < none. Header ada tetapi `supplierID` tak
+  ada di dim → kode lewat nama (`'name'`), `supplier_id` tetap dari header.
+- `purchase_date` = hari slice (bukan `purchaseDate` respons). `status_id`/`currency` dari header (0/'' tanpa header);
+  `currency` = `currencyID` apa adanya (kode atau angka [B]). Semua status disimpan; filter izin = W-B.
+- Baris recap tanpa `purchaseNum` dibuang; `productCode` kosong disimpan apa adanya.
+- `stock_opening`: kunci ganda (lokasi, produk, detail, UOM) dijumlah, `value_per_unit` baris pertama; saldo negatif
+  disimpan (L-257: W-B yang memutuskan/melaporkan). Satu GET per halaman, snapshot berjalan 1 worker (token bucket 2/dtk).
+- `supplier_id` kosong di store saat `purchase_line` aktif → `master` dipaksa sekali per proses (bukan per siklus).
+
+### Belum terverifikasi
+Semua test/ruff (belum dijalankan); DDL & view di ClickHouse 24.8 (ALTER ADD COLUMN, LEFT JOIN `c.hit = 0` tanpa
+`join_use_nulls`); GET nyata via extractor; nama field `supplierID` di `/supplier`; batas `limit` header PO (100);
+kesamaan `branchCode` stock-movement dengan `dim_esb_branch.branch_code`; apakah `dateFrom/dateTo` recap & header
+sama-sama memfilter `purchaseDate`; arti `discount`/`total`/`amountBalance`/`unitToShow`; tipe `currencyID`.
 
 ## Gelombang 52 — sisi ClickHouse persona F&B: 4 view Toko, sig3 + kelas PT/BR, 14 policy (22 Nov 2026)
 
@@ -102,6 +436,98 @@ L-243/L-244); ADR-040, ADR-041 §3.6 (Proposed). **Tidak ada yang dijalankan** (
 - Performa: `v_esb_store_menu_daily` di atas `v_esb_sales_daily` yang lambat (sebelum agregat) dan
   `v_esb_store_receipt_daily` di atas `v_esb_movement_daily` (pushdown `kind = 'delivery'` belum diukur).
 - Path filter CI job Python tidak mencakup `infra/clickhouse/**`: perubahan hanya di infra tidak memicu test ini.
+
+## Tabel agregat harian Insight — revisi keamanan SEC-AG-01..05 (22 Nov 2026)
+
+Review `docs/reviews/SECURITY_REVIEW_2026-11-22_esb-aggregates.md` + keputusan desain lead (SEC-AG-01 dibuktikan lead di
+24.8.14: esb_writer bisa `CREATE ... SETTINGS storage_policy='default'`, `ENGINE=Memory/Log`). Desain EXCHANGE di bawah
+**diganti**. Tanpa shell: tidak ada yang dijalankan.
+
+- **SEC-AG-01:** esb_writer tanpa CREATE/DROP TABLE (REVOKE eksplisit pada 6 nama, karena grant lama tidak hilang
+  sendiri). Agg (CTAS `WHERE 0` dari view, `SETTINGS storage_policy = 'encrypted'`) dan build permanen
+  (`CREATE TABLE IF NOT EXISTS <agg>_build AS <agg>`, struktur identik = syarat REPLACE PARTITION) dibuat admin di
+  `20-esb-aggregates.sql`. Grant final: build `SELECT, INSERT, TRUNCATE`; agg `SELECT, INSERT, ALTER DELETE`
+  (REPLACE PARTITION = SELECT sumber + ALTER DELETE|INSERT tujuan; DROP PARTITION = ALTER DELETE —
+  `InterpreterAlterQuery::getRequiredAccessForCommand`, dari ingatan kode sumber, belum dicek live). `allow_ddl = 1`
+  tetap (TRUNCATE/ALTER termasuk kelompok DDL di `ContextAccess`). `clickhouse-init.sh`: (a) setelah init/*.sql, agg/build
+  yang kolomnya (posisi, nama, tipe) != view, atau build bukan MergeTree/encrypted → DROP + jalankan ulang 20; (b) di akhir,
+  6 tabel wajib ada + MergeTree + encrypted, jika tidak `REVOKE ALL` esb_writer pada tabel itu dan exit 1.
+- **SEC-AG-02:** kunci `efn_esb.aggregate_refresh_lock` (run_id, started_at/heartbeat_at DEFAULT now64 server, released).
+  Acquire = tulis baris → jeda 2 dtk → pemegang = run belum dilepas dengan heartbeat < 15 menit, urut (min started_at,
+  run_id). Cek ulang sebelum setiap TRUNCATE/REPLACE/DROP PARTITION; heartbeat tiap bulan; release di `finally`. Satu
+  kunci untuk ketiga agregat; bukan pemegang → semua `busy` tanpa query ke tabel; kunci hilang → `lock_lost`, sisanya
+  `busy`. Sisa risiko: baris proses lain yang lebih awal (jam server) tetapi baru terlihat setelah jeda 2 dtk.
+- **SEC-AG-03:** per bulan: build 0 padahal agg bulan itu > 0, atau < 50% → bulan dilewati; partisi agg yang tidak ada
+  di rentang sumber juga dilewati (bukan DROP); agregat `error` `shrink <yyyymm,...>`. `--allow-shrink` hanya CLI manual.
+  Rentang sumber kosong tidak lagi mengosongkan agg.
+- **SEC-AG-04:** `CH_DATABASE`/`CH_RAW_DATABASE` divalidasi `^[a-z_][a-z0-9_]{0,63}$` (config.py, test negatif).
+- **SEC-AG-05:** runbook §6a "Pemulihan bila tabel agg hilang / kosong / rusak".
+- **menu_mix:** `efn_dwh.v_esb_menu_mix_agg` (badan identik dengan `v_esb_menu_mix`, sumber `agg_esb_sales_daily`; diuji
+  kesamaan badan) → wrapper `efn_insight.v_esb_menu_mix` membacanya; keluaran sama. Definer kehilangan grant yang tidak
+  lagi dirujuk: `v_esb_sales_daily`, `v_esb_menu_mix`, `dim_esb_menu`, `fact_esb_sales_line` (+ `v_esb_sales_branch_daily`).
+
+File revisi: `efn_esb/{aggregates,runner,__main__,store,config}.py`, `tests/{test_aggregates,test_ddl,
+test_insight_access,test_config}.py`, `infra/clickhouse/init/20-esb-aggregates.sql`,
+`infra/clickhouse/access/{esb-access,insight-access}.sql`, `infra/clickhouse/clickhouse-init.sh`, README, runbook §6a,
+docs/04 §25.7/§26.7.
+
+Belum diverifikasi live: hak tepat REPLACE/DROP PARTITION dan TRUNCATE dengan grant tabel; esb_writer melihat
+`system.parts`; `CREATE TABLE ... SETTINGS storage_policy ... AS SELECT ... WHERE 0` dan `CREATE TABLE b AS a` lolos di
+24.8; query perbandingan kolom `system.columns` di init (tipe view vs tabel identik untuk agg yang sudah ada di prod —
+bila tidak, init akan membuat ulang agg kosong sekali, lalu refresh); tabel build sisa uji lead (policy default/Memory/Log)
+dihapus otomatis oleh langkah (a).
+
+## Tabel agregat harian Insight (22 Nov 2026) — desain awal (EXCHANGE, diganti revisi di atas)
+
+Branch `feat/esb-daily-aggregates`. Keputusan pemilik proyek 22 Nov (`docs/design/insight-web.md`): perbaikan akar galat
+159/241 Insight setelah data ESB 1 tahun = tabel agregat harian. ADR-040/041 (Proposed), K25-02. Tanpa shell:
+**tidak ada yang dijalankan** (pytest/ruff/ClickHouse dijalankan lead di container).
+
+**Desain (rekomendasi lead diterima, dengan dua penyesuaian):**
+- `efn_dwh.agg_esb_sales_branch_daily`, `agg_esb_sales_daily`, `agg_esb_flow_daily`: MergeTree, PARTITION BY bulan,
+  ORDER BY `(company_code, brand, <tanggal>, branch_id[, menu_code|product_code])` (company_code dulu = kunci row policy
+  + filter PT, sama dengan urutan tabel fakta). Kolom nama + tipe **diambil dari view** lewat
+  `CREATE TABLE ... AS SELECT <kolom> FROM <view> WHERE 0` (bukan tipe ditulis tangan, jadi tidak bisa menyimpang).
+- Penyesuaian 1: build dibuat dari **definisi view** (`table_definition()`), bukan `CREATE TABLE build AS <agg>`. Alasan:
+  perubahan kolom view ikut otomatis lewat EXCHANGE (tanpa ALTER/DROP manual), dan tidak perlu hak `SHOW COLUMNS` pada
+  tabel agg untuk `CREATE ... AS <tabel>`. Teks definisi di init diuji sama persis dengan renderer Python.
+- Penyesuaian 2: nama build TETAP (`<agg>_build`) dipakai juga sebagai **lock**: build ada + umur < 2 jam = refresh lain
+  berjalan (`busy`, tidak menyentuh apa pun); > 2 jam = sisa proses mati, dihapus. `CREATE` tanpa IF NOT EXISTS sehingga
+  balapan dimenangkan satu proses.
+- Urutan refresh: rentang hari dari `extract_checkpoint` (status done, entitas view) → cek umur build → CREATE build →
+  INSERT per bulan kalender (parameter `{start:Date}`/`{end:Date}`, `max_execution_time` 280 < timeout klien 300) →
+  `count()` → `EXCHANGE TABLES` → `DROP ... SYNC`. Gagal sebelum/saat EXCHANGE: build milik proses ini dihapus, tabel
+  lama tetap dibaca Insight. Hasil per agregat → `efn_esb.aggregate_refresh` (ok/busy/error, error = kelas exception +
+  kode ClickHouse saja).
+- Pemicu otomatis: akhir siklus `run` (satu refresh setelah semua brand) dan akhir `backfill` bila ada slice
+  `sales/fin_sold/production/delivery/transfer/master` ditulis; gagal = log, ditandai ulang untuk siklus berikutnya;
+  exit code ekstraksi tidak berubah. `refresh-aggregates` jalan tanpa ESB (juga `ESB_ENABLED=false`, untuk data DR).
+- Row policy: policy saat ini **berbasis view `efn_insight.*`** (loop `clickhouse-init.sh` + pagar fail-closed
+  `system.row_policies`), bukan tabel. Wrapper tetap view `efn_insight` dengan nama sama → policy dan pagar berlaku tanpa
+  perubahan. Tidak memasang policy di tabel agg: `insight_reader` tidak punya hak `efn_dwh` (REVOKE ALL), dan policy di
+  tabel akan memengaruhi user lain (esb_writer membaca untuk count/EXCHANGE). Definer: `SELECT` 3 tabel agg; `SELECT`
+  `v_esb_sales_branch_daily` dicabut (tidak dirujuk lagi).
+- Least privilege `esb_writer`: `SELECT, INSERT, CREATE TABLE, DROP TABLE` hanya pada 3 agg + 3 build (nama eksplisit),
+  `SELECT` 3 view sumber, `SELECT, INSERT` `aggregate_refresh`. Konsekuensi: `allow_ddl = 1 CONST` di
+  `esb_writer_profile` (allow_ddl=0 menolak semua DDL termasuk yang di-grant). Tanpa ALTER/TRUNCATE/OPTIMIZE/wildcard.
+
+**File:**
+- baru `services/esb-extract/efn_esb/aggregates.py`, `services/esb-extract/tests/test_aggregates.py`,
+  `infra/clickhouse/init/20-esb-aggregates.sql`
+- ubah `services/esb-extract/efn_esb/{runner.py,__main__.py,store.py}`, `infra/clickhouse/access/esb-access.sql`,
+  `infra/clickhouse/access/insight-access.sql`, `services/esb-extract/tests/{test_ddl.py,test_insight_access.py}`,
+  `services/esb-extract/README.md`, `docs/runbooks/esb-extract.md` (§6a), `docs/04_SERVICE_CONTRACTS.md` (§25.7, §26.7)
+
+**Asumsi skema:** view sumber tidak menghasilkan kolom Nullable pada kunci ORDER BY (LEFT JOIN dengan
+`join_use_nulls=0` default); database `efn_dwh` Atomic (EXCHANGE sudah dipakai `clickhouse-init.sh` untuk
+loyalty_events); view `efn_dwh.v_esb_*` SQL SECURITY INVOKER (default 24.8), jadi `esb_writer` butuh SELECT tabel
+dasarnya (sudah ada).
+
+**Belum diverifikasi (ClickHouse 24.8 nyata):** grant tingkat tabel cukup untuk `CREATE ... AS SELECT` dan
+`EXCHANGE TABLES` (InterpreterRename: SELECT+DROP TABLE dan CREATE TABLE+INSERT pada kedua tabel), grant pada nama
+tabel yang belum ada diterima, `table_engines_require_grant` = false (default), `esb_writer` melihat build di
+`system.tables`; filter tanggal per bulan terdorong ke partisi fakta di balik FINAL (EXPLAIN di runbook §6a); durasi &
+memori per bulan untuk PB 1 tahun; `efn_insight.v_esb_menu_mix` masih di atas view lambat (tidak dalam lingkup).
 
 ## Review Insight — rekonsiliasi alur CK & cakupan data (21 Nov 2026)
 
@@ -1991,3 +2417,143 @@ lock ada (sengaja, fail closed).
 `dim_esb_menu` dari `raw_doc` dijalankan di efn-prod dengan dua koreksi atas SQL draf: tanpa `FINAL` pada `raw_doc` (gagal dengan
 `ARRAY JOIN`; duplikat diredam `argMax(..., doc_date)`), dan alias kolom dalam dibedakan dari alias agregat (galat
 `ILLEGAL_AGGREGATION`). Hasil: +1.004 kode, kategori kosong di `v_esb_sales_daily` (22 Okt–20 Nov) 94% -> 0%.
+
+## Gelombang 65 paket W-B — `scripts/migration`: supplierinfo, cost berurutan sumber, stock, histori pembelian (24 Nov 2026)
+
+Branch `feat/esb-migration-purchase-stock` (worktree `efn-platform-esbmig`). Kontrak `docs/04` §27.13.2 (antarmuka
+masukan), §27.13.4–27.13.5, §27.13.8–27.13.9; ADR-042 §0b; fit-gap `G65_MIGRASI_PEMBELIAN_STOK.md`. **Tidak ada yang
+dijalankan** (pytest/ruff oleh lead). `odoo_import_esb.py` dan `services/odoo` tidak disentuh (W-C).
+
+### File
+- Diubah: `scripts/migration/efn_mig/mapping.py` (DATA_KEYS `supplierinfo`/`quant`, `cost` + `source, as_of`;
+  HISTORY_KEYS/OPTIONAL `legacy_purchase_line`; ENTITY_FILES; `parse_location_map`; `latest_purchases`,
+  `build_supplierinfos`, `supplier_discount`, `opening_costs`, `bom_last_hpp`, `build_costs` berurutan sumber,
+  `build_quants` + `StockSkips`, `purchase_line_row`), `export.py` (`legacy_purchase_line` di HISTORY_STEPS, `stock` keluar
+  NOT_BUILT, `SINGLE_STEPS`, `G65Inputs`/`G65Result`, gerbang `stock`, `StockGateError`, pembelian hanya part 1),
+  `source.py` (`purchase_lines`, `purchase_history_rows`, `purchase_snapshot`, `stock_opening`, `stock_opening_meta`),
+  `segments.py` (rentang pembelian = sales.daily), `validate.py` (§27.13.5 + `production`), `reconcile.py` (butir 1a, 2,
+  5e), `esb_to_odoo.py` (`--purchase-statuses`, `--purchase-discount-mode`), `validate_import.py` (APP_ENV production),
+  `README.md`, `tests/conftest.py`, `tests/test_export_flow.py` (expand_steps), `docs/runbooks/migrasi-esb-odoo.md` (§3,
+  §4.6 urutan gladi PB 2026-12-01).
+- Baru: `scripts/migration/tests/test_g65.py` (sintetis; kasus negatif validator supplierinfo/cost/quant/pembelian).
+
+### Format bundel final (W-B ↔ W-C)
+- Master: `supplierinfo.jsonl` (xmlid `supplierinfo` dari `<sup>_<prod>`, esb_key `<sup>|<prod>`, data = DATA_KEYS §27.13.4);
+  `cost.jsonl` + `source`, `as_of`. Cutover: `quant.jsonl` (xmlid null, esb_key `<branch_id>|<prod>`, data = DATA_KEYS
+  §27.13.4); `location_key` = xmlid `branch_wh` (store/ck/warehouse → `lot_stock_id`) **atau** `branch_loc` (cabang
+  `location`) — W-C wajib menerima keduanya.
+- Histori: `legacy_purchase_line.jsonl.gz` hanya di part 1 segmen; `files[].range` ada; kunci = §27.13.4.
+- `odoo_totals.json` baru (didefinisikan W-B, belum ada di kontrak): `legacy_purchase_line: [{month, company_code,
+  branch_name, rows, qty, total}]`, `quant: [{company_code, location_key, product_key, quantity (satuan uom_esb), value}]`.
+
+### Asumsi / keputusan
+- `currency` IDR = `""` atau `"IDR"` (W-A menyimpan `currencyID` apa adanya; bila numerik, semua baris PO dilewati →
+  tambah nilainya ke `mapping.IDR_CODES`).
+- Satuan campur dalam satu cabang × produk (stok) → tidak diekspor, error validator `STOCK_UOM_MIXED`; untuk HPP
+  `stock_opening` → sumber berikutnya (`manifest.cost_mixed_uom`). Tidak menebak konversi.
+- Gerbang checkpoint: bundel tetap ditulis (`stock_opening_missing_branches`) lalu exit 1; validator error.
+- Supplierinfo dengan satuan beli tanpa `uom_map` → dilewati (konversi `ea_factor` tidak mungkin tanpa entri peta).
+- Neraca qty export per cabang (`stock_by_branch`) = butir `2_stok_sumber`; perbandingan ulang ke ClickHouse
+  (`--with-source`) dan butir 2b (opname) belum dibangun.
+
+### Belum terverifikasi
+pytest/ruff; SQL G65 di ClickHouse 24.8 (IN tuple `(brand, toString(branch_id), opening_date, _version)` vs
+`extract_checkpoint`); importer W-C menerima `supplierinfo.jsonl` di bundel master lama-baru, `data.source/as_of`, dan
+`odoo_totals` baru; arti `discount`/PPN (Q-G65-2, Q-ESB26); status PO PB lain (Q-ESB28); `purchase_ok` produk belum
+diturunkan dari supplierinfo.
+
+**Perbaikan temuan W-C (24 Nov):** `build_quants` kini mengonversi qty ke UoM produk (`mapping.to_product_qty`: satuan
+sama → apa adanya; beda → hanya bila keduanya di `uom_map` dengan `uom_xmlid` sama, qty × ea_factor baris / ea_factor
+produk; selain itu baris ditolak `skipped.uom_unconvertible` + error validator `STOCK_UOM_UNCONVERTIBLE`, menggantikan
+`uom_mixed`/`STOCK_UOM_MIXED`). `quant.uom_esb/uom_xmlid` = UoM produk; `stock_by_branch` tetap satuan ESB. HPP
+`stock_opening` juga dihitung per satuan produk. `odoo_totals.quant.quantity` = UoM produk.
+## Gelombang 66 — service `prodplan` (production planning CK di atas ESB, 24 Nov 2026)
+
+docs/04 §30, ADR-051 (Proposed). Worktree `efn-platform-prodplan`, branch `feat/production-planning`. Ditulis tanpa shell:
+ruff/pytest belum dijalankan oleh agent ini.
+
+### File (semua baru, `services/prodplan/`)
+`efn_prodplan/{__init__,__main__,config,esb,calc,actor,workflow,payloads,store,outbox,jobs,service,api,logs,metrics}.py`,
+`tests/{test_config,test_esb,test_calc,test_actor,test_workflow,test_payloads,test_outbox,test_jobs,test_api,
+test_store_integration}.py`, `Dockerfile`, `.dockerignore`, `requirements.txt` (`psycopg[binary]==3.2.9`,
+`certifi==2026.10.23`), `requirements-dev.txt` (`pytest==9.2.0`), `ruff.toml`, `pytest.ini`, `README.md`.
+
+### Asumsi skema
+Kolom/tabel = `infra/postgres/init/23-prodplan-g66.sql` (devsecops) persis §30.6; aplikasi tidak memegang DDL. Purge
+audit lewat `prodplan.purge_expired_audit_events()`.
+
+### Keputusan implementasi (tafsir kontrak)
+1. API stdlib `ThreadingHTTPServer` (tanpa framework); job + outbox + purge = thread di `serve`. `check-config` tambahan.
+2. `PRODPLAN_ENABLED=false`: `/readyz` 200 `{"status":"disabled"}` tanpa PG.
+3. Allowlist GET ditambah `/product/bom/{bomID}` (header; daftar BOM tanpa productDetailID — info lead), `/product`,
+   `/product/list`, `/product/{productID}`. Nomor dokumen wajib memuat digit (menolak `assembly-actual`/`authorize`
+   sebagai `{num}`).
+4. Indeks BOM Assembly = daftar + header per BOM (cache 15 menit, bersama API+job). Stok lokasi sumber dibaca lewat
+   `GET /product/bom/detail/{bomID}?branchID&locationID` (bukan `branch-stock`, parameternya belum terbukti).
+5. Pembatalan: 409 `invalid_state` bila outbox `sending/sent/unknown/delete_*`; `pending` → `failed` kode `cancelled`.
+   DELETE berhenti bila baris seq lebih tinggi `delete_failed`.
+6. `POST /v1/plans/{id}/calculate` menaikkan `row_version`; hasil job dibuang (`conflict_version`) bila rencana berubah
+   selama job. Job yang terputus restart → `failed` kode `interrupted`. Demand bom tidak aktif → job `bom_not_assembly`.
+7. `GET /v1/plans` tanpa `brand` = semua brand yang boleh (asumsi frontend). `POST /v1/plans` mengembalikan seluruh plan.
+8. `import-pr` default `status_ids=[3,30]`; baris BOM `subtitution` truthy dilewati (belum terverifikasi).
+9. Endpoint baru `GET /v1/boms?brand&q&limit` (keputusan lead) — kontrak §30.8 perlu diperbarui lead.
+
+### Belum terverifikasi
+ruff/pytest; E2E staging ESB; PG nyata (`test_store_integration.py` skip tanpa `PRODPLAN_TEST_DSN`); field list PR
+(`purchaseRequestNum`), `uomName` di `/product`, mode `standard`; jumlah panggilan header BOM awal (R-O10).
+
+### G66 putaran 2 (perbaikan security/QA, 24 Nov 2026)
+- SEC-225: `outbox.find_by_marker` paginasi penuh (limit 100, maks 50 halaman) → `ReconcileResult(number, status_id,
+  complete)`; tanpa kepastian (batas halaman, galat ESB, detail tak terbaca) baris tetap `unknown`
+  (`last_error_code=reconcile_incomplete` setelah grace), tidak pernah `failed`.
+- SEC-226: baris ber-nomor tidak pernah turun ke `unknown/failed` (tetap `sent` + `doc_not_found`/`marker_mismatch`);
+  `store.outbox_update_sql` menegakkan di SQL (`COALESCE` nomor, status lama dipertahankan). `resend` hanya untuk
+  `failed` tanpa nomor dengan kode ∈ {esb_rejected, not_sent, client_error, not_found_after_timeout}; selalu
+  rekonsiliasi dulu → nomor diadopsi (`sent`) atau 409 `reconcile_incomplete`.
+- QA-B: `get_plan.posting_state` ∈ none|in_progress|needs_attention|complete.
+- SEC-227: SoD memakai aktor `audit_event` aksi isi (`workflow.CONTENT_ACTIONS`) — tanpa DDL.
+- QA-A: `calculate` pada `approved` (P/W) = refresh; `job.result.plan_status` + `changed`.
+- QA-D/E; SEC-231 (qty BOM ≤ 0 dilewati + `warnings.invalid_bom_qty`; `payloads.num` menolak qty ≤ 0 → 422
+  `invalid_quantity`); SEC-230 (cancel mengunci outbox `FOR UPDATE` + claim `sending` mensyaratkan rencana belum batal).
+- Nama ESB (`names.py`, `/branch/list/user` ditambah ke allowlist): `branch_name`, `production_location_name`,
+  `location_name`, `origin_branch_name`, `origin_location_name`, `dest_branch_name`, `dest_location_name`.
+- `/v1/boms`: 422 `bad_input`, `q` 2..64 tanpa karakter kontrol. Kode galat job terdaftar di `workflow.JOB_ERROR_CODES`.
+- Test QA yang perilakunya berubah: `test_outbox_edges.test_confirm_*` (kini tetap `sent`), `test_outbox` marker
+  mismatch, `test_jobs` (qty tak terbaca dilewati; `q` lebih longgar). Test baru: `tests/test_round2.py`.
+
+## Gelombang 69 — ESB OMS (penjualan level struk) ke ClickHouse (25 Nov 2026)
+
+docs/04 §33, amandemen ADR-040 §6c (Proposed). Worktree `efn-platform-oms`, branch `feat/esb-oms-sales`. Ditulis tanpa
+shell: ruff/pytest dijalankan lead di container.
+
+### File
+Baru: `services/esb-extract/efn_esb/{oms_http,oms_transform,oms_runner}.py`, `services/esb-extract/tests/test_oms.py`,
+`infra/clickhouse/init/26-g69-esb-oms.sql`. Diubah: `efn_esb/config.py` (`OmsSettings`, `oms_enabled`,
+`validate_oms_base_url`, `parse_hours`), `efn_esb/__main__.py` (thread OMS, `oms-probe`, `oms-backfill`, fail-closed
+OMS tanpa ESB), `infra/clickhouse/access/{esb-access.sql,insight-access.sql,insight-esb-policy.sh}`,
+`infra/clickhouse/clickhouse-init.sh` (`ESB_POLICY_EXPECTED=27`), test lama yang mengunci daftar/jumlah view
+(`test_insight_access.py`, `test_insight_fnb_access.py`, `test_margin.py`, `test_ddl.py`), README esb-extract.
+
+### Asumsi skema
+Tabel/kolom = DDL 26 (kolom `brand` + `branch_id` ditambahkan ke semua fakta: pola §25.5 + predikat row policy kelas BR).
+Kolom tambahan atas §33.5: `is_final` (struk), `menu_key`/`is_cancelled`/`has_packages` (baris), tabel turunan
+`dim_esb_oms_menu_fin`. Bentuk `packages[]`/`extras[]` dan arti `statusName` belum diketahui → README "G69 asumsi".
+
+### Keputusan
+1. Loop OMS = thread terpisah di proses `run`, klien HTTP + ClickHouse sendiri (independen dari loop Core per jam).
+2. Pemetaan FIN lewat tabel turunan `dim_esb_oms_menu_fin` (bukan view di atas resep G43): resep memuat HPP dan
+   `test_ddl_g43` melarang tabel G43 di-grant ke Insight. Kunci: `menu_code=bom_code` → `menu_code`→`menu_price.bom_name`
+   → nama kanonik §31.2. Kunci mana yang benar di data nyata belum terbukti (lihat kolom `method`, quality view).
+3. `v_esb_oms_freshness` per cabang (bukan per PT) agar persona toko (kelas BR) bisa membaca.
+4. Angka string diparse ketat; gagal = slice gagal tanpa checkpoint (§33.2), bentuk anak tak dikenal = errors.
+
+### Belum terverifikasi
+Belum dijalankan terhadap ESB OMS / ClickHouse nyata; view belum dieksekusi di 24.8; overlay compose belum memuat
+`ESB_OMS_MAX_PAGES` (test_contract akan gagal sampai devsecops menambahkannya).
+
+### G69 putaran 2 (security review, 25 Nov 2026)
+SEC-OMS-01 ditutup (`tableName` dibuang dari raw, kolom `table_name` dihapus dari DDL/transform/view/wrapper),
+SEC-OMS-02 ditutup (whitelist `salesPayments[]` + denylist substring rekursif), SEC-OMS-04 ditutup (konstanta kode
+`OMS_PROD_UNLOCKED=False` + `tls.is_production`, tanpa env baru), SEC-OMS-03 diterima (README). Status per temuan di
+`docs/reviews/SECURITY_REVIEW_2026-11-25_g69-esb-oms.md`. Belum: `docs/compliance/PDP_DATA_INVENTORY.md` baris 622 masih
+menyebut `tableName` bukan data pribadi (di luar lingkup; perlu diselaraskan pemiliknya).

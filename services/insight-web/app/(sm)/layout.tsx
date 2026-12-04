@@ -19,7 +19,7 @@ export default async function SmLayout({ children }: { children: React.ReactNode
   return (
     <Shell
       session={session}
-      groups={withVisitorNav(navGroups(session, cfg.smEnabled, cfg.fnbEnabled), session, cfg.smEnabled)}
+      groups={withVisitorNav(navGroups(session, cfg.smEnabled, cfg.fnbEnabled, cfg.ppEnabled, cfg.g68Enabled, cfg.g70Enabled), session, cfg.smEnabled)}
       odooUrl={odooHomeUrl(cfg)}
       roleLabel={roleLabel}
       footNote="Data: mart supermarket (ETL tiap 15 menit)"

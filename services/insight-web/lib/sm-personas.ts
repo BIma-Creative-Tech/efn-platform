@@ -4,7 +4,10 @@
  * halaman (lapis kedua), dan layout.
  */
 import { esbCodesOf, isPersona, personasOf, smCodesOf, type Persona } from './claims';
-import { FNB_NAV, fnbNavItems, isBranchScoped } from './fnb-personas';
+import { FNB_NAV, fnbExecOnlyNavItems, fnbNavItems, isBranchScoped } from './fnb-personas';
+import { g68NavItems } from './g68-access';
+import { g70NavItems } from './g70-access';
+import { ppNavItems } from './prodplan-access';
 import { FNB_ITEMS, NAV, SHARED_HREFS, SUMMARY_ITEMS, type NavItem } from './page-filters';
 
 export const PERSONA_ROUTES: Readonly<Record<Persona, string>> = {
@@ -114,7 +117,7 @@ export const SMD_NAV_HREFS: readonly string[] = ['/', '/sales', '/payments', '/d
 
 export interface NavGroup {
   /** Kunci stabil (dipakai untuk menyimpan status lipat di localStorage). */
-  id: 'summary' | 'fnb' | 'sm';
+  id: 'summary' | 'fnb' | 'sm' | 'prod';
   title: string;
   items: readonly NavItem[];
   /** Kode ESB sesi (terurut) untuk tautan ber-scope `esb` saat `pt` kosong / hanya SMD. Hanya di grup F&B sesi exec ber-SMD. */
@@ -130,6 +133,7 @@ const SM_ORDER: readonly Persona[] = ['exec', 'store', 'dc', 'category', 'market
  *  - Food & Beverage: Penjualan, Pembayaran, Produksi vs Penjualan, Distribusi CK, Forecast, Kualitas Data ESB. Hanya bila ada
  *    kode ESB; sesi exec ber-SMD tanpa PT F&B hanya mendapat Distribusi (isinya bagian DC supermarket, docs/04 §28.14.1).
  *  - Supermarket: menu persona (∈ roles; hanya bila INSIGHT_SM_ENABLED) + Penjualan, Pembayaran, Forecast (hanya exec ber-SMD).
+ * G68: Laba Rugi Outlet, Waste & Pemakaian Internal, Fill Rate Outlet ke CK masuk grup F&B (sebelum Forecast) bila `g68Enabled`.
  * Sesi exec ber-SMD + PT F&B: halaman bersama tampil di dua grup, dibedakan `scope` (tautan F&B tanpa SMD, tautan Supermarket
  * `pt=SMD`). Eksekutif/Toko/Marketing versi F&B menyusul (gelombang terpisah). Grup kosong disembunyikan.
  */
@@ -137,12 +141,16 @@ export function navGroups(
   s: { codes: readonly string[]; roles: readonly string[]; v?: number; brs?: readonly string[] },
   smEnabled: boolean,
   fnbEnabled = false,
+  ppEnabled = false,
+  g68Enabled = false,
+  g70Enabled = false,
 ): NavGroup[] {
   const esb = hasEsbAccess(s);
-  // G52 (§28.15.9): sesi ber-cabang (kepala toko F&B) hanya melihat grup F&B berisi "Toko"; Ringkasan dan grup lain disembunyikan.
-  // Flag F&B mati -> tidak ada menu sama sekali (halamannya pun ditolak proxy).
+  const g70 = g70NavItems({ v: s.v ?? 3, roles: s.roles, codes: s.codes, brs: s.brs }, { g70Enabled });
+  // G52 (§28.15.9): sesi ber-cabang (kepala toko F&B) hanya melihat grup F&B berisi "Toko" (+ G70 "Anomali Penjualan" bila flag aktif);
+  // Ringkasan dan grup lain disembunyikan. Flag F&B mati -> tidak ada menu sama sekali (halamannya pun ditolak proxy).
   if (isBranchScoped(s)) {
-    return fnbEnabled && esb ? [{ id: 'fnb', title: 'Food & Beverage', items: [FNB_NAV.store] }] : [];
+    return fnbEnabled && esb ? [{ id: 'fnb', title: 'Food & Beverage', items: [FNB_NAV.store, ...g70] }] : [];
   }
   const smd = execSmd(s, smEnabled);
   const groups: NavGroup[] = [];
@@ -151,8 +159,15 @@ export function navGroups(
 
   if (esb) {
     // G52: item persona F&B (Eksekutif, Toko, Marketing) di urutan teratas grup F&B bila flag aktif dan sesi memilikinya.
-    const persona = fnbEnabled ? fnbNavItems(s) : [];
-    const items = [...persona, ...FNB_ITEMS.map((i): NavItem => (smd && SHARED_HREFS.includes(i.href) ? { ...i, scope: 'esb' } : i))];
+    const persona = fnbEnabled ? [...fnbNavItems(s), ...fnbExecOnlyNavItems(s)] : [];
+    const base = FNB_ITEMS.map((i): NavItem => (smd && SHARED_HREFS.includes(i.href) ? { ...i, scope: 'esb' } : i));
+    // G68 (§32.8): Laba Rugi (exec), Waste, Fill Rate disisipkan sebelum Forecast, hanya bila INSIGHT_G68_ENABLED aktif.
+    const g68 = g68Enabled ? g68NavItems({ v: s.v ?? 3, roles: s.roles, codes: s.codes, brs: s.brs }, { g68Enabled, fnbEnabled }) : [];
+    const at = base.findIndex((i) => i.href === NAV.forecast.href);
+    // G70 (§34): Anomali Penjualan menyusul setelah item G68, juga sebelum Forecast, hanya bila INSIGHT_G70_ENABLED aktif.
+    const inserted = [...g68, ...g70];
+    const withG68 = inserted.length === 0 || at < 0 ? base : [...base.slice(0, at), ...inserted, ...base.slice(at)];
+    const items = [...persona, ...withG68];
     groups.push(smd ? { id: 'fnb', title: 'Food & Beverage', items, esbCodes: esbCodesOf(s.codes).sort() } : { id: 'fnb', title: 'Food & Beverage', items });
   } else if (smd) {
     groups.push({ id: 'fnb', title: 'Food & Beverage', items: [{ ...NAV.distribution, label: 'Distribusi CK / DC' }] });
@@ -165,6 +180,9 @@ export function navGroups(
     : [];
   if (smd) smItems.push(...[NAV.sales, NAV.payments, NAV.forecast].map((i): NavItem => ({ ...i, scope: 'smd' })));
   if (smItems.length > 0) groups.push({ id: 'sm', title: 'Supermarket', items: smItems });
+  // G66 (§30.12): grup "Produksi" hanya untuk sesi berperan PP dan bila INSIGHT_PRODPLAN_ENABLED aktif.
+  const pp = ppNavItems({ v: s.v ?? 3, roles: s.roles, codes: s.codes, brs: s.brs }, ppEnabled);
+  if (pp.length > 0) groups.push({ id: 'prod', title: 'Produksi', items: pp });
   return groups;
 }
 

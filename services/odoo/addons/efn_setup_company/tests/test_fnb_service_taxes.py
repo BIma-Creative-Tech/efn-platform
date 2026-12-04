@@ -176,3 +176,12 @@ class TestCupServiceTaxes(TestImdServiceTaxes):
     COMPANY = "company_cup"
     SUFFIX = "cup"
     OTHER_SUFFIXES = ("fnb", "bcf", "wtz", "imd")
+
+
+@tagged("post_install", "-at_install", "efn")
+class TestOkServiceTaxes(TestImdServiceTaxes):
+    """G70: PT Oriental Kopi = PB1 + SC dengan record sendiri (sufiks _ok); tarif placeholder (Q-OK1, Q-22)."""
+
+    COMPANY = "company_ok"
+    SUFFIX = "ok"
+    OTHER_SUFFIXES = ("fnb", "bcf", "wtz", "imd", "cup")

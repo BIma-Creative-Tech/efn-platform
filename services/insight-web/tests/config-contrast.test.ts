@@ -163,7 +163,7 @@ describe('token warna (globals.css) - kontras WCAG', () => {
     expect(contrastRatio(dark['text-muted'], dark.surface)).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'])('seri %s >= 3:1 terhadap permukaan (light dan dark)', (c) => {
+  it.each(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'])('seri %s >= 3:1 terhadap permukaan (light dan dark)', (c) => {
     expect(contrastRatio(light[c], light.surface)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(dark[c], dark.surface)).toBeGreaterThanOrEqual(3);
   });

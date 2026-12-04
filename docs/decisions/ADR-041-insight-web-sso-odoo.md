@@ -5,7 +5,8 @@
   cookie + log audit), **Q-ESB1/Q-ESB7/Q-ESB9** (G41), dan **Q-INS1/Q-INS4** (ADR ini).
 - **Tanggal:** 2026-11-18 (Gelombang 42); **revisi 2026-11-18 (Supermarket, §3.3): cakupan level outlet + 5 persona**;
   §3.4 2026-11-20; **addendum §3.5 2026-11-21 (G51): filter terpadu F&B + SMD, Proposed**; **addendum §3.6
-  2026-11-22 (G52): persona F&B + cakupan cabang ESB, Proposed**
+  2026-11-22 (G52): persona F&B + cakupan cabang ESB, Proposed** · **amandemen §3.8 2026-12-04 (G70): batas `codes`
+  token v2/v3 7 → 12 untuk kode PT `OK`, Proposed**
 - **Pemutus:** pemilik proyek (lingkup pengguna & grup Holding), IT klien (jaringan staf/outlet), Legal/DPO (data
   pribadi staf di sesi & log), Security (kunci SSO)
 - **Referensi review:** R-L01 (PDP), R-S03 (Odoo tidak terekspos), R-S10 (insider), R-T06 (angka dashboard dipakai
@@ -247,6 +248,72 @@ menerbitkan `store` (SEC-G47-01) dan persona berlaku untuk semua PT user (Q-INS-
 **Risiko terkait.** R-S22 (cakupan bocor; kehilangan keanggotaan grup saat relokasi), R-T22 (porsi takeaway/kanal
 "perkiraan"). **Pertanyaan terbuka.** Q-INS-F1..Q-INS-F4. **Ditinjau ulang** saat brand F&B cutover ke POS Odoo (cabang
 → `stock.warehouse`) atau bila persona perlu berbeda per PT.
+
+### 3.7 Amandemen terbatas 24 Nov 2026 — halaman Production Order (G66, ADR-051, Proposed)
+Butir §3 nomor 1 ("read-only") dipersempit: insight-web tetap **tanpa akses tulis ke database atau ESB mana pun**, tetapi
+halaman `/produksi` meneruskan aksi pengguna (buat rencana, setujui transfer, posting) ke API internal `prodplan` dari sisi
+server, lewat mTLS (sidecar client `insight-web-pp-tls`, network `insight-plan`) dan asersi aktor HMAC `ppa1` per request
+(kunci `prodplan_assert_key`, beda dari kunci SSO/sesi/scope). Peran `pp_planner`/`pp_warehouse` ditambahkan ke `roles`
+token `eit3`/sesi `eis3` (bukan persona; tanda tangan ClickHouse tidak berubah; aturan T9). Rinci di ADR-051 dan
+`docs/04` §30.7.
+
+**Catatan 25 Nov 2026 (ADR-051 amandemen A1, Proposed):** `/produksi` tidak lagi memakai sesi Odoo. Modul Produksi punya
+halaman masuk ESB sendiri (`/produksi/masuk`) dan cookie terpisah `__Host-epp` (id sesi buram dari `prodplan`) yang
+**hanya** membuka `/produksi*` dan `/api/prodplan/*`; halaman Insight lain tetap mensyaratkan sesi SSO Odoo dan tidak
+membaca cookie itu. insight-web meneruskan username+password ESB sekali ke `prodplan` (tidak menyimpannya); asersi `ppa2`
+menggantikan `ppa1`. Peran PP di `eis3` tetap ada untuk migrasi tetapi tidak memberi akses `/produksi`. Rinci `docs/04`
+§30.17.
+
+### 3.8 Amandemen 4 Des 2026 — batas jumlah kode PT di token v2/v3 (G70, Proposed)
+
+> **Ringkasan manajemen.** Dengan PT baru Oriental Kopi (`OK`, ADR-040 §6d) ada 8 kode PT yang bisa masuk sesi Insight,
+> sedangkan batas token saat ini 7. Tanpa perubahan, akun Holding yang memegang semua PT **tidak bisa membuka Insight**.
+> Batas dinaikkan menjadi 12 (cadangan untuk 4 PT berikutnya). Ukuran cookie tetap jauh di bawah batas browser.
+> Biaya ±0,5–1 hari-engineer (dua sisi + test), Rp0.
+
+**Konteks.** `docs/04` §28.13.4: `codes` = "array string ⊆ `ESB_CODES ∪ SM_CODES`, unik, urut naik, **1..7**" (Odoo
+`insight_token.py` `MAX_CODES_V2 = 7`, insight-web `lib/claims.ts` `parseCodesV2`). Isi saat ini tepat 7 kode
+(`BCF, BCR, CUP, IMD, PB, WTZ` + `SMD`); `OK` menjadikannya 8 → `build_payload_v2/v3` menolak (`bad_codes`) untuk user
+yang memegang semua PT. Batas yang sama dipakai validator bersama v2 dan v3 (`_validate_common`).
+
+| # | Opsi | Kelebihan | Kekurangan | Biaya |
+|---|---|---|---|---|
+| K1 | Naikkan ke 8 (pas) | Perubahan minimal | PT berikutnya = amandemen + rilis dua sisi lagi | ±0,5 hari |
+| **K2** | **Naikkan ke 12** | Cadangan 4 PT; format, tanda tangan, dan regex tetap | Batas lebih longgar dari isi himpunan (tetap dibatasi himpunan kode yang sah) | **±0,5–1 hari** |
+| K3 | Batas = `len(ESB_CODES ∪ SM_CODES)` (dinamis) | Tidak pernah perlu diubah | Konstanta tidak lagi eksplisit di kontrak byte-exact; dua sisi bisa diam-diam berbeda bila himpunan berbeda | ±0,5 hari |
+
+**Keputusan yang direkomendasikan: K2.** `MAX_CODES_V2 = 12` di Odoo `insight_token.py` **dan** insight-web
+`lib/claims.ts` (`parseCodesV2`; dipakai juga v3), plus test vektor (token 8 kode diterima kedua sisi; 13 kode ditolak
+kedua sisi). Format `eit2/eit3`/`eis2/eis3`, kunci, tanda tangan ClickHouse (`sig2`/`sig3`), dan regex panjang tidak
+berubah. **v1 (`eit1`/`eis1`) tidak diubah formatnya**; catatan: batas v1 di insight-web = `ESB_CODES.length`
+(himpunan bersama), sehingga ikut menerima `OK` dan maksimum 7 kode — konsekuensi dari menambah kode ke himpunan, bukan
+perubahan batas v1.
+
+**Ukuran cookie (dihitung dari kode, 4 Des 2026).** Batas yang mengikat bukan jumlah kode, melainkan panjang payload:
+Odoo menolak membuat token bila `len(payload_b64) > 3000` (`MAX_PAYLOAD_B64`) dan insight-web hanya menerima
+`eit2/eit3` serta `eis2/eis3` dengan payload `{16,3000}` karakter (`lib/token.ts`, `lib/session.ts`). Payload sesi
+selalu lebih pendek dari payload token (tanpa `aud`, `iss`, `jti`, `v`; `name` UTF-8, bukan `\uXXXX`).
+
+| Komponen | Byte |
+|---|---|
+| Nilai cookie terburuk `eis3.` + payload 3000 + `.` + sig 43 | 3.049 |
+| Nama + `=` (`__Host-eis=`) | 11 |
+| **Nama + nilai (yang dibatasi browser 4.096)** | **3.060** (sisa ±1.036) |
+| Atribut `; Max-Age=7200; Path=/; HttpOnly; Secure; SameSite=Lax` | 54 |
+| Baris `Set-Cookie` lengkap | 3.114 |
+
+Kontribusi `codes` pada payload: 8 kode nyata = 47 byte JSON (≈ 63 karakter base64; 7 kode = 42 byte); 12 kode
+hipotetis dengan panjang maksimum 8 huruf (regex row policy `[A-Z]{2,8}`) = 133 byte (≈ 178 karakter). Semuanya di dalam
+anggaran 3000 yang tetap; menaikkan batas **tidak** menaikkan ukuran cookie terburuk. Bila `wids`/`brs` besar ditambah
+`codes` melewati 3000, Odoo menolak membuat token (gagal tertutup, perilaku lama). Cookie `__Host-epp` (G66) terpisah
+dan dibatasi per cookie oleh browser, tidak dijumlah dengan `__Host-eis`.
+
+**Konsekuensi.** (+) Holding dan user multi-PT tetap bisa masuk setelah `OK` ditambahkan; PT ke-9..12 tidak butuh
+amandemen batas (tetap revisi himpunan kode + test). (−) Odoo dan insight-web wajib dirilis bersamaan (token 8 kode dari
+Odoo baru ditolak insight-web lama → "buka ulang"/gagal masuk, tidak bocor). **Risiko:** R-S18 (tidak berubah: tanda
+tangan sama), R-S22 (kode baru di regex `brs`/row policy yang terlupa = kepala toko `ok` tanpa data, gagal tertutup).
+**Pertanyaan terbuka:** tidak ada yang baru untuk klien. **Ditinjau ulang** saat himpunan kode mendekati 12 atau format
+token berikutnya (v4) dibuat.
 
 ## 4. Konsekuensi
 

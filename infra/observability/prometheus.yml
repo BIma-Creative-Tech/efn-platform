@@ -128,6 +128,27 @@ scrape_configs:
         regex: '\d{1,3}\.\d{1,3}\.21\.10:8443'
         action: keep
 
+  # G66 (docs/04 §30.11, ADR-051): prodplan /metrics lewat sidecar prodplan-tls :8443 (mTLS, --allow-cn=prometheus),
+  # network insight-plan (satu-satunya network bersama Prometheus <-> prodplan). Service + network HANYA ada di overlay
+  # docker-compose.prodplan.yml: tanpa overlay nama DNS tidak ada -> 0 target (tidak ada EfnProdplanDown palsu).
+  # dns_sd (bukan static) karena alasan itu; relabel keep = oktet ketiga 24 (insight-plan) untuk EFN_SUBNET_BASE apa pun.
+  - job_name: prodplan
+    metrics_path: /metrics
+    scheme: https
+    tls_config:
+      ca_file: /run/secrets/efn_ca_crt
+      cert_file: /run/secrets/tls_server_crt
+      key_file: /run/secrets/tls_server_key
+      server_name: prodplan
+    dns_sd_configs:
+      - names: ["prodplan"]
+        type: A
+        port: 8443
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: '\d{1,3}\.\d{1,3}\.24\.\d{1,3}:8443'
+        action: keep
+
   # Metrik per-queue (ocr.requested, *.dlq): endpoint per-object plugin rabbitmq_prometheus (TLS 15691, mTLS)
   - job_name: rabbitmq
     metrics_path: /metrics/per-object
@@ -259,6 +280,30 @@ scrape_configs:
     static_configs:
       - targets:
           - https://insight-web:3443/api/health
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # G62 (docs/04 §29, ADR-050): halaman masuk staf login-gateway lewat sidecar mTLS (network login-ingress). Job terpisah:
+  # gateway mati tidak menghentikan ERP (staf/kasir tetap bisa membuka erp. langsung) -> alert warning, bukan critical.
+  # Sertifikat tls_login_gateway dipantau metrik textfile efn_internal_cert_expiry_timestamp_seconds (deploy.sh).
+  - job_name: probe-login
+    metrics_path: /probe
+    scheme: https
+    tls_config:
+      ca_file: /run/secrets/efn_ca_crt
+      cert_file: /run/secrets/tls_server_crt
+      key_file: /run/secrets/tls_server_key
+      server_name: blackbox-exporter
+    params:
+      module: [https_internal]
+    static_configs:
+      - targets:
+          - https://login-gateway:3443/healthz
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

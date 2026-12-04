@@ -1228,3 +1228,249 @@ Belum dijalankan (tanpa runtime): vitest web/insight setelah dua edit di atas; t
 - SQL ClickHouse (`SQL_AGG_PAGE` dengan `UNION ALL` + `FINAL` + parameter `{start:Date}`, view definer v_vis_*) belum dieksekusi di CH 24.8; header `queries-visitor.ts` sendiri menyatakan belum diverifikasi.
 - `ONLINE_CHANNELS` (butir B4) adalah risiko "data kosong diam-diam" terbesar saat gladi.
 - UAT V-01 belum ditulis di `docs/testing/UAT_SCENARIOS.md` dalam tugas ini (di luar permintaan); skenario yang perlu: flag mati → 403 & klien diam; anonim lalu consent (ID baru); tolak consent tetap anonim; wishlist anonim `invalid`; baris erasure → 403 & klien berhenti; kanal tidak terpetakan → `unknown_channel`; Bacha tanpa `?channel=` tidak mengirim.
+# Review QA G65 — histori pembelian, harga beli supplier, HPP cutover, stok awal (24 Nov 2026)
+
+Verifikasi hanya dengan membaca kode (tanpa runtime; pytest/ruff/Odoo test TIDAK dijalankan oleh saya). Cakupan: esb-extract, DDL 23-g65, akses CH, `scripts/migration`, `efn_legacy_history`.
+
+## Antarmuka tiga sisi: cocok
+- DDL `23-g65...sql` vs `source.py` (`PURCHASE_COLUMNS`, `OPENING_COLUMNS`) vs `transform_g65.py` (`G65_TABLES`): semua kolom ada, tipe sejalan; pola checkpoint `(brand, day/scope, _version) IN (...finished_at)` sama dengan sales.
+- `mapping.HISTORY_KEYS/OPTIONAL_KEYS["legacy_purchase_line"]` = `esb_import/mapping.py` (identik); `DATA_KEYS["quant"]` = `QUANT_DATA_KEYS`; `supplierinfo` esb_key/xmlid dihitung sama di kedua sisi.
+- `odoo_totals.legacy_purchase_line` (`importer.compute`, key `month, company_code, branch_name`, `rows/qty/total`) = `reconcile._purchase_key` + `PURCHASE_LINE_SUMS`; `odoo_totals.quant` (`company_code, location_key, product_key, quantity, value`) = `_item2_stock`.
+- Grant `esb_writer` (SELECT dim_esb_supplier untuk `load_suppliers`) dan `mig_rw` ada; metabase/insight/forecast tidak diberi hak atas tabel G65.
+
+## Temuan dan perbaikan
+| # | P | Temuan | Sisi (file:line) | Tindakan |
+|---|---|---|---|---|
+| 1 | P2 | Harga supplierinfo per PACK dikirim apa adanya dengan `uom_xmlid` = Unit (PACK=6 EA dan EA sama-sama Unit di `uom_map`); importer tidak mengonversi harga (`supplierinfo_plan`) -> Odoo membaca harga per Unit (selisih x6). Qty stok sudah dikonversi, harga belum. | `mapping.py build_supplierinfos` vs `esb_import/mapping.py supplierinfo_plan` | DIPERBAIKI: `build_supplierinfos(..., product_uoms)` mengonversi `price / ea_beli x ea_produk` bila xmlid sama dan teks beda; `export.py master_records` meneruskan `uom_by_code`. Test baru `test_supplierinfo_price_converted_to_product_uom_same_xmlid`. |
+| 2 | P2 | `cost` sumber `purchase_last`/`bom_last_hpp` dengan satuan beda: importer hanya mengonversi bila `uom.jsonl`/`product.jsonl` ada di bundel yang sama (`_Run.uoms/products`, importer.py:578-579, 1044). Bundel G65 (`--step cost`) tidak membawa keduanya -> `convert_price` diam-diam tanpa konversi -> HPP per PACK jadi HPP per Unit. | `importer.py:1044` vs `mapping.build_costs` | DIPERBAIKI sebagian di export: `_price_in_product_uom` mengonversi satuan keluarga sama (xmlid sama). Test baru `test_cost_purchase_last_and_bom_converted_to_product_uom_same_xmlid`. Kasus xmlid beda (G vs KG) tetap apa adanya -> LAPORAN (lihat risiko 2). |
+| 3 | P3 | Kontrak §27.13.2 menyebut cek kualitas ditambah ke `v_esb_data_quality`, DDL membuat view terpisah `v_esb_g65_quality`; `source.data_quality` hanya membaca view lama -> cek G65 tidak pernah muncul di rekonsiliasi butir 7. | `23-g65...sql:85` vs `source.py data_quality` | DIPERBAIKI: `data_quality` membaca kedua view; kontrak §27.13.2 diselaraskan ke DDL. |
+| 4 | P3 | Kontrak §27.13.1 menulis header `currencyID`; kode memakai `currencySign` (keputusan lead). | docs/04 §27.13.1 vs `normalize.PURCHASE_HEADER_FIELDS` | Lapor (dokumen belum diubah). |
+
+## Test yang ditambah
+- `scripts/migration/tests/test_g65.py`: 2 test (konversi harga supplierinfo; konversi HPP purchase_last/bom satuan keluarga sama + kasus xmlid beda tidak ditebak). Belum dijalankan.
+
+## Sisa risiko / butir terbuka
+1. **P2 `IDR_CODES = {"", "IDR"}`** (`mapping.py`): bila `currencySign` IDR di ESB ternyata `Rp`, SEMUA baris dianggap non-IDR (supplierinfo kosong, histori kosong; hanya muncul sebagai `skipped.currency` besar + peringatan). Verifikasi nilai `currencySign` IDR di dry-run (probe lead hanya menyebut `currencyID` 1=IDR).
+2. **P2 HPP/harga satuan xmlid beda** (mis. beli G, produk KG): `cost` tetap apa adanya dengan `source_uom=G`; importer bundel `cost` tanpa master tidak bisa mengonversi. Saran: importer memuat `uom.jsonl` dari Odoo/ir.model.data atau export menolak (masuk `cost_mixed_uom`). Keputusan desain.
+3. **P3 `char:32` pada `purchase_num`/`esb_product_code`** (`efn_legacy_purchase_line._efn_upsert_spec`) vs extractor `text(..., 64)`: nilai >32 karakter menolak SELURUH irisan company x bulan (`ROW_ERRORS`) bukan satu baris. Cek panjang PO nyata di dry-run.
+4. **P3 `reconcile --final`**: `run_totals` menghitung `legacy_purchase_line` untuk semua bulan yang diminta; bulan yang pernah dimuat tetapi tidak ada di bundel parent run akan tampil selisih pemblokir (sama seperti sales_line).
+5. **P3 HPP stock_opening** (`opening_costs`): rata-rata tertimbang memakai SEMUA baris cabang company termasuk cabang `skip` dan lokasi `location_map=skip` (Damage/Expired). Bisa menurunkan/menaikkan HPP; pertimbangkan filter sama dengan `build_quants`.
+6. **P3 xmlid supplierinfo** `f"{supplier}_{code}"`: kode berunderscore dapat bertabrakan (`A_B`+`C` vs `A`+`B_C`); validator hanya cek duplikat `(company, supplier, product)`, bukan duplikat xmlid.
+7. `check_branch` stock_opening gagal untuk semua cabang bila API tidak mengembalikan `branchID` ([B]); terlihat langsung di slice error dry-run.
+8. Presisi arsip: `price_unit`/`pricelist_price` Float(16,2) vs sumber 4 desimal; rekonsiliasi hanya qty + total.
+9. UAT G65 belum ditulis di `docs/testing/UAT_SCENARIOS.md` (di luar permintaan ini): usulan skenario: PO tanpa header (map_source name/none), harga 0/qty negatif tidak jadi supplierinfo, snapshot cabang gagal -> gerbang `STOCK_CHECKPOINT_MISSING`, cost_as_of != cutover -> exit 4, re-run stok = 0 move, stock.move >= cutover -> ditolak, PACK vs EA.
+
+## G65b QA delta (24 Nov 2026, worktree efn-platform-esbmig; 5ac0ddc..81bca63) — baca kode saja, TIDAK ada test dijalankan
+**Cocok:** `quarantine_of`/`branch_quarantine` (export `mapping.py:1238-1289`, validator `validate.py:531-541`, importer `mapping.py:247-271` + `importer.py:1406-1412,1521-1554`; prefix xmlid sama); `export_options.skip_unconvertible_stock` dibaca importer `importer.py:1519`; `zero_cost_products` hanya export<->validator (`export.py:278,471`, `validate.py:424-440`), importer tidak perlu; kunci `legacy_purchase_line` (required/optional) identik export vs importer; `--allow-cutover-shift` (run-import.sh:51/89 -> odoo_import_esb.py:182 -> importer.py:423) cocok; re-run karantina idempoten (xmlid ada -> lokasi dipakai ulang, quant dalam toleransi = skipped).
+**P2 (diperbaiki)** `reconcile.py` `_item2_stock`: baris yang dilewati importer (`--skip-unconvertible-stock`, `stock_skipped.uom_incompatible_keys`, `importer.py:1494-1500`) tidak punya quant -> `odoo_totals.quant` qty 0 vs bundel > 0 -> butir `2_stok_qty` SELISIH PEMBLOKIR (45 baris pada gladi 17 Nov). Kini kunci itu dikeluarkan dari sisi sumber + baris info `2_stok_dilewati_importer`; kunci yang tidak dilaporkan dilewati tetap selisih. Test baru `test_reconcile_stock_importer_skipped_is_info` (test_g65.py).
+**P3 (runbook diperbaiki, `migrasi-esb-odoo.md` §4.6)** efn-prod = `APP_ENV=production`, jadi lokasi Damage/Expired/Temporary tanpa entri `location_map.csv` = exit 4 (SEC-G65-03), bukan peringatan; teks lama bilang peringatan di efn-prod. Ditambah pointer ke `import_report.stock_skipped`.
+**Urutan runbook "Langkah 1 Des":** konsisten (history sudah memuat purchase; cost -> stock -> cutover-param; `$SHIFT` di tiap bundel; bundel cost tidak memeriksa shift karena `_check_history_gates` mengembalikan None tanpa history/stock/cutover-param — flag berlebih tapi tidak berbahaya). Dry-run `stock` hanya lolos setelah `cost` RUN NYATA (gerbang c) dan dry-run `cutover-param` setelah segmen Nov NYATA — urutan "dry-run lalu nyata per bundel" sudah memenuhi.
+**Sisa risiko:** (a) `esb_key` kuantum stok & karantina sama (`<cabang>|<produk>`) -> pesan error/`stock_skipped_keys` ambigu; reconcile mengeluarkan KEDUA baris bila salah satu dilewati (gagal-aman: bila hanya satu yang dilewati muncul selisih). (b) `_ensure_quarantine` membuat lokasi di run nyata sebelum validasi qty; lokasi kosong tertinggal bila seluruh baris gagal (tidak berbahaya). (c) tidak ada test importer untuk kombinasi karantina + `--skip-unconvertible-stock` (Odoo test tak bisa dijalankan di sini).
+# QA G66 — Production planning di atas ESB (24 Nov 2026)
+
+Cakupan: `services/prodplan` (api, service, workflow, calc, jobs, outbox, payloads, store), `services/insight-web` (lib/prodplan-*, components/pp, rute `(pp)/produksi`, `api/prodplan`), skema `23-prodplan-g66.sql`, kontrak §30. **Semua verifikasi dari membaca kode; tidak ada runtime** (pytest/vitest/ruff dijalankan lead). Tes baru belum pernah dijalankan; angka di dalamnya dihitung tangan (komentar di file).
+
+## 1. Ketidakcocokan kontrak / UI-service (urut dampak)
+Tidak ada yang merusak layar total: parser UI defensif, semua kunci utama (plan, requirements, transfers, outbox, preview, job, meta, boms, pack-rules) cocok dengan `service.py`. Selisih yang nyata:
+1. **Nama produk di Usulan batch dan baris transfer hilang** (UI menampilkan "Produk #1001"). UI membaca `suggestions[].material_code/material_name/product_code/product_name` dan `transfers[].lines[].product_name` (`PlanParts.tsx:223-225`, `:296`; `prodplan-types.ts:360-373`, `:385-391`), service tidak mengirimnya (`service.py` get_plan SELECT suggestion/transfer_line). **Diperbaiki** (lihat bawah).
+2. **`details.doc_numbers` dibuang UI**: service mengirim `{"doc_numbers": [...]}` untuk `transfers_not_authorized` (`service.py:881`, `:895`); `sanitizeDetails` hanya membaca `docs`/`doc_nums` (`prodplan-errors.ts:77`) -> pesan "Dokumen: ..." tidak pernah tampil. **Diperbaiki.**
+3. **Label galat outbox**: worker menulis `esb_rejected`, `not_sent`, `sent_unknown`, `doc_not_found`, `marker_mismatch`, `cancelled`, `client_error` (`outbox.py:200,206,213,221,245,250`; `service.py:1014`), `OUTBOX_ERROR_LABEL` (`prodplan-format.ts:94-99`) hanya mengenal `esb_validation`/`esb_unavailable` yang tidak pernah ditulis -> baris yang dibatalkan/ditolak tampil "Galat dari ESB (lihat administrator)". **Diperbaiki** (label ditambah).
+4. Dokumen pratinjau fase **produksi** tidak menampilkan produk hasil dan jumlahnya: service mengirim `product_code`, `qty`, `level`, `bom_id` per dokumen (`service.py:189-199`), `PreviewDoc` (`prodplan-types.ts:183-188`) dan tabel (`PlanFlow.tsx:328-348`) hanya menampilkan jenis dokumen + bahan. Pengguna tidak melihat "FIN-C 10 pcs" pada konfirmasi posting. **Belum diperbaiki** (perubahan tampilan; disarankan).
+5. `details` galat validasi service = `{"field": ...}` (singular, `service.py:57`), kontrak §30.8 menyebut "nama field"; UI sudah menormalkan ke `fields[]` (`prodplan-errors.ts:70`) — cocok.
+6. Kontrak §30.8 baris `GET /v1/boms` menyebut galat `422 bad_input`; service mengembalikan **400 `invalid_request`** (`service.py:282,287`). UI memetakan 400/422 sama; selaraskan teks kontrak.
+7. `q` pencarian BOM: UI menerima 2..64 karakter bebas (`prodplan-actions.ts:77-86`), service 2..60 dengan whitelist karakter (`jobs.py:129`) -> 61-64 karakter atau tanda lain = galat umum "Permintaan tidak valid" (kosmetik).
+8. Kode galat job yang ditulis worker tetapi tidak ada di kontrak (§30.8 daftar `job.error_code`): `conflict_version`, `invalid_state`, `bom_not_assembly`, `bom_missing`, `not_found`, `forbidden`, `interrupted`, `internal` (`jobs.py:36,386`; `store.py:255`); UI menampilkan pesan umum "Proses gagal". `job.result.path` (jalur siklus BOM) diabaikan (`prodplan-call.ts:74`): planner tidak melihat jalur siklus.
+9. `stock_fetched_at` dikirim (`service.py` get_plan) tetapi tidak ditampilkan UI; pengguna tidak melihat batas 30 menit sebelum `stock_too_old`.
+10. `PackRuleEditor` komentar menyebut "satuan harus sama dengan satuan dasar produk (diperiksa prodplan)" (`PackRuleEditor.tsx:4`); `put_pack_rule` tidak memeriksa (hanya flag `uom_mismatch` saat hitung).
+Cocok (diverifikasi baris-per-baris): semua path/method ke `ROUTES` (`api.py:61-85`) vs `prodplan-actions.ts:225-247`; peran P/W/R; kunci body (tes baru `prodplan-contract.test.ts`); status job `queued|running|done|failed` (SQL `:162`); status outbox/plan/transfer/usulan; kode galat `workflow.MESSAGES` vs `PP_ERROR_MESSAGES` (24 kode; tes baru di kedua sisi); `meta`, `boms`, `pack-rules`, `plans` list `{items,count}`.
+
+## 2. Bug / celah logika
+Perhitungan `calc.py` terhadap §30.5: **tidak ditemukan bug**; vektor + 13 kasus tepi baru lolos penelusuran tangan (kelipatan kemasan tepat, desimal, diamond, bahan di dua level, kedalaman lewat memo, stok sumber 0/negatif, kemasan > stok sumber, BOM ganda per produk).
+Celah desain / perilaku (dilaporkan, tidak diubah):
+- **A (tinggi). Rencana `approved` tidak bisa dihitung ulang** sedangkan posting mensyaratkan snapshot stok <= 30 menit (`service.py` `post` `_check_snapshot_age`; `config.py:229`). Persetujuan > 30 menit setelah hitung => `stock_too_old` tanpa jalan keluar selain Batalkan + buat ulang. Usul: jendela umur dihitung dari persetujuan, atau izinkan `approved -> draft`, atau umur default >= 240.
+- **B (tinggi). Dokumen ditolak ESB (4xx) di tengah rangkaian = jalan buntu**: baris `failed` (`esb_rejected`) tidak bisa di-resend (`service.py:1042-1047` hanya `not_found_after_timeout`), baris berikutnya menunggu selamanya, `post` menolak fase yang sudah punya outbox (`:918`). Satu-satunya jalan = Batalkan (menghapus yang sudah confirmed; bila sudah di-authorize di ESB menjadi `delete_failed`). Status rencana `posted` dipasang saat enqueue, bukan saat semua dokumen confirmed.
+- **C (sedang). `resend` tanpa pemeriksaan ulang ESB**: setelah `not_found_after_timeout` dokumen bisa muncul terlambat di ESB; resend memakai marker sama dan menerbitkan dokumen kedua. Usul: `find_by_marker` sekali lagi sebelum menjadi `pending`.
+- **D (sedang). Usulan batch yang sudah diterima tidak bisa dibatalkan** dan bertahan setelah `put_demand`/hitung ulang (demand `source=suggestion` tidak dihapus `put_demand`, `_save_calculation` menyimpan usulan `accepted`): bila baris permintaan asal dihapus, batch tambahan tetap diproduksi. Usulan `rejected` dihapus dan muncul lagi setelah hitung ulang (`jobs.py:700`). Usulan terbuka basi masih bisa diterima saat `calc_status != fresh` (`decide_suggestion` tidak mengecek).
+- **E (rendah). `submit` dengan 0 baris produksi** mengembalikan `stale_calculation` ("hasil hitung kedaluwarsa") yang menyesatkan (`service.py:742-744`); `decide_transfer` boleh memutus ulang transfer yang sudah diputuskan; `_transfers_authorized` dibaca di luar transaksi (TOCTOU kecil dengan cancel).
+- **F (rendah). `cancel` meninggalkan baris `failed/not_found_after_timeout`** tanpa pemeriksaan ESB (dokumen bisa ada).
+- `recover_running` job menandai `interrupted` tanpa mengubah `calc_status` (aman).
+
+## 3. Perbaikan yang dilakukan
+- `services/prodplan/efn_prodplan/service.py` (`get_plan`): usulan batch memuat `material_code/material_name/product_code/product_name`, baris transfer memuat `product_name` (dari `requirements`/`production_lines` yang sudah dimuat; tanpa query baru).
+- `services/insight-web/lib/prodplan-errors.ts`: `sanitizeDetails` membaca `details.doc_numbers`.
+- `services/insight-web/lib/prodplan-format.ts`: `OUTBOX_ERROR_LABEL` + 7 kode yang ditulis worker.
+- `services/insight-web/components/pp/PlanFlow.tsx`: tombol Posting nonaktif dengan alasan bila fase itu sudah punya dokumen outbox (sebelumnya klik -> 409 generik).
+
+## 4. Tes ditambah (belum dijalankan; jalankan `ruff check` + `ruff format` pada file baru)
+- `services/prodplan/tests/test_calc_edges.py` (13 tes): kelipatan kemasan tepat, desimal, pembulatan kemasan vs stok sumber, sumber < 1 kemasan, stok 0/negatif, gabung transfer satu sumber, diamond, bahan dua level + usulan dua BOM, BOM ganda per produk, qty 0/negatif, demand ganda, siklus 3 simpul, batas kedalaman lewat memo.
+- `services/prodplan/tests/test_outbox_edges.py` (14 tes): penolakan di tengah rangkaian + pembatalan, resend, auth gagal (backoff 30/60), `client_error`, brand tidak aktif, konfirmasi menunggu/gagal baca, jalur hapus (not_sent, 404, rejected-tapi-hilang, tanpa nomor, write mati), pemilihan lintas rencana, blocker hapus. Mengimpor `test_outbox` (tetangga; `# noqa: I001` di baris impor pertama).
+- `services/prodplan/tests/test_service_contract.py`: pratinjau -> body ESB persis (simple, GTR, produksi actual/standard), digest tak bergantung urutan, matriks transisi 5x5, `cancelled` terminal, semua kode `ApiError` di service/api/workflow ada di `MESSAGES`.
+- `services/insight-web/tests/prodplan-contract.test.ts`: fixture bentuk nyata `get_plan`/preview/job, kode galat service vs tabel UI, `doc_numbers`, kode galat outbox, kunci body semua aksi.
+
+## 5. Area tanpa tes
+`service.py` handler SQL (hanya `build_preview`/validator diuji; konkurensi `FOR UPDATE`, `row_version`, `job_running` unique index, `post`/`cancel` atomik: hanya 3 tes integrasi PG yang di-skip lokal); `store.py` (claim/candidates/known_numbers tanpa tes selain integrasi); `jobs.JobRunner` (`_calculate` stok sumber, `_save_calculation`, `_pr_import` tanpa tes; hanya parser); `esb.py` klien nyata; semua komponen React (`PlanFlow`, `PlanParts`, `PpAction` polling, `DemandEditor`, `BomPicker`, `NewPlanForm`, `PackRuleEditor`) tanpa tes render; halaman `(pp)/produksi/**` tanpa tes; Odoo grup/peran PP sudah punya 86 tes (lead).
+
+## 6. Sisa risiko / belum terverifikasi
+UI di browser (aksesibilitas fokus, polling 5 menit, `router.refresh` setelah job); BOM multi-level pada data nyata; mode `standard`; jalur gagal outbox terhadap ESB nyata; `return-to-draft`/`resend` end-to-end; dua job bersamaan; purge/retensi; `ruff format --check` untuk file tes baru (CI menjalankannya); `# noqa: I001` mungkin tidak perlu bila ruff menganggap `test_outbox` first-party. UAT: `docs/qa/G66_UAT.md` (mengikuti folder `docs/qa/` yang sudah ada, bukan `docs/uat/`).
+
+---
+
+# QA G67 (25 Nov 2026) — P&L outlet, waste & pemakaian internal, fill rate (branch feat/esb-insight-pl-waste-fillrate)
+
+Metode: baca kode saja (tanpa runtime; tidak ada test yang saya jalankan). Kontrak: docs/04 §31.
+
+## G67.1 Kecocokan yang diverifikasi
+- Kolom `efn_insight.*` (insight-access.sql:208-232) = kolom view `efn_dwh` (24-g67...sql:149-363) = §31.6; semua kolom yang dipakai query (`queries.ts:1127-1397`) ada dengan nama yang sama; alias keluaran tidak siklik.
+- Rumus fill rate di view (24-g67...sql:250-363) = §31.6.1: ratio `least(sent/req,1)`, full `sent>=req`, zero `sent=0`, mature `finished=1 OR <= hari-7`, counted (status 3,6; bypass 0; req>0), lead dari `first_delivery_date`; query menghitung rasio dari kolom aditif (`F_PCT`), bukan rata-rata rasio. Label halaman (`fill-rate/page.tsx`) = istilah kontrak; satuan persen/hari benar.
+- Waste: `value_net = -Σ value`, `docs` hanya dijumlah lintas hari/cabang pada purpose sama (komentar `queries.ts:1246` benar); waste % = waste / net sales PT/cabang sama.
+- Row policy: 5 view G67 ada di `insight-esb-policy.sh:40-44`; jumlah 22 konsisten di `clickhouse-init.sh:446`, `test_insight_access.py`, `test_insight_fnb_access.py:175`, `test_g67_ddl.py:315`.
+- Flag `INSIGHT_G67_ENABLED` terhubung: `docker-compose.yml:1852`, `deploy.sh:418`, `deploy-validate.sh:26,80,410`, `config.ts:117`, `proxy.ts:87`.
+- Retransform: raw GD yang ditulis `extract_delivery` (extract.py:280-289) memuat semua field yang dipakai `transform_delivery_ref` (tidak ada yang kena `is_pii_key`), jadi retransform = extract (test_g67.py:516).
+- `--entity` append, `delivery_ref` tanpa `delivery` ditolak, `esb_writer` punya SELECT raw_doc + 5 tabel G67 (esb-access.sql:22,58-62).
+
+## G67.2 Temuan
+| # | Sev | Temuan | Lokasi | Status |
+|---|---|---|---|---|
+| 1 | P2 | Label tabel P&L menampilkan kunci ESB mentah (`netProfitLoss`, `earningBeforeInterestTaxDepreciationAmortization`) dan urutan abjad, karena `buildStatement` memakai `section` apa adanya sementara esb-extract menyimpan camelCase | `lib/pnl.ts` buildStatement | DIPERBAIKI (label Indonesia + urutan laporan ESB; pos tak dikenal di akhir) + test |
+| 2 | P2 | Runbook §5b menyuruh tiga `run -d` berturut-turut (pl, ij, gtr) = tiga proses satu brand bersamaan, melanggar aturan §5 (token bucket per proses; beban ESB berlipat) | runbook esb-extract.md §5b | DIPERBAIKI (catatan jalankan satu per satu / satu proses multi `--entity`) |
+| 3 | P2 | Gap `delivery_ref`: hari setelah malam-0 retransform dan sebelum flag harian aktif tidak punya checkpoint (gap-fill hanya melihat checkpoint `delivery`); view membaca hari tanpa checkpoint sebagai "tidak ada kiriman" -> fill rate terlalu rendah | 24-g67...sql:272-281, planning.py:114 | runbook DITAMBAH langkah ulang retransform; desain tak diubah |
+| 4 | P2 | Baris GTR `product_code=''` (tak terpetakan) tidak pernah bisa cocok dengan GD (GD tanpa kode dibuang) tetapi tetap `is_counted=1` -> dihitung sebagai kirim 0 dan menurunkan fill rate; hanya tampil di quality `gtr_product_unmapped` | 24-g67...sql:259-260 | LAPORAN (usul: tambah `AND r.product_code != ''` pada `is_counted` + kasus harness) — perubahan semantik, putusan lead |
+| 5 | P2 | Cakupan fill rate: `COVERAGE_KEYS.fill` menggabung min/max `transfer_request`+`delivery_ref` (union), seharusnya irisan; banner "Data tersedia ..." bisa menjanjikan rentang yang kiriman-nya belum ada | `lib/g67-vm.ts:21-34` | LAPORAN |
+| 6 | P3 | Estimasi runbook "delivery raw_missing = kecil" dan kontrak §31.1.6: coverage `delivery` G41 hanya beberapa hari (komentar 19-insight-review.sql:97), jadi hampir seluruh 24 bulan akan `raw_missing` -> malam 2 = tarik ulang GD 24 bulan (GET per dokumen), bukan kecil | runbook §5b tabel, docs/04 §31.1.6 | LAPORAN (perbarui estimasi setelah malam 0) |
+| 7 | P3 | `first_delivery_date = min(delivery_date)` termasuk GD ber-qty 0, dan `dateDiff` bisa negatif bila GD bertanggal sebelum permintaan: waktu kirim bisa terlalu kecil | 24-g67...sql:272-274,333 | LAPORAN |
+| 8 | P3 | `fr_top_short_products` tidak menerima filter Pemasok (view bulanan tanpa kolom pemasok) padahal formulir menawarkannya; tabel produk tidak mengikuti filter itu | queries.ts:1382, fill-rate/page.tsx:79,151 | LAPORAN (tambahkan catatan di UI) |
+| 9 | P3 | Halaman kosong `/fill-rate` bila hanya ada baris belum matang menampilkan "belum tersedia" padahal `lines_open>0` | fill-rate/page.tsx:137 | LAPORAN |
+| 10 | P3 | Kontrak §31.10 menyebut waterfall pos; halaman memakai batang biasa (`posSpec`). Kontrak §31.9 "to dipotong H-1" untuk fill rate tak diimplementasi (tak berdampak: baris hari ini belum matang) | pnl/page.tsx:62, g67-page.ts | LAPORAN |
+| 11 | P3 | Kontrak §31.7 menulis policy 15 -> 20; kode 22 | docs/04 §31.7 | DIPERBAIKI (teks) |
+
+## G67.3 Perubahan file
+- `services/insight-web/lib/pnl.ts`: `PL_SECTION_ORDER`, `PL_SECTION_LABEL`, `sectionLabel`; `buildStatement` memakai label + urutan baku (fixture lama 'Net Sales'/'Gross Profit'/'Pos Lain' tetap berurutan sama).
+- `services/insight-web/tests/g67-logic.test.ts`: test kunci camelCase ESB -> label & urutan.
+- `docs/runbooks/esb-extract.md` (§5b: satu proses per brand; retransform ulang sebelum flag harian), `docs/04_SERVICE_CONTRACTS.md` (§31.7 jumlah policy).
+
+## G67.4 Sisa risiko
+Semua view/query belum dieksekusi oleh saya (hanya hasil hijau dari lead). Bergantung pada `join_use_nulls=0` (default) di view efn_dwh (`s.hit = 0`, `m.hit = 0`, `branch_name = ''`); bila profil user Insight mengubahnya, uom_mismatch, label cabang, dan quality berubah diam-diam (tambahkan test/asersi setting bila perlu). Semua konstanta [B] (status terhitung, arah GTR, tanda beban, nama pos summary) menunggu hasil backfill PB. UAT G67 belum ditulis di `docs/testing/UAT_SCENARIOS.md` (di luar permintaan ini).
+
+# QA G66b — Login per pengguna ESB (ADR-051 A1, kontrak §30.17) (25 Nov 2026)
+
+Cakupan: `services/prodplan` (api, session, actor, provision, config, service, workflow), `services/insight-web` (lib/prodplan-*, route `api/prodplan/*`, proxy), `efn_esb_identity`, `haproxy.cfg`, `docker-compose.prodplan*.yml`. **Semua dari membaca kode; tidak ada runtime** (ruff/pytest/vitest dijalankan lead; file yang saya tulis belum pernah dijalankan).
+
+## 1. Konsistensi kontrak (diverifikasi cocok)
+- **Path/method aksi** `prodplan-actions.ts:225-250` vs `ROUTES` `api.py:64-92`: 18 aksi + GET (`prodplan-data.ts`) cocok; `resume-posting` body `{row_version}` -> 202 `{outbox_ids}` (`api.py:94`, `service.py:1303`).
+- **`ppa2`**: urutan 8 kunci, `ensure_ascii=False` vs `JSON.stringify`, HMAC kunci = byte ASCII hex (`prodplan-token.ts:94-101` vs `actor.py:84-93`, `config.py:339`), regex, TTL 60, skew 30, vektor `tests/prodplan-token.test.ts:71-125` vs `test_actor.py:85-102` identik. Aturan `sid` kosong cocok (`prodplan-token.ts:67` vs `api.py:95,209-212`).
+- **Sesi**: `POST /v1/session` 3 kunci (`api.py:96,268`, `prodplan-login.ts:80`), nonce 22 karakter = `newJti`; `SessionView` vs `session.py:166-179` vs `parseSessionView` (`prodplan-session.ts:73-94`); cookie `Max-Age` dari `expires_at` ISO (`parseExpiresAt`); `DELETE` sid tak dikenal 204 (`api.py:219`).
+- **Kode galat login** -> `?e=` (`prodplan-session.ts:124-139`) cocok dengan `_ERRORS` (`session.py:66-74`) dan §30.17.5.
+- **prodplan -> Odoo**: tujuh kunci persis (`provision.py:34` vs `efn_esb_identity.py:40-42`), username lowercase = regex Odoo (`session.py:88` vs `efn_esb_identity.py:47`), `company_code` = kode PT internal (`config.py:32`) -> Odoo hanya peringatan (`efn_esb_identity.py:245-248`), body `{"payload":{...}}` untuk `@api.model efn_esb_provision(self, payload)`, `RPC_ALLOWLIST` terdaftar (`efn_core/tests/test_rpc_surface.py:642`).
+- **Header vs haproxy** (`haproxy.cfg:155-163`): `http.client` mengirim `Host: odoo-rpc-gateway:8443`, `Content-Type: application/json`, `Accept`, `Authorization: bearer <key>`, `User-Agent`, `Accept-Encoding: identity`, `Content-Length` -> semuanya di allowlist; CN `prodplan-odoo` -> hanya `p_esb_identity`, body <= 16384 = `BODY_MAX_BYTES`. `X-Odoo-Database` ditambah gateway (`haproxy.cfg:214`), jadi klien tidak perlu.
+- **Env compose vs `config.py`**: `PRODPLAN_ESB_COMPANY_CODES`, `_ROLE_PLANNER/_WAREHOUSE`, `_DOC_ACCESS`, `_CK_BRANCHES`, `PRODPLAN_ODOO_*` (provision dipaku `false` di base, overlay yang menimpa), `PRODPLAN_ODOO_RPC_URL` cocok; tidak ada sisa `PRODPLAN_ESB_USER_*`/`PASSWORD`/`SOURCE_LOCATIONS` di compose.
+
+## 2. Ketidakcocokan nyata
+1. **Dua kode galat prodplan tanpa pesan di insight-web.** `invalid_quantity` 422 (`service.py:1087`) dan `reconcile_incomplete` 409 (`service.py:1265`) tidak ada di `PP_ERROR_MESSAGES` (`prodplan-errors.ts`) -> jatuh ke pesan status ("Permintaan tidak valid" / "Tindakan tidak dapat dilakukan pada status saat ini") yang menyesatkan. **Diperbaiki** (2 pesan).
+2. **`pr_nums` > 50.** `buildDemand` mengirim sampai 100 nomor PR per baris (`prodplan-actions.ts:134`) sedangkan `put_demand` menolak > 50 (`service.py:652`) -> menyimpan baris hasil impor PR besar gagal "Permintaan tidak valid". **Diperbaiki** (potong 50).
+3. **`full_name` berisi karakter kontrol.** Odoo menolak seluruh payload (`efn_esb_identity.py:73-77,114`), prodplan hanya memotong 128 (`provision.py`) -> identitas tak pernah dibuat, hanya `odoo_provision_failed` di log. **Diperbaiki** (`_clean_name`).
+4. **Kontrak §30.17 tidak mencatat** `actor_id` di `SessionView`, format `expires_at`, route `GET /api/prodplan/expired`, aturan `cancel` vs `needs_login`, `meta` sid tak dikenal, `GET /v1/plans` tanpa brand, `pr_nums` 50, pembersihan `full_name`, lokasi flag `source_branches_truncated`. **Diperbaiki** -> §30.17.17.
+5. Selisih kecil, tidak diubah: `PP_JOB_ERROR_MESSAGES` tidak punya `not_found`/`forbidden` (kode job di `workflow.py:93-94`; jatuh ke pesan generik, aman); `esb_access_missing.details.doc_kinds` tidak ditampilkan UI (disaring `sanitizeDetails`, pesan sudah cukup); `branches[].name` bisa `null` dan UI memakai `''`.
+
+## 3. Perbaikan yang dilakukan
+- `services/insight-web/lib/prodplan-errors.ts`: pesan `invalid_quantity`, `reconcile_incomplete`.
+- `services/insight-web/lib/prodplan-actions.ts`: `pr_nums` maks 50.
+- `services/prodplan/efn_prodplan/provision.py`: `_clean_name` (karakter kontrol -> spasi, padatkan spasi, maks 128).
+- `docs/04_SERVICE_CONTRACTS.md`: §30.17.17 baru (tabel koreksi + butir belum terverifikasi).
+- `docs/qa/G66_UAT.md`: bagian 0/1/6/7/10 disesuaikan, bagian 12 baru (13 skenario login), hasil diperbarui.
+
+## 4. Test ditambah (belum dijalankan; lead jalankan ruff + pytest + vitest)
+- `services/insight-web/tests/prodplan-error-codes.test.ts`: 36 kode galat prodplan -> pesan tabel, kode dipertahankan, status publik, teks prodplan (mis. "SQL bocor") tidak diteruskan; kode tak dikenal jatuh ke status; `loginErrorFor` untuk semua kode sesi.
+- `services/prodplan/tests/test_provision.py::test_payload_satisfies_odoo_validate_payload_rules`: cermin aturan `validate_payload` Odoo (7 kunci, akun, regex username, nama tanpa karakter kontrol, `role_id`, peran unik, cabang <= 200, body <= 16 KiB) termasuk masukan jahat.
+
+## 5. Butir §30.17.15 yang TIDAK tercakup test
+- prodplan: (a) log/respons **dan PG** bebas password/username utuh: hanya log+metrik+respons+repr yang di-grep (`test_logs_and_metrics_never_contain_secrets`, `test_token_never_leaves_process`); PG hanya lewat 3 tes integrasi yang di-skip. (b) Cabang di level service: `approve` / `decide_transfer` (asal DAN tujuan) / `post` (cabang + `doc_insert`) / `cancel` (`doc_delete`) -> `branch_forbidden`/`esb_access_missing` hanya diuji sebagai fungsi murni (`require_branches`, `plan_resume`), bukan handler SQL `service.py`. (c) `source_branches_truncated` (cap 20 diuji, flag `warnings` tidak di-assert). (d) `https_sender`: konteks mTLS verify-full, header vs allowlist haproxy, timeout 5 dtk tidak diuji (hanya logika antrean). (e) "Odoo timeout/503 -> login tetap 201 dalam batas waktu" hanya diuji tidak-memblokir (enqueue), bukan end-to-end HTTP.
+- insight-web: tercakup di file `prodplan-login/route/token/needs-login/access` dan `proxy-gate` (tidak saya telusuri baris-per-baris; angka 1.115 lulus dari lead). Tidak ada test render komponen (`SessionClock`, tombol Lanjutkan posting, `PpAction` expired).
+- Odoo / devsecops: tercakup oleh suite lead (285 test, `check-encryption.sh`); tidak saya periksa ulang.
+
+## 6. Sisa risiko / belum terverifikasi
+Approve + posting dua akun ESB (Q-PP17); `needs_login` -> `resume-posting` dan resume oleh aktor lain terhadap ESB nyata; provisioning ke Odoo nyata (bentuk body `/json/2`, TLS mTLS, header di balik haproxy nyata); lockout 5x/15 menit vs kebijakan ESB (Q-PP18); migrasi `24-*` di atas data lama; browser (cookie `__Host-` pada HTTP lokal tanpa TLS tidak akan terset; fokus; redirect `expired`); `PRODPLAN_ESB_COMPANY_CODES` kosong saat `PRODPLAN_ENABLED=true` = exit 2 (disengaja, tapi pastikan runbook menyebut); `prodplan_session` hilang saat restart (L-260) membuat semua pengguna login ulang dan outbox berhenti di `needs_login` — perlu pengumuman sebelum deploy. UAT bagian 12 belum pernah dijalankan.
+
+# G69 — QA ESB OMS (struk) -> ClickHouse -> Insight (25 Nov 2026, worktree efn-platform-oms)
+
+Semua verifikasi dengan membaca kode; tidak ada runtime (tes dijalankan lead). `services/esb-extract/**` dan `infra/clickhouse/**` TIDAK diedit (data engineer sedang mengubahnya).
+
+## G69.1 Ketidakcocokan kontrak (severity)
+| # | Sisi A | Sisi B | Sev |
+|---|---|---|---|
+| 1 | `docs/runbooks/esb-extract.md:393-394` memanggil `max(abs(diff_pct))` dari `v_esb_oms_recon_daily` | DDL `26-g69-esb-oms.sql:387-396` hanya punya `diff_bills_pct`, `diff_summary_pct`, `diff_core_pct` (tidak ada `diff_pct`); docs/04 §33.5/§33.8 juga menyebut `diff_pct` | Sedang (perintah verifikasi runbook error saat dijalankan) |
+| 2 | Runbook `:402` menyebut `--ignore-window` untuk `oms-backfill` | `__main__.py:113-119`: subperintah `oms-backfill` hanya `--brand --from --to --force`; `--ignore-window` hanya di `backfill` Core (`:80`) | Rendah (docs salah; operator kena argparse error) |
+| 3 | Runbook tabel env `:360-368` tidak memuat `ESB_OMS_MAX_PAGES`; `--force` tidak disebut | compose `docker-compose.esb.yml:129`, `config.py:411`, docs/04 §33.3 memuatnya | Rendah |
+| 4 | docs/04 §33.5 (kolom `fact_esb_oms_bill` memuat `table_name`; `v_esb_oms_freshness` "per PT") | DDL: tanpa `table_name` (SEC-OMS-01), tambahan `branch_id/is_final/is_cancelled/menu_key/has_packages`, tabel `dim_esb_oms_menu_fin`, view `v_esb_oms_line/_menu_fin/_fin_line`; `v_esb_oms_freshness` PER CABANG (`26-...sql:428-446`) | Rendah (DDL menang; docs/04 perlu direvisi bersama perubahan data engineer) |
+| 5 | Runbook §10.2 probe: tidak menyebut `ESB_OMS_ENABLED=true` wajib | `__main__.py:463-467`: `oms-probe`/`oms-backfill` dengan flag false = exit 0 "dinonaktifkan" tanpa panggilan; di production dengan true -> ditolak kunci kode | Rendah (docs) |
+| 6 | `queries.ts:871-878` `foms_freshness` hanya `sales_date = hari ini WIB` (view `v_esb_oms_freshness` memang hanya hari ini) | `/fnb/store` memilih hari <= KEMARIN (`fnb-store.ts:35,40`), jadi label "Data per HH:MM WIB" di `StoreHourlySection.tsx:70` menyatakan waktu tarik HARI INI untuk data hari lain (menyesatkan), atau hilang dini hari. Konsekuensi lebih besar: fitur intraday 15-menit tidak pernah terlihat di halaman ini | Sedang (fungsional/desain; perlu keputusan: izinkan hari ini + kesegaran per hari-terpilih, butuh perubahan DDL/view) |
+
+Cocok (diperiksa): semua env `ESB_OMS_*` config.py = compose = docs/04 §33.3 (10 nama, default sama: false/pb/900/07-23/1,7/5000/60000/500/2.0); nama perintah runbook `oms-probe`/`oms-backfill` = `__main__.py`; kolom yang dipakai kelima `foms_*` ada di wrapper `insight-access.sql` (sekarang dijaga tes baru); `product_key` = kode polos, join `concat(brand,':',product_key)` = `concat(brand,':',product_code)` di `foms_fin_supply`; `hour` = `toHour(coalesce(sales_ts_out, sales_ts_in))` di zona WIB; `last_finished_at` DateTime64 UTC -> `toTimeZone(...,'Asia/Jakarta')` dan `freshnessLabel` membaca milidetik dengan benar; ESB_POLICY_EXPECTED=27 = jumlah baris `ESB_POLICY_VIEWS` (15 PT + 5 BR + 7 OMS); semua view OMS punya `brand`+`branch_id` untuk kelas BR; `/flow` ditutup untuk sesi ber-cabang sehingga view `v_esb_flow_daily` kelas PT tidak bentrok.
+
+## G69.2 Bug logika
+1. **DIPERBAIKI** `services/insight-web/lib/oms-vm.ts` `validHour`: `Number(null)` dan `Number('')` = 0 sehingga baris dengan jam NULL/kosong dihitung sebagai jam 00:00 (menarik rentang grafik ke tengah malam; penjualan masuk "sebelum 12:00" di sell-through). Sekarang null/undefined/'' ditolak. Tes: `oms-edge.test.ts`.
+2. **Struk lewat tengah malam** (tidak diperbaiki; butuh DDL): `hour` hanya `toHour(ts_out)` tanpa tanda hari. Struk `sales_date = D` yang ditutup 00:30 hari D+1 jatuh ke jam 0 hari D: grafik membentang 00..N, dan di sell-through terhitung "terjual sebelum 12:00" / jam habis 00:00. Usul: view menghasilkan jam efektif `hour + 24*(toDate(ts_out) > sales_date)` atau kolom `hour_offset`; VM sudah dapat menerima jam >23 hanya bila `validHour` dilonggarkan. Sev rendah-sedang (tergantung jam tutup outlet PB; cek U3).
+3. **Satuan** (risiko): `v_esb_oms_fin_hourly.qty_fin = qty × qty_per_menu` dalam `uom` resep (`26-...sql:322-337`), sedangkan pasokan `v_esb_flow_daily` selalu EA; VM mengabaikan `uom` (kolom tidak dipilih `foms_fin_hourly`). Bila resep memakai satuan non-EA (mis. 1/8 loyang) % terjual salah. Perlu filter `uom='EA'`/konversi atau kolom uom dipilih dan baris non-EA dikecualikan/ditandai. Sev sedang (belum terverifikasi data nyata; U8).
+4. **Sell-through lintas outlet**: `/flow` tidak punya pemilih outlet khusus; tanpa filter cabang pasokan dan penjualan seluruh outlet PB dijumlahkan sehingga "jam habis" dan % pada jam patok tidak bermakna per outlet (satu outlet habis tertutup outlet lain). Kontrak §33.7 menyebut "Pilih outlet + tanggal". Sev rendah-sedang; minimal tambah catatan di `SellThroughSection` bila >1 cabang. Juga: bila `to` = hari ini, pasokan Core belum ada (siap 03:00 H+1) -> semua "n/a"; `to` pada `/flow` perlu dicek apakah dibatasi <= kemarin.
+5. **Kunci join produk**: `product_key` berasal dari `dim_esb_bom_line.product_code` mentah, sedangkan `v_esb_flow_daily.product_code` sudah melewati resolusi alias `NAME:` (`12-g41-esb.sql:356-377`). Kode yang beralias tidak akan bertemu pasokannya (supply null). Belum terverifikasi dengan data; cek U7/U8.
+6. `is_final_status` (`oms_transform.py:202-204`): penanda teks; `statusName` kosong dianggap FINAL (struk batal tanpa nama status akan terhitung). Arti status belum terverifikasi sumber primer (dicatat [B] di DDL). Rekon vs `sales-branch-summary` (U9) adalah jaring pengaman.
+7. `v_esb_oms_freshness` hanya memuat cabang yang punya struk hari ini (basis `f` dari bill, `c` LEFT JOIN): cabang yang baru ditarik tetapi 0 struk tidak muncul; dan LEFT JOIN tanpa `join_use_nulls` memberi 1970-01-01 bila checkpoint tidak ketemu (praktis tak terjadi karena bill berasal dari slice ber-checkpoint). Rendah.
+8. Intraday berhenti 23:00 WIB (`ESB_OMS_INTRADAY_HOURS=07-23`): struk 23:00-tutup baru muncul setelah tarik H-1 03:00; label "data per HH:MM" jujur tetapi manajer malam akan melihat penjualan jam 23 kosong. Dokumentasikan di runbook/UAT.
+9. `__main__.py:164` lambda `_oms_client(..., None)` melewati `None` ke parameter bertipe `int` (`:138`); runtime aman (`OmsClient.max_calls: int | None`) tetapi mypy bisa mengeluh -> ubah anotasi jadi `int | None`.
+
+## G69.3 Test yang ditambah (hanya `services/insight-web`; belum dijalankan, lead menjalankan `npx vitest run tests/oms-edge.test.ts`)
+`services/insight-web/tests/oms-edge.test.ts` (baru, fixture sintetis):
+- `buildStoreHourly`: jam null/kosong/undefined diabaikan (regresi bug #1), semua jam null -> null, batas jam 0/23 dan 24/3.5 tidak sah, baris jam+kanal sama dijumlahkan (multi-cabang), jam tanpa transaksi di tengah tidak mengubah rata-rata, nama kanal null.
+- `buildSellThrough`/`soldOutHour`: pasokan negatif -> tanpa persen/jam habis, produk-jam ganda dijumlahkan, jam null tidak dihitung 00:00, % jam patok kumulatif tak menurun dan bucket jam patok tidak ikut, pasokan = terjual -> habis di jam terakhir, `limit=0`, label jatuh ke kunci.
+- `freshnessLabel`: milidetik DateTime64(3), lewat tengah malam, campuran null; `unmappedSharePct`: bukan angka -> 0, dijepit 100.
+- Kontrak kolom (`describe.skipIf` bila berkas infra tak ada di konteks test): tiap kolom yang dipakai kelima `foms_*` ada di wrapper `efn_insight.v_esb_oms_*` / `v_esb_flow_daily` pada `insight-access.sql`, query membaca view yang benar, kunci pasokan `concat(brand, ':', product_code)`.
+Catatan: komponen `StoreHourlySection`/`SellThroughSection` tidak punya tes render (runner hanya `*.test.ts`, node); perilaku "tersembunyi saat kosong" dijaga lewat VM yang mengembalikan `null`/`[]` (sudah dites).
+
+## G69.4 Kelengkapan terhadap docs/04 §33.8 dan test esb-extract yang disarankan (tidak ditulis, folder dilarang)
+Terpetakan ke `tests/test_oms.py`: butir 1 (allowlist), 2 (paginasi), 4 (PDP), 6 (kill switch + prod lock), 7 (log) lengkap. Sebagian: butir 3 (idempotensi hanya di tingkat transform; versi view hanya diverifikasi manual lead), 5 (rekon in-memory; `diff_*_pct` view tidak dites otomatis), 8 (tes statis `test_insight_access.py`/`test_insight_fnb_access.py`; belum ada perilaku row policy BR/PT untuk 7 view OMS).
+Disarankan ditambah:
+1. Harness ClickHouse (pola `g52_row_policy_harness.sh`): tarik ulang hari sama dengan satu struk di-void -> `v_esb_oms_hourly` tanpa dobel; struk `statusName` kosong/"Closed"/"Reopen" -> `is_final`; struk dengan `salesDateOut` kosong dan struk lewat tengah malam (jam, `sales_date`); `v_esb_oms_recon_daily` kolom `diff_*_pct` = 0; `items` mengecualikan baris batal dan header paket.
+2. Harness row policy: sesi `brs=pb:7` hanya melihat cabang itu di 6 view BR OMS; sesi ber-cabang ditolak di `v_esb_oms_recon_daily` (kelas PT); tanpa `SQL_efn_sig3` galat.
+3. `oms_runner`: `pull_day` final dengan satu cabang error -> tidak ada penanda `oms_day`; budget habis di tengah cabang -> status `limit`; `_branches_for_day` menyertakan cabang `bill_total=0` yang sudah punya checkpoint (void total); backfill: lewati slice done tanpa `--force`, jendela tutup di tengah, `_mark_day` tidak ditulis bila error, rentang > 31 hari terpecah.
+4. `refresh_menu_fin`: resep kosong -> tidak menulis apa pun; `build_menu_fin`: uom non-EA terbawa ke keluaran (dasar keputusan bug #3), kode beralias.
+5. `main()`: `oms-probe` dengan `ESB_OMS_ENABLED=false` -> exit 0 tanpa panggilan; `ESB_OMS_ENABLED=true` + `ESB_ENABLED=false` -> exit 2; `ESB_OMS_MAX_PAGES` mewarisi `ESB_MAX_PAGES`.
+6. Tes konsistensi docs: nama env di compose = `config.py` = tabel runbook §10 (akan menangkap #3) dan semua nama kolom di SQL runbook ada di DDL (akan menangkap #1).
+7. `transform_bills`: struk dengan `parentLinkSalesNum` (split/gabung bill) tidak dihitung ganda — saat ini tidak ada aturan; cek lewat rekon U9.
+
+## G69.5 UAT
+`docs/testing/UAT_G69_ESB_OMS.md` (10 skenario, Bahasa Indonesia, untuk pemilik bisnis PB: angka per jam vs laporan ESB, void, jam sepi/lewat tengah malam, kanal, rata-rata struk, kesegaran, sell-through vs stok sisa, pemetaan FIN, rekon, akses/tersembunyi).
+
+## G69.6 Sisa risiko
+Semua view belum dibaca terhadap data nyata (arti `subtotal` vs `discount_total`, `statusName`, `branchCode` OMS = `branch_code` Core, bentuk `packages[]/extras[]`); beban 15 menit belum diizinkan vendor (Q-OMS2); `vitest`/`ruff`/`pytest` tidak saya jalankan; tes baru `oms-edge.test.ts` belum dijalankan (cek lint non-null assertion/`as string`).
+
+---
+
+# G70 — QA lintas-lapisan (Oriental Kopi `ok`/`OK` + Anomali Penjualan), 4 Des 2026
+
+> Tidak ada yang dijalankan (tanpa runtime); semua dari membaca kode. Perbaikan di bawah belum diuji ulang oleh saya: jalankan ulang vitest insight-web + pytest segment-worker + migration.
+
+## G70.1 Temuan
+
+| # | Sev | Lokasi | Temuan | Status |
+|---|---|---|---|---|
+| 1 | Tinggi | `services/segment-worker/efn_segment/contract.py:44` vs `services/api-gateway/src/loyalty/loyalty.service.ts:22` | `COMPANY_CODES` segment-worker tanpa `OK` (10 kode), BFF/ETL/PG/deploy 11 kode. `tests/test_members_fixture.py:140-142` membandingkan keduanya -> merah; run segmen untuk PT OK ditolak. Lapisan ini tidak ada di `test_company_codes_layers.py` | DIPERBAIKI (+`OK`), + pagar di layers test |
+| 2 | Tinggi (tak terverifikasi runtime) | `services/insight-web/lib/queries.ts` `anom_branch_day`, `anom_bill_seq_gap` (`toString(day) AS day` + `WHERE day BETWEEN {from:Date}`), `anom_date_shift` (`toString(business_date) AS business_date` + `WHERE business_date BETWEEN`), `anom_summary_gap`/`anom_payment_gap` (`toString(sales_date) AS sales_date`) | Di ClickHouse alias SELECT menang atas kolom di WHERE: filter jadi String vs Date (error tipe atau perbandingan leksikal, tanpa pemakaian indeks). Pola ini tidak ada di query lama. Harness/view tidak menangkapnya karena hanya menguji view, bukan SQL halaman | DIPERBAIKI: alias `day_str`, `sales_date_str`, `business_date_str`, `esb_sales_date_str`; `lib/loaders.ts` ikut; test penjaga baru. Mohon uji sekali terhadap CH nyata |
+| 3 | Sedang | `services/insight-web/tests/g70-logic.test.ts:120` | Menegaskan `esb_sales_date BETWEEN` padahal query (setelah perbaikan lead) memakai `sales_date BETWEEN` -> test merah | DIPERBAIKI |
+| 4 | Rendah | `services/insight-web/lib/claims.ts:81` (komentar "1..6"), `services/insight-web/README.md:97` ("v1 tetap 6"), `services/odoo/addons/efn_insight/README.md:10-11` ("token ditolak, menunggu keputusan") | Dokumen/komentar basi: `MAX_CODES_V1` sudah 7 = jumlah `ESB_CODES`; Odoo v1 (`insight_token.py:170`) hanya mensyaratkan subset ESB_CODES tanpa batas -> konsisten | DIPERBAIKI (teks) |
+| 5 | Info | `services/prodplan/efn_prodplan/config.py:30-32`, `infra/postgres/init/23-prodplan-g66.sql` CHECK `esb_brand`/`company_code`, `scripts/migration/esb_to_odoo.py:47` | Tidak memuat `ok`. Wajar (prodplan/migrasi bukan lingkup OK; saldo OK diblokir), tetapi belum tertulis di dokumen G70 | Dilaporkan |
+
+## G70.2 Hasil pemeriksaan tanpa temuan
+1. Kode `OK` ada di: esb-extract `ALLOWED_COMPANY_CODES`/`KNOWN_BRANDS`/`DEFAULT_COMPANY`, ETL `entities.py`, Odoo `efn_core` (`EFN_BRAND_CODES`, business type), `efn_insight` (`ESB_CODES`, `ESB_BRANDS`, `BRAND_COMPANY_CODES`, `_BRS_RE`, Selection), BFF `COMPANY_CODES` + metrics, PG `19-platform-g44.sql:46`, CH `08-g20`, `22-g53`, `insight-esb-policy.sh:77` (regex brs), deploy `EFN_COMPANY_CODES`, compose esb (`EFN_MIG_SALDO_BLOCKED`), insight-web (`ESB_CODES`, `ESB_BRANDS`, `BRS_ITEM_RE`, `filters.ts`, `fnb-store.ts`, `g68-vm.ts`, `brands.ts`).
+2. `MAX_CODES_V2 = 12` identik (`insight_token.py:64`, `claims.ts:109`); 8 kode ESB ∪ SM muat; v1 7 = ESB_CODES (`claims.ts:79`).
+3. Semua kolom query anomali ada di wrapper `efn_insight.*` (`insight-access.sql:337-366`) dan view sumber (`29-g70-esb-oms-anomaly.sql`); alias retail_sc/payment_gap/summary_gap cocok dengan `table-defs`/loader. GRANT definer untuk 7 view + dimensi kategori lengkap (`insight-access.sql:137-144`).
+4. `ESB_POLICY_VIEWS` = 38 baris (21 PT + 17 BR) = `ESB_POLICY_EXPECTED=38` (`clickhouse-init.sh:484`); 6 view anomali kelas BR (sesuai kontrak, sesi kepala toko boleh).
+5. `INSIGHT_G70_ENABLED`: compose `docker-compose.yml:1854` (default false), `deploy.sh:419`, `deploy-validate.sh` (daftar env, daftar bool, validator ketat tiga tempat, sama dengan G68), `config.ts:123` (hanya string `true`), `proxy.ts:101-103`, `export/[name]/route.ts:47`, `sm-personas.ts:167`.
+
+## G70.3 Test ditambah/diubah
+- `services/insight-web/tests/g70-logic.test.ts`: penjaga "alias SELECT tidak menimpa kolom tanggal WHERE" (per query), perbaikan asersi retail_sc.
+- `scripts/migration/tests/test_company_codes_layers.py`: + `segment-worker COMPANY_CODES == EXPECTED`.
+
+## G70.4 Celah test yang belum ditambah / sisa risiko
+1. Tidak ada tes yang menjalankan SQL halaman (`QUERIES.anom_*`) terhadap ClickHouse: harness g70 hanya view. Disarankan satu pass `clickhouse-client --param_*` per query di harness.
+2. `view v_esb_oms_anom_bill_seq_gap` memakai `range(...)` hingga 100000 elemen per grup: beban memori pada cabang-hari dengan gap besar belum diukur.
+3. `anom_summary_gap.diff` dihitung di loader (bills_oms - bills_summary) bukan dari kolom `diff_*` view; konsisten selama definisi sama.
+4. UAT G70 (Given/When/Then) belum ditulis oleh saya; tidak diminta pada pass ini.

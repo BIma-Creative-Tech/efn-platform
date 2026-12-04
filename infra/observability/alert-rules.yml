@@ -5,8 +5,9 @@ groups:
   # ─────────────────────────── Ketersediaan ───────────────────────────
   - name: efn-availability
     rules:
+      # G66: job prodplan dikecualikan (bukan jalur transaksi) -> ditangani EfnProdplanDown (warning, 15 menit, §30.11).
       - alert: EfnServiceDown
-        expr: up{job!~"probe-.*"} == 0
+        expr: up{job!~"probe-.*|prodplan"} == 0
         for: 3m
         labels:
           severity: critical
@@ -47,6 +48,19 @@ groups:
           summary: "Dashboard Insight (insight-web) tidak sehat"
           description: "Probe https://insight-web:3443/api/health gagal 15 menit. Manajemen/planner tidak bisa membuka dashboard; Odoo dan POS tidak terdampak."
           runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/insight-web.md#6-troubleshooting
+
+      # G62 (docs/04 §29, ADR-050): halaman masuk staf. Bukan jalur transaksi; staf/kasir tetap bisa membuka erp.
+      # langsung -> warning jam kerja, `for` 15 menit agar recreate/deploy tidak memicu.
+      - alert: EfnLoginGatewayDown
+        expr: probe_success{job="probe-login"} == 0
+        for: 15m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "Halaman masuk staf (login-gateway) tidak sehat"
+          description: "Probe https://login-gateway:3443/healthz gagal 15 menit. Staf tidak bisa memakai login.<domain>; ERP (erp.<domain>/web/login) dan POS tidak terdampak."
+          runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/login-gateway.md#5-troubleshooting
 
       # G42 C6 (docs/04 §26.13): token SSO Odoo -> insight-web hanya toleran selisih jam 30 dtk (host bisa berbeda,
       # K25-02). Host tidak tersinkron NTP atau selisih > 10 dtk = login Insight mulai gagal (401 expired) dan cap waktu
@@ -261,6 +275,78 @@ groups:
           summary: "WA tidak resmi: nomor diblokir WhatsApp (banned)"
           description: "Risiko R-B16 terjadi. Matikan kanal (WA_UNOFFICIAL_ENABLED=false) dan JANGAN pairing nomor pengganti tanpa keputusan pemilik risiko (ADR-044). Kanal resmi tidak terdampak (nomor terpisah)."
           runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/supermarket-campaign-channels.md#efnwaunofficialbanned
+
+  # ─────────────────────────── Production planning CK (G66, ADR-051 Proposed, docs/04 §30.11) ───────────────────────────
+  # Metrik services/prodplan (scrape job prodplan, hanya ada bila overlay docker-compose.prodplan.yml dipakai). BUKAN
+  # jalur transaksi (POS/checkout/Odoo tidak terdampak) -> warning jam kerja. Outbox = dokumen yang SUDAH/MUNGKIN
+  # tercatat di ESB (stok bisa sudah bergerak): unknown/failed/delete_failed butuh keputusan manusia, bukan retry otomatis.
+  - name: efn-prodplan
+    rules:
+      - alert: EfnProdplanDown
+        expr: up{job="prodplan"} == 0
+        for: 15m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "prodplan tidak bisa di-scrape > 15 menit"
+          description: "Halaman /produksi Insight tidak berfungsi; rencana/posting ke ESB berhenti (outbox menunggu). POS, Odoo, dashboard lain tidak terdampak."
+          runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/prodplan.md#efnprodplandown
+      - alert: EfnProdplanOutboxStuck
+        expr: sum(prodplan_outbox_rows{job="prodplan",status=~"unknown|failed"}) > 0
+        for: 30m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "prodplan: {{ $value }} dokumen outbox ESB berstatus unknown/failed > 30 menit"
+          description: "Dokumen transfer/produksi tidak terkonfirmasi di ESB. JANGAN kirim ulang manual sebelum dicek di ESB (marker pp:...) - risiko dokumen ganda dan stok bergerak dua kali."
+          runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/prodplan.md#efnprodplanoutboxstuck
+      - alert: EfnProdplanDeleteFailed
+        expr: sum(prodplan_outbox_rows{job="prodplan",status="delete_failed"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "prodplan: {{ $value }} dokumen ESB gagal dihapus saat pembatalan rencana"
+          description: "ESB menolak DELETE (goods delivery sudah ada / stok hasil terpakai). Dokumen tetap di ESB; tangani manual di ESB oleh admin gudang/produksi."
+          runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/prodplan.md#efnprodplandeletefailed
+      # A1 (docs/04 §30.17.13): login per pengguna ESB. Ambang longgar (bukan per percobaan salah ketik): > 20 gagal/terkunci
+      # dalam 15 menit = pola tebak password terhadap akun ESB (R-S24) atau akun dikunci ESB sendiri (Q-PP18).
+      - alert: EfnProdplanLoginFailures
+        expr: sum(increase(prodplan_login_total{job="prodplan",result=~"invalid_credentials|login_locked"}[15m])) > 20
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "prodplan: {{ $value | humanize }} login ESB gagal/terkunci dalam 15 menit"
+          description: "Indikasi tebak password ke akun ESB lewat /produksi/masuk (hanya lewat WireGuard). Cek log pp_login (user_mask, tanpa password) dan perangkat staf yang terhubung; akun ESB bisa ikut dikunci kebijakan ESB."
+          runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/prodplan.md#efnprodplanloginfailures
+      # Token ESB maks 1 jam tanpa refresh (R-O16): posting berhenti aman di needs_login sampai pemicu login lagi.
+      - alert: EfnProdplanNeedsLogin
+        expr: sum(prodplan_outbox_rows{job="prodplan",status="needs_login"}) > 0
+        for: 30m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "prodplan: {{ $value }} dokumen posting ESB menunggu login ulang > 30 menit"
+          description: "Sesi ESB pemicu posting berakhir (maks 1 jam) atau prodplan di-restart. Dokumen BELUM/MUNGKIN sudah terkirim; pengguna login lagi lalu tekan Lanjutkan posting. Jangan UPDATE outbox lewat SQL."
+          runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/prodplan.md#efnprodplanneedslogin
+      # Provisioning JIT Odoo (§30.17.11): seri hanya bertambah bila PRODPLAN_ODOO_PROVISION_ENABLED=true. `unless`
+      # (bukan `ok == 0`) agar tetap berbunyi bila seri ok belum pernah ada.
+      - alert: EfnProdplanOdooProvisionFailing
+        expr: |
+          sum(increase(prodplan_odoo_provision_total{job="prodplan",result="failed"}[6h])) > 0
+          unless sum(increase(prodplan_odoo_provision_total{job="prodplan",result="ok"}[6h])) > 0
+        labels:
+          severity: info
+          team: ops
+        annotations:
+          summary: "prodplan: provisioning identitas ESB ke Odoo gagal terus selama 6 jam"
+          description: "Login ESB tetap berjalan; hanya pencatatan identitas untuk migrasi Odoo yang tertunda (diulang pada login berikutnya). Cek odoo-rpc-gateway (why=), API key efn_esb_provisioner, sertifikat prodplan-odoo, modul efn_esb_identity."
+          runbook_url: https://github.com/efn/efn-platform/blob/main/docs/runbooks/prodplan.md#efnprodplanodooprovisionfailing
 
   # ─────────────────────────── Penjualan online (G17, docs/04 §10.11) ───────────────────────────
   # Metrik BFF (services/api-gateway/src/odoo-rpc/online-metrics.ts), scrape job api-gateway (mTLS :9464). Selama

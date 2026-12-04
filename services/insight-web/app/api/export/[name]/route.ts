@@ -5,7 +5,8 @@ import { toCsv, type CsvCell } from '@/lib/csv';
 import { parseFilters } from '@/lib/filters';
 import { TABLE_LOADERS, TABLE_QUERIES, settle, type Ctx } from '@/lib/loaders';
 import { log } from '@/lib/log';
-import { getExportLimiter } from '@/lib/runtime';
+import { isAnomTable } from '@/lib/g70-access';
+import { getConfig, getExportLimiter } from '@/lib/runtime';
 import { STATUS_LABEL, type Status } from '@/lib/thresholds';
 import { isTableName, TABLES } from '@/lib/table-defs';
 
@@ -43,9 +44,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ name: string }>
   // Ekspor ESB hanya untuk sesi yang punya kode ESB (SMD-saja: tidak ada data ESB; G47).
   const esb = esbCodesOf(auth.session.codes);
   if (esb.length === 0) return empty(403);
+  // G70 (§34): tabel anomali dikunci flag INSIGHT_G70_ENABLED (sama dengan halamannya) dan sesi harus eis3 (v >= 3).
+  const anom = isAnomTable(name);
+  if (anom && (!getConfig().g70Enabled || auth.session.v < 3)) return empty(403);
   // G52: tabel ekspor ini tingkat PT; sesi ber-cabang (kepala toko F&B) ditolak (row policy kelas PT juga mengembalikan 0 baris).
-  if (auth.session.brs.length > 0) return empty(403);
-  const { filters, prev } = parseFilters(new URL(req.url).searchParams, esb, new Date());
+  // Pengecualian G70: tabel anomali kelas BR boleh untuk sesi ber-cabang; row policy kelas BR membatasi ke cabangnya.
+  if (auth.session.brs.length > 0 && !anom) return empty(403);
+  const { filters: parsed, prev } = parseFilters(new URL(req.url).searchParams, esb, new Date());
+  // Sesi ber-cabang: filter cabang dari URL dipotong ke cabang sesi (lapis kedua; row policy tetap lapis ketiga).
+  const brs = auth.session.brs;
+  const filters = brs.length > 0 ? { ...parsed, branch: parsed.branch.filter((b) => brs.includes(b)) } : parsed;
   const c: Ctx = { session: auth.session, filters, prev, pool: 'export' };
   const audit = { table: name, query: TABLE_QUERIES[name], pt: filters.pt.join(','), from: filters.from, to: filters.to, sub: auth.session.sub };
   const res = await settle(TABLE_LOADERS[name](c));

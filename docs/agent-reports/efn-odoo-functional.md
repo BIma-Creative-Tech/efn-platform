@@ -1187,6 +1187,99 @@ Konsumsi:
 - lisensi `openupgradelib`;
 - tidak ada referensi Cybrosys yang relevan (tidak dicari lebih jauh).
 
+## 23 Nov 2026 — G54 / G55 / G61 (kesiapan POS, menu Finance/Accounting, kategori produk)
+
+Worktree `efn-platform-odoo`, branch `feat/odoo-completion`. Dokumen saja:
+`docs/fit-gap/G54_G55_G61_ODOO_SETUP.md`. Diverifikasi di source CE 19 lokal (subset) + GitHub `odoo/odoo@19.0` (base).
+Tidak ada referensi OCA/Cybrosys yang diperlukan.
+
+Rekomendasi untuk efn-odoo-engineer:
+- **G54 (tambah)** di `efn_setup_pos`:
+  - wizard `efn.pos.setup.wizard` dengan mode check/apply, per company, idempoten, apply butuh
+    `account.group_account_manager`;
+  - tunai per config: jurnal `<brand>C<nn>` (kode ≤ 5), akun kas otomatis 1111xxxx, loss/profit dari company;
+  - link EDC + QRIS manual (data baru, `payment_method_type=none`);
+  - Poin EFN hanya untuk config redeem;
+  - PB1 default di menu tanpa pajak;
+  - data EDC/Poin IMD/CUP + preset IMD/CUP.
+- **G55 (tambah)** modul `efn_setup_menu` (depends `account`, `mrp`; **tidak** ke `efn_account_reports`):
+  - `account.menu_finance` diberi label "Finance";
+  - root baru "Accounting" (grup readonly + manager) menampung entries/review/reporting/configuration;
+  - label diterapkan untuk semua bahasa terpasang lewat satu method kecil `ir.ui.menu._efn_apply_menu_labels`
+    (dipanggil `<function>` noupdate=0). `update_field_translations` menolak bahasa yang belum aktif.
+  - Upgrade `account`/`mrp` ikut memicu upgrade modul ini (`button_upgrade` rekursif).
+- **G61 (ubah)**:
+  - satu CSV pemetaan `scripts/migration/efn_mig/category_role_map.csv`, dipakai efn_mig (importer memiliki
+    `categ_id`/flag, jadi impor ulang akan mengembalikan struktur lama bila efn_mig tidak diubah) **dan** skrip
+    `g61_recategorize.py` (dry-run default);
+  - pohon bersama tanpa prefiks merek; SMD tidak disentuh;
+  - mengubah `type`/`is_storable` aman saat 0 move.
+- **Hapus/sederhanakan:** tidak ada. Kategori ESB lama yang kosong dihapus oleh skrip.
+
+Pertanyaan klien: Q-G54-1..3, Q-G55-1..2, Q-G61-1..2, Q-ESB16 (tabel di akhir dokumen fit-gap).
+Belum terverifikasi: daftar di akhir dokumen fit-gap (terjemahan id CE, menu modul non-subset di efn-prod,
+`_run_average_batch` tanpa move, `stock_landed_costs`).
+
+## 23 Nov 2026 — G59 / G60 (port accounting `odoo-platform`: PPh, deferred, recurring, voucher, MDR, outlet)
+
+Worktree `efn-platform-odoo`, branch `feat/odoo-completion`. Dokumen saja: `docs/fit-gap/G59_G60_ACCOUNTING_PORT.md`.
+ADR-049 (port), ADR-027, ADR-031. Diverifikasi di subset CE 19 lokal + GitHub `odoo/odoo@19.0` (`l10n_id` pajak/CoA,
+`l10n_account_withholding_tax`). Tidak overlap dengan G57/G58 (asumsi koordinasi di §0 dokumen).
+
+Rekomendasi untuk efn-odoo-engineer:
+- **Sederhanakan** `custom_tax_id` → `efn_tax_withholding`: PPh = pajak negatif CE + fiscal position. Hanya
+  `account.tax.efn_pph_kind/efn_bupot_object_code`, nomor bupot di baris pajak, dan list "Daftar Pemotongan PPh".
+  Drop engine aturan, DPP Nilai Lain (dobel dengan Coretax CE 11/12), NPWP/NIK, Faktur Pengganti.
+- **Port** `custom_account_deferred` → `efn_account_deferred`. Rename field ke `efn_*`. Wajib menyalin
+  `analytic_distribution` ke entri deferral/pengakuan.
+- **Hapus** `custom_accounting_recurring`: CE `auto_post` monthly/quarterly/yearly sudah menutupnya. Cukup tambah menu
+  "Entri Berulang" data-only di `efn_setup_menu`.
+- **Tambah** `efn_account_localization`, berisi:
+  - voucher/receipt (port), dengan 4-eyes `account.payment` di atas ambang per PT;
+  - `efn.mdr.rate` per metode bayar: estimasi MDR saat tutup sesi via override `_create_bank_payment_moves`, lalu true-up
+    di reconcile model G58. Tanpa BIN;
+  - plan analitik Outlet per gudang yang dicap ke baris P&L jurnal sesi POS.
+- **Gap terpisah:** `efn_account_reports` tanpa filter analitik. Usulan: filter P&L dari `account.analytic.line`.
+
+Pertanyaan klien: Q-G59-1..5, Q-G60-1..9 (tabel di dokumen). Belum terverifikasi: daftar di akhir dokumen.
+
+## 23 Nov 2026 — G57 / G58 (port accounting `odoo-platform`: aset, kas kecil, rekonsiliasi, impor mutasi, batch)
+
+Dokumen saja: `docs/fit-gap/G57_G58_ACCOUNTING_PORT.md`. ADR-049, ADR-031. Diverifikasi di subset CE 19 lokal + GitHub
+19.0 (`l10n_id` CoA, `requirements.txt`). Diselaraskan dengan G59/G60: MDR true-up = `account.reconcile.model` yang
+diterapkan wizard G58; persetujuan payment di G60.
+
+Rekomendasi untuk efn-odoo-engineer (tambah 5 modul):
+- `efn_account_asset`:
+  - port `custom_accounting_asset`;
+  - **baru**: tagihan vendor kategori G61 `Aset Tetap / …` membuat draf aset pool, dipicu kategori (akun `12210030`
+    dipakai bersama);
+  - seed 6 kelompok ke akun `l10n_id`, LVA tetap dibebankan;
+  - perbaiki nilai buku laporan register.
+- `efn_petty_cash`:
+  - buang `hr` (pemegang = partner/user);
+  - mesin persetujuan generik diganti empat mata;
+  - **baru**: fund imprest outlet;
+  - buang hook yang memberi grup ke semua user internal.
+- `efn_account_reconcile`:
+  - port; SQL view ringkasan wajib per company (sumber menjumlah lintas PT);
+  - ide generik Levi's: batas tanggal, isi otomatis setoran, tanpa auto-match tunai, write-off dari reconcile model.
+- `efn_bank_import`:
+  - CSV generik + BCA korporat;
+  - **buang** H2H dan bypass lock date (fail-closed);
+  - dedup per company + fingerprint baris.
+- `efn_account_batch_payment`:
+  - CSV aman;
+  - ekspor fail-closed bila keyring `efn_pii` terkunci;
+  - file tidak disimpan permanen;
+  - empat mata validasi ≠ ekspor;
+  - format bank diblokir sampai diverifikasi.
+
+Hapus/sederhanakan: parser/render publik → privat; deteksi duplikat pembayaran pakai `_fetch_duplicate_reference` CE;
+rantai konfigurasi `res.company` petty cash dibuang.
+
+Pertanyaan klien: Q-G57-1..6, Q-PC1..5, Q-G58-1..5 (§9). Belum terverifikasi: §10.
+
 ## 23 Nov 2026 — Kanal online SMD (pickup + pre-order), `efn_setup_supermarket_online`
 
 Worktree `efn-platform-smweb`, branch `feat/supermarket-web`. Keputusan user 23 Nov: SMD punya kanal online sendiri
@@ -1232,3 +1325,316 @@ di README modul.
 - Apakah POS 19 menampilkan kategori tanpa produk di POS brand lain.
 - Kategori dari skrip brand-catalog di DB nyata (nama sama hanya menjadi duplikat label).
 - Runbook `docs/runbooks/demo-supermarket-seed.md` belum menyebut tahap 15.
+
+## 23 Nov 2026 — Fit-gap table management POS F&B (`pos_restaurant`), PR #155 C-11
+
+Worktree `efn-platform-postable`, branch `fix/pos-table-management`. Pemicu: layar meja tidak muncul di POS PB karena
+`pos_config_plan` (`efn_legacy_history/esb_import/mapping.py:245`) hanya mengisi name/company/picking_type/
+payment_method_ids/active. Pertanyaan pemilik proyek: kenapa tidak memakai fitur meja bawaan Odoo?
+
+### Jawaban singkat
+Yang dipakai **sudah** fitur meja bawaan CE 19. C-11 tidak menambah model, field, atau layar. Ia membuat record
+standar `restaurant.floor`/`restaurant.table` lalu menyalakan `module_pos_restaurant`. Satu-satunya bagian custom
+adalah pembuat 10 meja placeholder (grid). Bagian itu bukan gap CE: CE sudah membuat lantai default, dan denah nyata
+memang harus digambar admin di editor POS (Q-20).
+
+### Fit-gap (V = terverifikasi source odoo/odoo 19.0 hari ini; B = belum terverifikasi)
+| Kebutuhan | Standar CE 19 | Status |
+|---|---|---|
+| Sakelar mode restoran | `pos.config.module_pos_restaurant` "Is a Bar/Restaurant" (`point_of_sale/models/pos_config.py` ±163), di Settings sebagai `pos_module_pos_restaurant` related (`point_of_sale/models/res_config_settings.py` ±53) | V |
+| Efek saat dinyalakan | `pos_restaurant/models/pos_config.py` `write` ±41–51 → `_setup_default_floor` ±53–67: bila POS belum punya lantai, buat lantai bernama `company_id.name` + 1 meja (no 1, 1 kursi, 130×130). `create` ±22–39: untuk config restoran juga set `iface_printbill=True` dan mematikan gambar produk/kategori, lalu `_setup_default_floor`. `write` **tidak** mengisi `iface_printbill` | V |
+| Efek saat dimatikan | `write` mengirim `floor_ids = [(5,)]` (lantai lepas dari POS, record tetap) dan mematikan `set_tip_after_payment` | V |
+| Kunci sesi | `module_pos_restaurant` ada di `_get_forbidden_change_fields` (`point_of_sale` ±754), `floor_ids` ditambah `pos_restaurant` (±17) → tidak bisa diubah saat sesi terbuka. `restaurant.floor.write` menolak ubah `pos_config_ids`/`active` bila sesi terbuka | V |
+| `default_screen` | Selection `tables`/`register`, **default `tables`** (`pos_restaurant/models/pos_config.py` ±15) | V |
+| Settings | `pos_restaurant/views/res_config_settings_views.xml`: *Floors & Tables Map* (`pos_floor_ids`, readonly saat sesi aktif, tombol *Floors*), *Early Receipt Printing*, *Allow Bill Splitting*, *Add tip after payment*, *Default Screen*; semua tersembunyi untuk kiosk / bila mode restoran mati | V |
+| Backend denah | Menu `menu_restaurant_floor_all` di *Configuration* (`point_of_sale.menu_point_config_product`, seq 10, grup `group_pos_user`), action `action_restaurant_floor_form` "Floor Plans"; form lantai berisi daftar meja (nomor, kursi, bentuk, ukuran, warna); posisi/bentuk di form meja hanya mode developer (`base.group_no_one`) | V |
+| Editor denah di POS | Navbar *Edit Plan* (`pos_restaurant/static/src/app/components/navbar/navbar.xml`) tampil di FloorScreen bila POS punya lantai; `showEditPlanButton` = true. Dengan `pos_hr`: `module_pos_restaurant && (!module_pos_hr \|\| employeeIsAdmin)` (`pos_hr_restaurant/.../navbar.js`, auto_install) | V |
+| Fungsi editor | `floor_screen.js`: `addFloor`, `createTable`, `duplicateTable/Floor`, `renameTable/Floor`, `changeSeatsNum`, `changeShape`, `setTableColor`, `setFloorColor`, `deleteTable/Floor`, `uploadImage` (gambar latar), drag & resize (grid 10 px). Simpan lewat `pos.data.create/write` langsung ke `restaurant.floor/table` | V |
+| Hak simpan denah | `pos_restaurant/security/ir.model.access.csv`: floor & table = baca untuk `group_pos_user`, CRUD untuk `group_pos_manager`; method model tanpa `sudo` | V |
+| Gabung/pisah meja | Seret meja ke meja lain → `mergeTableOrders` + `set_parent_id`; seret keluar → `unMergeTable` (`floor_screen.js`); siklus dicegah di `restaurant.table.set_parent_id` | V |
+| Pindah meja, split bill, open bill, jumlah tamu, course | Sudah diverifikasi 2026-10-07 (README `efn_setup_pos` "SOP restoran"); tidak diulang hari ini | V (07 Okt) |
+| Status meja | Hitungan perubahan belum terkirim per meja/lantai (`getChangeCount`, `getFloorChangeCount`); warna meja = atribut desain (`color`), bukan status | V |
+| Self-order per meja | `pos_self_order`: QR per meja hanya bila `self_ordering_mode='mobile'` + mode restoran + `service_mode='table'` (`_get_qr_code_data`); `identifier` per meja. Mode `mobile` **dikunci** SEC-75/ADR-032 → tidak relevan untuk pilot | V |
+| Gabung meja oleh user terminal POS User | `set_parent_id`/`write parent_id` memakai hak user; ACL POS User baca saja | **B** — bisa jadi AccessError; uji PoC |
+| Bulk enable untuk 27 POS impor | Tidak ada aksi massal standar; Settings per POS. Multi-edit list `pos.config` | **B** (tidak dicek) |
+
+### Penilaian C-11
+- Custom yang **perlu**: hanya mekanisme massal untuk POS impor (27+ POS, diulang di tiap DB baru efn-dev/stg/prod).
+  Itu sejenis C-01..C-10 (wizard yang mengisi field standar), bukan logika fitur.
+- Custom yang **tidak perlu**: membuat lantai `Dine-in <POS>` dan 10 meja placeholder sebelum menyalakan sakelar,
+  `table_count`, dan menulis `default_screen` (sudah default `tables`). Jumlah dan tata letak meja adalah keputusan
+  outlet (Q-20). Angka 10 adalah tebakan, dan kasir bisa memakai nomor meja yang tidak ada di outlet.
+- Migrasi ulang aman: `pos_config_plan` tidak menyentuh `module_pos_restaurant` maupun lantai. Hanya `name` yang
+  dimiliki importer, field lain `create_only`. Jadi impor ulang ke DB yang sama tidak menimpa mode restoran atau denah. Di DB baru, wizard
+  memang dijalankan ulang (metode bayar dsb.), jadi sakelar massal di wizard yang sama cukup.
+
+### Rekomendasi: (b) dengan sakelar massal tipis
+Untuk efn-lead / efn-odoo-engineer (PR #155):
+1. `_efn_fix_tables`: hapus pembuatan lantai/meja. Cukup `config.write({"module_pos_restaurant": True})` untuk POS
+   terpilih yang mode restorannya mati. Opsional: ikut set `iface_printbill = True` agar sama dengan perilaku `create` CE.
+   Jangan menulis `default_screen`. Pesan `fixed`: "Mode restoran aktif (lantai default CE). Atur denah lewat Edit Plan."
+2. Hapus field `table_count`, konstanta `DEFAULT_TABLE_COUNT`/`MAX_TABLE_COUNT`/`TABLES_PER_ROW`, validasi ±129, dan
+   field di view. Ganti label `opt_tables` jadi "Nyalakan mode restoran (Is a Bar/Restaurant)".
+3. Status `ok` = `module_pos_restaurant` aktif (CE menjamin lantai). W-05 = company F&B dan mode restoran mati.
+   Opsional: tambahkan info (bukan warning) bila POS hanya punya 1 meja, artinya denah default CE belum diatur.
+4. Sesuaikan `tests/test_g54_pos_setup_wizard.py::test_tables_option_enables_floor_plan`: setelah apply ada tepat 1
+   lantai bernama company dengan 1 meja (perilaku CE). Apply ulang tidak menambah lantai.
+5. Tidak perlu modul data-only baru: `pos.config` hasil impor tidak punya xmlid, dan lantai per outlet adalah data
+   operasional, bukan konfigurasi.
+6. Alternatif tanpa kode (bila lead ingin nol Python): hapus C-11, pertahankan W-05 yang menunjuk ke langkah Settings.
+   Biayanya 27 klik Settings per DB. Saya tidak merekomendasikan ini karena DB diulang di beberapa env.
+
+### Data backfill efn-prod (27 lantai × 10 meja PB)
+**Biarkan.** Itu record standar `restaurant.floor/table`, bisa diedit penuh lewat *Edit Plan*, dan tidak berbeda
+fungsinya dari lantai default CE. Mengganti ke 1 meja hanya menambah kerja. Syarat: sebelum go-live outlet, admin
+menyesuaikan denah ke kondisi nyata (Q-20). Hapus meja yang tidak ada di outlet saat sesi tertutup dan tanpa order
+draft. Jangan mematikan `module_pos_restaurant` untuk "reset", karena tautan lantai akan dilepas.
+
+### Langkah UI standar admin outlet
+Ada di README `efn_setup_pos` bagian "Denah meja — langkah UI standar". Ringkasnya: Settings → *Is a Bar/Restaurant*
+→ *Early Receipt Printing* / *Bill Splitting* / *Default Screen*. Lalu login POS sebagai user **POS Administrator**
+(dengan `pos_hr`, juga karyawan manager) → layar meja → *Edit Plan* → gambar lantai/meja. Alternatif backend:
+*Configuration → Floor Plans*.
+
+### Pertanyaan untuk pemilik proyek
+1. **Q-20 denah nyata per outlet PB:** jumlah lantai/area (indoor/outdoor/smoking), nomor dan kursi per meja. Default:
+   admin outlet menggambar sendiri di *Edit Plan* saat persiapan go-live. Placeholder 10 meja hanya sementara.
+2. Dari 27 POS café PB, mana yang benar-benar dine-in, dan mana yang takeaway (`default_screen = register`)? Default:
+   semua `tables`, kecuali outlet yang dikonfirmasi takeaway.
+3. Bila satu outlet punya lebih dari satu kasir/POS, apakah semua kasir melayani lantai yang sama? Default: ya, lantai
+   outlet ditautkan ke semua POS outlet itu (`floor_ids` many2many), tidak dibagi lintas outlet.
+4. Siapa yang menggambar denah: manajer outlet (perlu user POS Administrator) atau tim pusat? Default: tim pusat
+   (POS Administrator) bersama manajer outlet, karena user terminal kasir hanya POS User.
+5. Apakah gabung meja dan split bill dipakai di PB? (Menentukan uji PoC hak POS User pada gabung meja.)
+
+### Belum terverifikasi
+- Gabung meja dan simpan denah dari terminal ber-user POS User, termasuk saat karyawan manager login via PIN `pos_hr`
+  (ACL menunjukkan tulis hanya untuk POS Manager; perlu uji runtime).
+- Posisi persis menu *Edit Plan* di UI (hanya diverifikasi dari template navbar).
+- Multi-edit `pos.config` di list view sebagai alternatif massal.
+- Tidak ada test/instalasi yang dijalankan dalam tugas ini (dokumen saja).
+
+## 24 Nov 2026 — G65 fit-gap migrasi pembelian & stok PB (dokumen saja)
+
+Worktree `efn-platform-esbmig`, branch `feat/esb-migration-purchase-stock`. Keluaran:
+`docs/fit-gap/G65_MIGRASI_PEMBELIAN_STOK.md` (addendum G43 untuk PB, cutover uji 2026-12-01, stok awal saja).
+
+- **Histori pembelian 24 bln:** gap → model arsip baru `efn.legacy.purchase.line` di `efn_legacy_history` (pola
+  sales line; read-only, record rule company, ACL `purchase.group_purchase_user` baca). Bukan `purchase.order` (stok,
+  jurnal, nomor ganda). Tambah depends `purchase`. Menu di bawah `purchase.menu_purchase_root`, karena Purchase ›
+  Reporting hanya untuk manager [V]. `bulk_replace_slice` perlu varian tanpa gudang (irisan company × bulan).
+- **Harga beli:** standar `product.supplierinfo` (modul `product`, field `product_uom_id`, `discount` dalam %) [V],
+  dari PO terakhir 12 bulan per PT × supplier × produk.
+- **HPP:** standar `standard_price` (company-dependent) [V], dari Σ amountBalance/Σ qtyBalance baris Beginning
+  stock-movement per PT. Fallback lastHpp BOM, lalu harga PO terakhir. PB = AVCO + periodik (G61 placeholder).
+- **Stok awal:** standar `stock.quant` mode inventaris [V]. Temuan: `accounting_date`/`force_period_date` hanya
+  menentukan tanggal jurnal, bukan `stock.move.date` → pakai `action_apply_inventory(date=…)`. Periodik = tanpa jurnal
+  saat apply. Kliring lewat `valuation_account_id` lokasi Inventory adjustment + `action_close_stock_valuation(at_date)`.
+- Audit duplikasi: tidak ada; langkah `cost`/`supplierinfo`/`stock` importer memakai API CE standar.
+- Pertanyaan klien baru Q-G65-1..7; daftar [B] untuk engineer di §6 dokumen.
+
+## 24 Nov 2026 — G65b karantina stok awal (dokumen saja)
+
+Keputusan user Q-ESB25/Q-G65-7: 5 gudang damage PB (cabang ESB 3, 13, 23, 25, 37) → lokasi karantina. Tambahan
+§4.6 di `docs/fit-gap/G65_MIGRASI_PEMBELIAN_STOK.md`. Standar CE, tanpa modul/model baru.
+- Lokasi `internal` "Karantina ESB", induk `warehouse.view_location_id` (saudara Stock). Reservasi `_gather` memakai
+  `child_of` lokasi sumber (= `lot_stock_id`) [V] → karantina tidak di-reserve/putaway. xmlid
+  `efn_mig_esb.<brand>_<company>_branch_quarantine_<branch_id>`, dibuat di langkah `branch`; `replenish_location=False`.
+- Koreksi brief: `scrap_location`/`return_location` **tidak ada** di `stock.location` 19.0 [V] → jangan ditulis.
+- Bernilai (internal ber-company) → ikut periodik + kliring §4.5. Catatan: `qty_available` per gudang ikut menghitung
+  karantina (domain `view_location_id`) [V]; orderpoint & reservasi tidak.
+- Ops: transfer internal (→ Stock) atau `stock.scrap` standar. Record rule: tidak perlu tambahan.
+- Kontrak docs/04 §27.13.4 perlu diubah oleh pemilik kontrak: `quarantine` menjadi didukung.
+
+## 25 Nov 2026 — G66b: duplikasi login ESB ke Odoo (JIT shadow user), fit-gap + rancangan saja
+
+Konteks: `/produksi` (G66, ADR-051 Proposed, docs/04 §30) pindah ke login per pengguna ESB Core. Pemilik proyek
+meminta setiap login ESB yang berhasil diduplikasi ke Odoo agar pengguna + perannya sudah ada saat cutover ESB→Odoo.
+Tanpa kode di gelombang ini. Tanda: **[V]** = diverifikasi dari source `odoo/odoo@19.0` (WebFetch 25 Nov 2026) atau
+kode repo; **[B]** = belum terverifikasi.
+
+### 1. Fit-gap modul standar CE 19
+
+| Modul / fitur | Menutup? | Alasan |
+|---|---|---|
+| `base` `res.users` tanpa password | **Ya (sebagian)** | `_check_credentials`: password kosong langsung `AccessDenied`; hash NULL di-`COALESCE` ke `''` sehingga verifikasi gagal [V]. Tapi user aktif tanpa password masih bisa diberi password oleh admin / reset → bukan penghalang tunggal. |
+| `base` `active=False` (arsip) | **Ya — mekanisme utama** | `_login` memakai `search(_get_login_domain)` tanpa `active_test=False` (default ORM menyaring arsip) [V kode; perilaku ORM default]; `_check_uid_passwd` menolak `not user.active` [V]; validasi API key SQL `u.active` [V]; `auth_signup._action_reset_password` menolak user arsip [V]; `auth_oauth._check_credentials` mensyaratkan `self.env.user.active` [V]. Satu bit menutup password, API key, reset, OAuth. |
+| `base` tipe user / `share` | Ya | `share` = compute stored dari `all_group_ids ∋ base.group_user` [V]. Default `group_ids` = `base.group_user` + `implied_ids` dari `base.default_user_group` [V] → provisioning WAJIB menulis `group_ids` eksplisit (Command.set) agar grup default yang dikonfigurasi admin tidak ikut (least privilege). |
+| `base` unik login | Ya | `_login_key UNIQUE(login)` [V] → butuh format login ber-namespace. |
+| `auth_ldap` | **Tidak** (referensi desain) | Satu-satunya JIT provisioning standar: `_get_or_create_user` membuat user saat bind LDAP sukses bila `create_user`, menyalin "template user", tidak menyimpan password [V]. Tidak cocok: butuh server LDAP, login terjadi DI Odoo (Odoo harus bisa diakses pengguna), ESB bukan LDAP. Ide yang diambil: template grup tetap, cari dulu lalu buat, password tidak pernah disimpan. |
+| `auth_oauth` | **Tidak** (sekarang); kandidat pasca-migrasi | Login terjadi di Odoo lewat provider OAuth; `_auth_oauth_signin` membuat user via signup dengan `active: True` [V] — bertentangan dengan "tidak bisa login". ESB bukan provider OIDC [B]. Field `oauth_uid` jangan dipakai ulang sebagai id eksternal (semantik lain). |
+| `auth_signup` | **Tidak** untuk provisioning; **Ya** untuk aktivasi | Signup publik/undangan membuat user aktif (template `base.template_portal_user_id`) [V]. `create()` mengirim undangan bila user punya email kecuali context `no_reset_password` [V] → shadow user tanpa email + context itu. Saat migrasi: "Send Password Reset Instructions" standar = cara set password baru (butuh email + SMTP). |
+| `auth_totp` | Tidak relevan saat shadow; **wajib** saat aktivasi | Kebijakan 2FA internal (CLAUDE.md) berlaku setelah unarchive; catatan memori: efn-prod 2FA OFF sampai SMTP. |
+| `portal` | **Tidak direkomendasikan** | Grup `efn_insight` tanpa `implied base.group_user` secara teknis bisa dipegang portal, tetapi: target migrasi = karyawan internal, `efn_role._check_group_ids` menolak grup `share` di peran, `_internal_active` (penerima notifikasi) menyaring `share`, dan konversi portal→internal saat cutover = langkah ekstra. |
+
+**Gap:** tidak ada mekanisme CE untuk "buat/perbarui user dari sistem lain lewat panggilan service-to-service, idempoten,
+dengan kunci eksternal, tanpa memberi hak admin ke pemanggil". → butuh kode `efn_*` kecil (lihat §4).
+
+### 2. Rancangan yang direkomendasikan
+
+- **Tipe:** user internal (`group_ids = [base.group_user]` saja), **`active=False` sejak create**, tanpa password,
+  tanpa email/telepon, context `no_reset_password=True`. Tidak bisa login dengan cara apa pun (tabel §1).
+- **Login:** `esb:<akun>:<username_lower>` (akun = `pb|wtz|bacha|cup|imd`, sama dengan `ESB_BRAND_SELECTION`). Titik dua
+  bukan format email → tidak bentrok dengan login Odoo asli (email) dan tidak memicu alur email. Username ESB hanya unik
+  per akun ESB (pola `efn.insight.esb.branch`) → akun wajib di kunci. Saat aktivasi login diganti ke format final.
+- **Penanda asal:** model baru `efn.esb.identity` (bukan field di `res.users`): `user_id` (m2o, unik, ondelete restrict),
+  `company_id`, `esb_account`, `esb_username`, `esb_role_id` (int), `esb_pp_roles` (char/selection-many ⊆
+  `PP_ROLES`), `esb_branch_ids` (m2m `efn.insight.esb.branch`), `first_login_at`, `last_login_at`,
+  `state` (`shadow|revoked|activated`). Unik `(esb_account, esb_username)`. Record rule multi-company. Alasan model
+  terpisah: res.users tidak disentuh, ACL bisa sempit, mudah dihapus/diarsip setelah migrasi.
+- **Company:** diturunkan dari cabang login → `efn.insight.esb.branch (esb_brand, esb_branch_id).company_id`
+  (sudah ada, divalidasi `BRAND_COMPANY_CODES`). Bacha bisa → BCF + BCR. `company_id` = PT pertama, `company_ids` =
+  semua PT cabang. Tanpa cabang yang cocok → tolak (`esb_provision_no_company`); `companyCode` teks hanya
+  pengecekan silang, bukan kunci (format nama PT tidak stabil [B]).
+- **Peran (rekomendasi default):** izin ESB disalin ke `esb_pp_roles` (cermin data), **TIDAK** menjadi `res.groups`
+  selama fase shadow. Alasan: `efn_role` SEC-228 menetapkan `group_prodplan_*` sensitif = **penetapan manual, bukan
+  otomatis** (`SENSITIVE_GROUP_XMLIDS`, hanya diblok untuk `sync_from_job`, tetapi prinsipnya sama); user arsip tidak
+  memakai grup itu (insight-web memakai sesi ESB, bukan `/efn/insight/open`); dan bila prodplan disusupi, dampaknya
+  hanya user arsip tanpa hak. Saat cutover, admin Access Rights menetapkan peran lewat Penetapan Peran efn_role
+  berdasarkan cermin (laporan siap pakai). Jangan isi `efn_insight_esb_branch_ids` (persona store → T9 membuang PP).
+- **Perubahan izin ESB:** tiap login mengirim izin terkini → cermin ditimpa (tambah & kurang). Bila kelak grup sudah
+  diberikan (pasca-aktivasi atau opsi B di §5): **turun otomatis, naik manual** (pencabutan boleh otomatis, penambahan
+  tidak).
+- **User ESB dinonaktifkan:** Odoo tidak bisa tahu dari login gagal (401 tidak membedakan password salah vs nonaktif,
+  dan memberi sinyal pada kegagalan = enumerasi). Maka: cron harian menandai `last_login_at` > 90 hari
+  (`STALE_LOGIN_DAYS`) sebagai kandidat `revoked`; rekonsiliasi penuh lewat daftar user ESB (esb-extract, GET-only)
+  bila API-nya ada [B]. `revoked` = cermin dikosongkan, user tetap arsip, **tidak dihapus** (jejak audit + peta migrasi).
+- **Aktivasi saat migrasi (Superadmin saja):** ganti login, isi email kerja, unarchive (standar), tetapkan peran via
+  efn_role (manual), kirim reset password (standar `auth_signup`, butuh SMTP), TOTP wajib. Tambahan kode cukup
+  tombol/server action yang memindah `state → activated` dan memeriksa prasyarat; selebihnya UI CE standar.
+- **Jangan pernah menautkan otomatis** ke user Odoo yang sudah ada (nama/email sama) → risiko pengambilalihan akun;
+  penautan hanya manual oleh Superadmin.
+
+### 3. Titik masuk provisioning
+
+`efn_insight` saat ini hanya punya route `GET /efn/insight/open` (`auth="user"`, Odoo → insight-web, token eit3) —
+arah terbalik, tidak dipakai. Pola yang sudah ada untuk service → Odoo: user teknis + API key + `POST /json/2/<model>/<metode>`
+(kanal online, `docs/runbooks/odoo-online-api-key.md`: key scope global, rotasi 30 hari). Usulan paling sederhana:
+
+- `POST /json/2/efn.esb.identity/efn_esb_provision` dari `services/prodplan` (bukan browser) setelah login ESB sukses,
+  lewat TLS verify-full CA internal; **tidak memblokir login** (timeout pendek, gagal = log + diulang otomatis di login
+  berikutnya karena idempoten). Antrian RabbitMQ tidak perlu untuk tahap ini.
+- Payload tertutup (kunci tak dikenal → tolak, termasuk `password`/`token`): `esb_account`, `username`
+  (`[A-Za-z0-9._@-]{1,64}`), `full_name` (≤128), `company_code`, `role_id`, `pp_roles` (⊆ `PP_ROLES`), `branch_ids`
+  (≤200 int). Upsert by `(esb_account, username)`; respons tanpa PII (`{"identity_id", "created": bool}`).
+- User teknis `efn_esb_provisioner` (satu per instalasi; per PT tidak perlu karena cabang menentukan PT): pola
+  persis user teknis kanal online [V `efn_setup_online/demo/efn_online_demo.xml`]: `Command.set([base.group_user,
+  group_esb_provisioner])`, satu company, tanpa API key di data (key lewat runbook, secret
+  `odoo_api_key_esb_provisioner`), lewat `odoo-rpc-gateway` yang sudah ada. ACL hanya `efn.esb.identity` read;
+  metode memakai `sudo()` terbatas untuk membuat/menulis `res.users` dengan nilai yang dikunci kode. **Bukan**
+  `base.group_erp_manager`. Grup ditambahkan ke `efn_role.TECHNICAL_GROUP_XMLIDS` (tidak bisa jadi peran).
+- Log: `esb_provision uid=<odoo id> created=<bool> roles=<n>` tanpa username/nama (PDP). `efn_audit` CONTROL_SPECS
+  `res.users` tetap mencatat create.
+
+### 4. Data-only atau kode?
+
+Butuh kode (`efn_setup_*` tidak cukup: perlu model, metode RPC, validasi). Lingkup minimal untuk efn-odoo-engineer:
+1. Modul baru **`efn_esb_identity` 19.0.1.0.0** (LGPL-3, depends `efn_insight`), README menyebut ADR-051 + referensi
+   desain `auth_ldap._get_or_create_user` (CE) — tanpa OCA/Cybrosys.
+   - Model `efn.esb.identity` (field §2), constraint unik, record rule multi-company, ACL: provisioner read,
+     `base.group_erp_manager` read, `base.group_system` write.
+   - `@api.model efn_esb_provision(payload)`: cek grup provisioner, validasi ketat, upsert user
+     (`active=False`, `group_ids=[Command.set([group_user])]`, tanpa password/email, `no_reset_password`), tolak bila
+     login sudah dipakai user tanpa identity.
+   - Cron stale 90 hari; tombol aktivasi (Superadmin) yang hanya memindah state + cek prasyarat.
+   - Data: grup `group_esb_provisioner`, user teknis (tanpa API key; key dibuat runbook), cron (`noupdate=1`).
+2. **`efn_role` 19.0.1.2.4 → 19.0.1.2.5**: tambah `efn_esb_identity.group_esb_provisioner` ke `TECHNICAL_GROUP_XMLIDS`.
+3. Test (`TransactionCase`, tag `efn`): create → user arsip, `share=False`, grup persis `base.group_user`, tanpa grup
+   PP; panggilan kedua idempoten + cermin peran diperbarui/dikurangi; payload berisi `password` ditolak; caller tanpa
+   grup → AccessError; login bentrok dengan user non-ESB → ditolak, user asli tak berubah; tanpa cabang cocok →
+   ditolak; `authenticate` dengan password apa pun → AccessDenied; provisioner tidak bisa ditambahkan ke `efn.role`;
+   record rule multi-company.
+Di luar Odoo (bukan wewenang agent ini): pemanggil di `services/prodplan`, revisi docs/04 §30 + amandemen ADR-051
+(atau ADR baru) **sebelum** implementasi, entri `docs/compliance/PDP_DATA_INVENTORY.md`, runbook API key.
+
+### 5. Risiko & keputusan pemilik proyek
+
+| ID | Hal | Rekomendasi default |
+|---|---|---|
+| Q-ESBU1 | Peran ESB jadi grup Odoo otomatis (opsi B) atau cermin data saja sampai cutover (opsi A)? | **A** — sesuai SEC-228, blast radius minimal |
+| Q-ESBU2 | Kunci identitas: ESB tidak memberi userID stabil di respons login [B]; username diganti di ESB → duplikat | Kunci `(akun, username)`; minta userID bila ada |
+| Q-ESBU3 | Cakupan: JIT hanya menangkap pengguna `/produksi`, bukan semua user ESB | JIT sekarang + impor batch daftar user ESB saat cutover G43 |
+| Q-ESBU4 | Retensi shadow user yang tidak pernah diaktifkan (PDP) | Arsip permanen; hapus identity + anonimkan nama 6 bulan pasca-cutover (keputusan DPO) |
+| Q-ESBU5 | Simpan daftar cabang ESB per user? | Ya (m2m ke cabang yang sudah ada, bukan PII) |
+| Q-ESBU6 | Password saat aktivasi: reset email (butuh SMTP + email kerja) | Reset email + TOTP; SMTP prasyarat |
+
+Risiko: (1) prodplan disusupi → bisa membuat user arsip tanpa hak (diterima bila opsi A; batasi laju di prodplan);
+(2) user arsip dengan grup sensitif menjadi "bom waktu" saat unarchive massal (dicegah opsi A + aktivasi manual);
+(3) review akses efn_role mungkin melewati user arsip [B — cek filter review]; (4) arsip user ikut mengarsip partner
+[B]; (5) nama lengkap = data pribadi, nomor HP/email tidak boleh ikut payload.
+
+## G70 — 4 Des 2026: PT Oriental Kopi (kode `OK`) di `efn_setup_company`
+
+Kontrak: `docs/agent-reports/g70-contract.md` §B (K-G70-1). Fit-gap lengkap: `docs/08_ODOO_FIT_GAP.md` §15.
+
+### 1. Fit-gap (ringkas)
+
+Menambah PT F&B baru = **konfigurasi murni**, pola persis G43 (IMD/CUP): `res.company` root + CoA l10n_id
+(`try_loading('id')`), PB1 default + SC + FP dine-in/non-dine-in per company, label PPN, `round_globally`, akses admin,
+blok `noupdate=0` bersyarat + skrip migrasi untuk DB lama. **Tidak ada model/field/logika baru.** Satu-satunya kode di
+luar modul ini = konstanta kode `OK` di lapisan yang sudah ada (daftar §4). PPN barang kemasan/merchandise (kategori
+ESB `MERCHANDISE`/`PACKAGING`) memakai PPN template l10n_id `tax_ST4` (11 % efektif, label "PPN 11%") di produk —
+**tanpa record pajak baru**; FP F&B hanya memetakan PB1 default sehingga PPN tetap dan tidak mendapat SC (sesuai
+konfirmasi pemilik proyek: kemasan & tas = PPN tanpa SC). Referensi OCA/Cybrosys: tidak relevan.
+
+### 2. Yang diterapkan (`efn_setup_company` 19.0.1.9.0 → 19.0.1.10.0)
+
+- `company_ok` "PT Oriental Kopi (placeholder)", sequence 10, `efn_brand_code = 'OK'`, IDR, `base.id`,
+  `vat_check_vies=False`; tanpa NPWP/alamat (Q-OK1). Admin `company_ids` + `company_ok`.
+- `tax_group_pb1_ok`, `tax_pb1_10_ok` (= `account_sale_tax_id`), `tax_group_service_charge_ok`,
+  `tax_service_charge_5_ok`, `tax_pb1_dine_in_ok`, `tax_pb1_non_dine_in_ok` (0 %), `fiscal_position_ok_dine_in`,
+  `fiscal_position_ok_non_dine_in`, `account_price_include = tax_excluded`. Tarif PB1 10 % / SC 5 % = PLACEHOLDER.
+- `company_ok` ditambahkan ke daftar label pajak & pembulatan.
+- DB lama: `try_loading` bersyarat (`chart_template` kosong) + PB1 default bila pajak default masih `tax_ST4`
+  (blok `noupdate=0`), lalu `migrations/19.0.1.10.0/post-migrate.py` (`apply_g70_company_defaults`, idempoten, hanya OK).
+
+### 3. Ketergantungan keras
+
+`efn_setup_company` 19.0.1.10.0 **gagal install/upgrade** (ValueError Selection) sampai `efn_core` menerima nilai `OK`.
+Keduanya wajib masuk PR yang sama; CI `--test-tags efn` akan merah bila hanya modul ini yang masuk.
+
+### 4. Daftar untuk efn-odoo-engineer (JANGAN diimplementasikan oleh functional; lokasi diverifikasi di worktree)
+
+| # | File (baris) | Perubahan |
+|---|---|---|
+| E1 | `efn_core/models/res_company.py:7-23` `EFN_BRAND_CODES` (CUP di :18) | tambah `("OK", "OK - PT Oriental Kopi (F&B, PB1)")` setelah CUP (urutan Selection = urutan test) |
+| E2 | `efn_core/models/res_company.py:26-37` `EFN_BRAND_BUSINESS_TYPE` (CUP di :34) | `"OK": "fnb"`; komentar :25 |
+| E3 | `efn_core/__manifest__.py:8` | `19.0.1.10.0` → `19.0.1.11.0` (Selection baru; tanpa migrasi data) |
+| E4 | `efn_core/tests/test_res_company.py:27-38`, `:56`, `:61-73` | `"OK": "fnb"` di expected; daftar Selection `[..., "CUP", "OK", "SMD", "FARM"]`; uji unik untuk `OK` |
+| E5 | `efn_insight/lib/insight_token.py:46` `ESB_CODES` | + `"OK"` (komentar :45) |
+| E6 | `efn_insight/lib/insight_token.py:62` `MAX_CODES_V2` | `7` → `12` (identik `insight-web/lib/claims.ts:106`, sudah 12 di worktree). Catatan: `ESB_CODES ∪ SM_CODES` = 8 kode sah, jadi batas 12 hanya bisa diuji lewat konstanta + vektor; architect memastikan ukuran cookie (`MAX_PAYLOAD_B64 = 3000`, :66) |
+| E7 | `efn_insight/lib/insight_token.py:75` `ESB_BRANDS` | + `"ok"` (claims.ts:191 sudah) |
+| E8 | `efn_insight/lib/insight_token.py:76-82` `BRAND_COMPANY_CODES` | + `"ok": frozenset({"OK"})` |
+| E9 | `efn_insight/lib/insight_token.py:90` `_BRS_RE` | `(bacha|cup|imd|ok|pb|wtz):...` (claims.ts:194 sudah) |
+| E10 | `efn_insight/models/efn_insight_esb_branch.py:15-21` `ESB_BRAND_SELECTION` | + `("ok", "Oriental Kopi (OK)")` di antara `imd` dan `pb`; domain :36 dan cek :69 otomatis ikut konstanta |
+| E11 | `efn_insight/__manifest__.py:14` | bump `19.0.3.1.0` → `19.0.3.2.0` |
+| E12 | `efn_insight/tests/test_insight_sso.py:373`, `:381`; `test_insight_token.py:156` | daftar `codes` all_brands → `["BCF","BCR","CUP","IMD","OK","PB","WTZ"]`; cek `vectors_g52.json` bila memuat daftar kode; tambah vektor eit3 `brs` `ok:<id>` dan v2 `codes` berisi `OK` |
+| E13 | `efn_esb_identity/models/efn_esb_identity.py:34-35, :98, :189` | **tanpa perubahan kode** (impor `ESB_BRANDS`/`ESB_BRAND_SELECTION`); bump `__manifest__.py:6` `19.0.1.0.1` → `19.0.1.0.2` agar metadata Selection `esb_account` ikut diperbarui saat upgrade [B — perilaku refresh Selection lintas modul belum diuji]; README :29 + `ok`; test provisioning akun `ok` dengan cabang company OK (pola `tests/test_esb_identity.py:286`) |
+| E14 | `efn_legacy_history/esb_import/importer.py:90-96` `BRAND_COMPANIES` | + `"ok": frozenset({"OK"})` |
+| E15 | `efn_legacy_history/esb_import/importer.py:118` `saldo_blocked` | rekomendasi + `"OK"` (PT placeholder, belum ada keputusan cutover; pola Q-ESB5) — wajib sama dengan `MigSettings.saldo_blocked` di `scripts/migration` (test layers :63). Manifest `:7` `19.0.1.1.0` → `19.0.1.1.1` |
+| E16 | `efn_legacy_history/tests/test_esb_import.py:528-543` | tambah `default_targets("ok") == {"OK"}` + histori/cutover OK ditolak (saldo_blocked) |
+| E17 | `scripts/migration/tests/test_company_codes_layers.py:22-24, :58, :63` | `G43_CODES`/`EXPECTED`/`ESB_COMPANIES` + `OK`; hitungan 9/10 → 10/11; saldo_blocked + `OK`. Lapisan non-Odoo yang diperiksa test ini (esb-extract `config.py`, etl `entities.py`, api-gateway `loyalty.service.ts` & `metrics.service.ts`, insight-web `claims.ts`, PG CHECK via migrasi baru, `deploy-validate.sh`, CH `08-g20-entities.sql`) = efn-lead/efn-bff/efn-data-ai |
+
+Catatan dampak: modul yang beriterasi atas semua company ber-kode (mis. akrual poin harian `efn_loyalty_accounting`
+→ BFF) akan ikut memproses OK; BFF harus mengenal `OK` (`loyalty.service.ts` `COMPANY_CODES`) sebelum flag terkait
+dinyalakan — sama seperti catatan G43.
+
+### 5. Pertanyaan klien
+
+- **Q-OK1** nama legal, NPWP, alamat PT Oriental Kopi; tarif PB1 per kota outlet dan tarif SC (placeholder 10 % / 5 %);
+  konfirmasi tertulis konsultan pajak untuk PPN barang kemasan dalam PT yang memungut PB1 (status PKP sudah dinyatakan
+  pemilik proyek, belum ada bukti tertulis di repo).
+- **Q-OK2** Apakah Oriental Kopi akan dimigrasikan penuh ke Odoo (stok/saldo) atau hanya Insight dulu? Default: hanya
+  Insight; `saldo_blocked` memuat `OK`.
+
+### 6. Verifikasi
+
+- **Tidak dijalankan apa pun**: sesi agent ini tidak punya akses shell/Docker (hanya alat baca/tulis file). XML
+  well-formed dan `py_compile` **belum** dijalankan; diperiksa manual (entitas `&amp;` konsisten dengan blok IMD/CUP,
+  tidak ada `--` di komentar, ref hanya ke xmlid yang didefinisikan sebelumnya di urutan `data` manifest).
+- Perintah untuk efn-lead (container, setelah E1–E4 masuk):
+  - `python -c "import xml.dom.minidom,glob;[xml.dom.minidom.parse(f) for f in glob.glob('services/odoo/addons/efn_setup_company/data/*.xml')]"`
+  - `python -m py_compile services/odoo/addons/efn_setup_company/migrations/19.0.1.10.0/post-migrate.py services/odoo/addons/efn_setup_company/tests/test_g70_company.py`
+  - `ruff check services/odoo/addons/efn_setup_company && ruff format --check services/odoo/addons/efn_setup_company`
+  - Odoo: `odoo -d <db_baru> -i efn_setup_company --test-enable --test-tags efn --stop-after-init` (CI memakai tag `efn`);
+    uji upgrade DB salinan 19.0.1.9.0 → `-u efn_setup_company` sekali sebelum staging.

@@ -32,7 +32,7 @@ function css(style: CSSStyleDeclaration, name: string, fallback: string): string
 export function readTheme(el: Element = document.documentElement): ThemeColors {
   const s = getComputedStyle(el);
   const c: Record<string, string> = {};
-  for (let i = 1; i <= 7; i += 1) c[`c${i}`] = css(s, `--c${i}`, '#6b7a77');
+  for (let i = 1; i <= 8; i += 1) c[`c${i}`] = css(s, `--c${i}`, '#6b7a77');
   return {
     text: css(s, '--text', '#10201e'),
     muted: css(s, '--text-muted', '#4a5b58'),
@@ -74,6 +74,7 @@ const GLYPH: Record<string, string> = {
   arrow: '△',
   pin: '✖',
   roundRect: '▪',
+  emptyCircle: '○',
 };
 
 interface TipParam {

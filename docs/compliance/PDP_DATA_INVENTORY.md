@@ -1,7 +1,11 @@
 # Inventaris Data Pribadi / RoPA (UU PDP No. 27/2022) — EFN Platform
 
 - **Status:** Draf teknis — **keputusan retensi & DPO ditetapkan pemilik proyek 10 Okt 2026** (v7); dasar pemrosesan & nomor pasal tetap wajib diverifikasi **Legal (DPO sementara)**.
-  - **v20 (2026-11-23, V-01 log kunjungan anonim — kontrak, belum dibangun, OFF di production, MENUNGGU DPO)**: keputusan pemilik proyek "kunjungan visitor tidak masuk PDP": event kunjungan tanpa consent dicatat dengan **pengenal perangkat pseudonim anonim** (`consented=false`, tidak tertaut ke akun, tidak dipakai segmen); entri baru di §2.8.12a dan baris retensi §3 (penanda **(v20)**). Arsitek tetap mencatatnya di inventaris karena regulator dapat menganggap pengenal perangkat persisten sebagai data pribadi (R-L13, ADR-047 §6b, Q-SM48).
+  - **v23 (2026-11-23, V-01; dinomori ulang dari v20 saat merge #156 log kunjungan anonim — kontrak, belum dibangun, OFF di production, MENUNGGU DPO)**: keputusan pemilik proyek "kunjungan visitor tidak masuk PDP": event kunjungan tanpa consent dicatat dengan **pengenal perangkat pseudonim anonim** (`consented=false`, tidak tertaut ke akun, tidak dipakai segmen); entri baru di §2.8.12a dan baris retensi §3 (penanda **(v23)**). Arsitek tetap mencatatnya di inventaris karena regulator dapat menganggap pengenal perangkat persisten sebagai data pribadi (R-L13, ADR-047 §6b, Q-SM48).
+  - **v21 (2026-11-25, G66 amandemen A1 — login per pengguna ESB, ADR-051 §8, MENUNGGU DPO)**: §2.8.15a kredensial ESB sesaat (password tidak disimpan), token ESB di memori ≤ 1 jam, tabel `prodplan.actor` (username + nama), shadow user Odoo diarsipkan (`efn.esb.identity`); retensi `docs/04` §30.17.13; pertanyaan Q-ESBU4.
+
+  - **v22 (2026-11-25, Gelombang 69 penjualan level struk ESB OMS, ADR-040 §6c Proposed — MENUNGGU DPO)**: §2.8.16 data struk PB tanpa member/kartu (`has_member` saja; jam & meja bukan data pribadi); baris retensi §3; Q-OMS3.
+  - **v20 (2026-11-24, Gelombang 66 production planning ESB, ADR-051 Proposed — MENUNGGU DPO)**: §2.8.15 `efn_prodplan` (hanya uid Odoo + nama staf sebagai aktor audit; retensi 730/1825/30 hari).
   - **v19 (2026-11-20, Gelombang 50 kampanye supermarket — dibangun, OFF di production, MENUNGGU DPO)**: §2.8.12a entri tabel yang benar-benar dibangun (`member_email`, `email_outbound`, `email_unsubscribe_used`, `wa_unofficial_recipient`, `wa_unofficial_outbound`, `behavior.purchase_emitted`, `behavior.subject_erasure`, `behavior.segment_member`, inbox & voucher kampanye) + event server `purchase` (riwayat pembelian online masuk profil perilaku, L-185, SEC-G50-17); baris retensi §3 (penanda **(v19)**), termasuk DLQ `notify.wa_unofficial.dlq` (TTL 24 jam + max-length) dan `behavior.event.dlq` (7 hari) (SEC-G50-04/18). Pertanyaan DPO baru di `docs/04` §28.12: Q-SM33, Q-SM34, Q-SM38, Q-SM39.
   - **v18 (2026-11-18, Gelombang 43 fase 2, ADR-042 Accepted — MENUNGGU DPO)**: §2.8.14 **bundel migrasi ESB** (terenkripsi, retensi ≤ 90 hari setelah berita acara) dan **arsip histori ESB di Odoo** (`efn.legacy.flow.daily`, `efn.legacy.sales.daily`, `efn.legacy.sales.line`: `sales_num` = ID transaksi, bukan data pribadi) + **pelanggan B2B** ESB di `res.partner` (data badan; PIC/alamat/telepon/email dibuang); baris retensi §3; Q-P32.
   - **v17 (2026-11-18, ADR-043 — MENUNGGU DPO)**: §2.7 + §2.8.13 pemroses baru **Bima Creative (VPS)** — tahap A (dev, tanpa data/secret klien) dan tahap B (ekstraksi ESB, **diblokir** sampai persetujuan klien/DPO + DPA); pertanyaan Q-P30, Q-P31; draf `PERSETUJUAN_PEMROSESAN_VPS_BIMA.md`.
@@ -515,7 +519,7 @@ Erasure akun = FK `ON DELETE CASCADE` + hook `src/privacy` kecuali disebut lain.
 | Antrean `notify.wa_unofficial` (+ `.dlq`) | Membawa nomor E.164 (tanpa `+`) + parameter template ke service terisolasi | Sama | `to_e164`, `params` (judul/isi promo, nama produk/outlet) | T (AMQPS + kredensial per user); log di-mask | Pesan ≤ 24 jam (`expiration`); **DLQ: policy broker TTL 24 jam + max-length** (SEC-G50-04) | — |
 | `behavior.purchase_emitted` | Idempotensi event server `purchase` (satu kali per bagian pesanan) | Persetujuan `tracking` | `part_id` (ID bagian pesanan, tanpa member) | — | **30 hari** (`behavior-jobs`) | — |
 | Event `purchase` di `behavior.event_raw` → `fact_visitor_event` (L-185) | Dasar segmen "sudah beli": **riwayat pembelian online** (produk, qty, harga satuan, kanal, outlet) ditautkan ke `subject_key` member | Persetujuan `tracking` **akun** (hanya diterbitkan bila aktif) | `subject_key`, `product_id`, `qty`, `price_idr` | **H**; tanpa nama/HP/alamat/nomor pesanan | Staging 7 h; ClickHouse 90 h | — . **Teks consent `tracking` wajib menyebut pencatatan pembelian & penautan ke akun sebelum production** (SEC-G50-17, Q-SM33). Pembelian POS tidak tercakup |
-| **(v20)** Event kunjungan anonim (`consented=false`) di `behavior.event_raw` → `fact_visitor_event`, termasuk `page_view` + `page` (V-01, L-286..L-291) | Log kunjungan & analitik Insight "Pengunjung" (SMD, PB): kunjungan per hari, halaman, produk dilihat vs dibeli, pencarian, funnel | Keputusan pemilik proyek 23 Nov 2026: di luar consent ("tidak masuk PDP") — **belum diverifikasi DPO/Legal** (Q-SM48) | Kategori: **pengenal perangkat pseudonim anonim** (`subject_key` = HMAC `"anon:" + device_id`), `page`, `product_id`, istilah pencarian disanitasi; **tanpa** IP/UA/URL/referrer, tanpa member | **H** (pepper hanya BFF); tidak pernah ditautkan ke akun, tidak dipakai segmen (view `efn_segment.*` `consented = 1`); C, T | Staging **7 h**; ClickHouse **90 h** (TTL); agregat `agg_visitor_*` tanpa pengenal 2 th. Tidak ikut DSAR (tidak dapat dicari per orang) | — . `device_id` mentah hanya di perangkat (cookie `efn_did` 180 h + localStorage / SecureStore) |
+| **(v23)** Event kunjungan anonim (`consented=false`) di `behavior.event_raw` → `fact_visitor_event`, termasuk `page_view` + `page` (V-01, L-286..L-291) | Log kunjungan & analitik Insight "Pengunjung" (SMD, PB): kunjungan per hari, halaman, produk dilihat vs dibeli, pencarian, funnel | Keputusan pemilik proyek 23 Nov 2026: di luar consent ("tidak masuk PDP") — **belum diverifikasi DPO/Legal** (Q-SM48) | Kategori: **pengenal perangkat pseudonim anonim** (`subject_key` = HMAC `"anon:" + device_id`), `page`, `product_id`, istilah pencarian disanitasi; **tanpa** IP/UA/URL/referrer, tanpa member | **H** (pepper hanya BFF); tidak pernah ditautkan ke akun, tidak dipakai segmen (view `efn_segment.*` `consented = 1`); C, T | Staging **7 h**; ClickHouse **90 h** (TTL); agregat `agg_visitor_*` tanpa pengenal 2 th. Tidak ikut DSAR (tidak dapat dicari per orang) | — . `device_id` mentah hanya di perangkat (cookie `efn_did` 180 h + localStorage / SecureStore) |
 | `behavior.subject_erasure` | Antrean kunci erasure untuk ETL (`request_id` DSAR) | Kewajiban hukum (hak hapus) | `subject_key`, `request_id` | **H** | ≥ **100 hari** (`BEHAVIOR_ERASED_SUBJECT_RETENTION_DAYS`, minimum 100) | — |
 | `behavior.segment_member` (+ `segment_chunk`) | Anggota segmen untuk penargetan kampanye disetujui Marketing | Persetujuan `tracking` (bangun segmen) + `marketing` (kirim) | `subject_key`, `segment_code`, `run_id` | **H**; subjek ter-erasure ditolak saat ingest | **30 hari** (`SEGMENT_RETENTION_DAYS`) | — |
 | `platform.member_inbox`, `platform.campaign_delivery` | Inbox in-app & jejak pengiriman kampanye per member | Persetujuan `marketing` | `member_id`, judul/isi kampanye (tanpa PII), status | — | Inbox **30 hari setelah kampanye berakhir** (placeholder) | — |
@@ -589,6 +593,66 @@ ulang. Enkripsi: disk/backup terenkripsi seperti seluruh DB Odoo (§2.5); tanpa 
 - **Prasyarat run nyata production:** entri ini disetujui DPO; Q-ESB24 (retensi bundel & penandatangan); prasyarat
   §2.8.11 (data ESB production) terpenuhi.
 
+**(d) (v21) Tambahan G65 — pembelian, harga beli supplier, stok awal (docs/04 §27.13, ADR-042 §0b, SEC-G65-04)** —
+status: **MENUNGGU DPO**
+| Tempat | Isi | Data pribadi? | Akses | Retensi (usulan) |
+|---|---|---|---|---|
+| ClickHouse `efn_dwh.fact_esb_purchase_line` + `efn_esb.raw_doc` (entitas `purchase_line`) | baris PO: nomor PO, tanggal, cabang, **nama & kode supplier**, produk, qty, harga, diskon, PPN, total, status | **Residu:** `supplier_name` bila supplier **perorangan**. Pelaku dokumen (`createdBy`, `printedBy`, `emailSupplier`), `notes`, `additionalInfo` dibuang sebelum `raw_doc` (whitelist `normalize.py`) | `esb_writer` (tulis), `mig_rw` (baca); **tidak** Insight/Metabase/forecast/text2sql | Ikut datamart ESB §2.8.11 |
+| `efn_dwh.fact_esb_stock_opening` | saldo awal per cabang × lokasi × produk: qty, nilai | Tidak | idem | idem |
+| Bundel (`supplierinfo.jsonl`, `quant.jsonl`, `legacy_purchase_line.jsonl.gz`) | seperti (a) | Residu idem (nama supplier perorangan) | seperti (a) | seperti (a) |
+| Odoo `efn.legacy.purchase.line` | arsip baris PO 24 bulan (teks supplier & produk asli) | Residu idem | `purchase.group_purchase_user` baca saja, rule per PT | 10 th (dokumen pembelian, Q-P2) — keputusan Finance/DPO |
+| Odoo `product.supplierinfo` | harga beli terakhir per supplier × produk × PT | Tidak (partner = `res.partner` §(c)) | standar Purchase | Standar Odoo |
+
+- **Pertanyaan DPO:** apakah teks `supplier_name` perorangan di arsip pembelian cukup dilindungi disk/backup terenkripsi
+  (seperti `sales.line`), atau perlu dipseudonimkan ke kode supplier saja sebelum production.
+#### 2.8.15 (v20) Production planning di atas ESB — Gelombang 66 (docs/04 §30, ADR-051 Proposed) — status: **MENUNGGU DPO**
+
+- **Lokasi:** PostgreSQL database `efn_prodplan` skema `prodplan` (role aplikasi sendiri, TLS verify-full).
+- **Data pribadi:** hanya **uid Odoo + nama tampilan staf** (≤ 64 karakter) sebagai aktor di `plan`, `plan_transfer`,
+  `outbox`, `audit_event`. Tanpa data pelanggan, member, maupun pemasok; nama produk/bahan dan qty = data bisnis klien.
+- **Tujuan & dasar (usulan):** jejak audit siapa membuat/menyetujui/memposting rencana produksi dan dokumen ESB
+  (kepentingan sah + kewajiban pencatatan operasional klien).
+- **Retensi (docs/04 §30.10):** rencana 730 hari setelah tanggal produksi; `outbox` + `audit_event` 1825 hari (Q-PP10,
+  menunggu DPO/Finance); `stock_snapshot` 30 hari. Purge harian otomatis.
+- **Pihak ketiga:** ESB Core (sistem klien sendiri) menerima dokumen transfer/produksi dengan penanda `pp:<id>` tanpa
+  data pribadi selain akun API yang dipakai. Log tidak memuat kredensial, token, maupun query string.
+- **Prasyarat production:** entri ini disetujui DPO; Q-PP1, Q-PP2, Q-PP10 terjawab.
+
+#### 2.8.15a (v21) Login per pengguna ESB + shadow user Odoo — amandemen A1 (docs/04 §30.17, ADR-051 §8) — status: **MENUNGGU DPO**
+
+Menggantikan kalimat "hanya uid Odoo + nama tampilan staf" di §2.8.15: aktor kini pengguna ESB.
+
+| Data | Lokasi | Data pribadi? | Akses | Retensi |
+|---|---|---|---|---|
+| Password ESB pengguna | memori request `insight-web` + `prodplan` (diteruskan ke ESB `POST /auth/login`) | Ya (kredensial) | proses saja | selama request; **tidak pernah** disimpan/dicatat (log, PG, Odoo, cookie) |
+| Token akses ESB (JWT: username, nama, company, `userRoleID`), peran, cabang | memori `prodplan` | Ya | proses saja; tidak ke browser/PG/log | ≤ 1 jam (`exp`), hilang saat restart/logout; `refreshToken` dibuang |
+| Cookie `__Host-epp` (id sesi acak) | browser; server hanya SHA-256 | Pseudonim | – | ≤ 1 jam |
+| `prodplan.actor`: username ESB (dinormalisasi) + nama tampilan (≤ 64) | PG `efn_prodplan` | Ya | role `efn_prodplan` | selama dirujuk audit (≤ 1825 hari); aktor tak dirujuk & tidak login > 400 hari dipurge |
+| `efn.esb.identity` + shadow `res.users`/`res.partner` (login `esb:<akun>:<username>`, nama, cabang, cermin peran) | Odoo | Ya | Superadmin / ERP manager baca | Q-ESBU4 (usulan: arsip permanen; identitas dihapus + nama dianonimkan 6 bulan pasca-cutover) |
+
+- **Tujuan & dasar (usulan):** autentikasi ke sistem klien sendiri (ESB) dengan hak masing-masing pengguna; jejak audit;
+  persiapan migrasi akun ke Odoo (kepentingan sah, hubungan kerja).
+- **Minimisasi:** payload ke Odoo tertutup (akun, username, nama, company, `role_id`, peran PP, id cabang) — tanpa password,
+  token, email, atau nomor HP. Log memakai `actor_id` dan username tersamar (`ab***z`).
+- **Pertanyaan DPO:** retensi shadow user yang tidak pernah diaktifkan (Q-ESBU4); apakah username ESB di `prodplan.actor`
+  perlu dipseudonimkan setelah cutover.
+
+#### 2.8.16 (v22) Penjualan level struk ESB OMS — Gelombang 69 (docs/04 §33, ADR-040 §6c Proposed) — status: **MENUNGGU DPO**
+- **Sumber & dasar:** ESB OMS (sistem POS klien, pengendali = PT brand), ditarik baca-saja oleh `esb-extract` untuk
+  dashboard penjualan per jam/kanal dan sell-through per jam; awal brand PB saja. Hak data = Q-ESB9.
+- **Data:** struk (nomor struk/bill, jam masuk/keluar, kanal, pax, nomor meja (ID), total, diskon, pajak, promo,
+  status), baris menu, pembayaran per metode/bank (tanpa data kartu), ringkasan cabang-hari. `tableName` **dibuang**
+  (SEC-OMS-01: untuk take away/ojol sering berisi nama pelanggan atau driver).
+- **Bukan data pribadi:** jam transaksi, `tableID`, `salesNum`/`billNum` (ID dokumen) — tidak menunjuk orang
+  tanpa sistem lain (ESB POS). Catatan sama dengan §2.8.14(b): ID struk menjadi dapat dihubungkan ke orang bila digabung
+  dengan data member/kartu di ESB.
+- **Dibuang sebelum `raw_doc` dan mart:** `memberID`/`memberCode`/`memberName` (hanya penanda `has_member`),
+  `cardNumber`, `accountName`, `verificationCode`, `voucherCode`, `notes`, `cancelNotes`, `additionalInfo`, `createdBy`,
+  `editedBy`, `selfOrderID`, larik `salesInfo[]`; denylist §2.8.11 tetap berlaku. Diuji fixture sintetis.
+- **Penyimpanan, akses & retensi:** ClickHouse (disk terenkripsi, TLS); raw 36 bulan, mart 10 tahun (**usulan**, Q-OMS3).
+  Akses: `esb_writer` (tulis), `efn_insight` (view dengan row policy PT/cabang); tanpa Metabase/text2sql.
+- **Prasyarat `ESB_OMS_ENABLED=true` di production:** entri ini disetujui DPO; Q-ESB1, Q-OMS2, Q-OMS3.
+
 ## 3. Matriks retensi ringkas (default → ditetapkan DPO)
 | Data | Default | Mekanisme (pemilik) | Status |
 |---|---|---|---|
@@ -646,6 +710,7 @@ ulang. Enkripsi: disk/backup terenkripsi seperti seluruh DB Odoo (§2.5); tanpa 
 | **(v18)** Bundel migrasi ESB (+ hasil impor, laporan antara) | ≤ 90 h setelah berita acara brand | Manual operator (runbook migrasi) + rotasi `migration_bundle_key` setelah brand terakhir | **Q-ESB24 / Q-P32**; belum ada brand yang dimigrasi |
 | **(v18)** Odoo `efn.legacy.sales.daily` / `efn.legacy.sales.line` (bukan PII) | 10 th sejak tanggal transaksi (usulan); rentang muat baris = `sales_line_months` | Belum ada job (hapus per irisan oleh skrip) | Keputusan Finance/DPO (Q-P32) |
 | **(v18)** Odoo `efn.legacy.flow.daily` (bukan PII) | Selama forecast v1 dipakai | Uninstall/hapus saat G44 | — |
+| **(v21)** ClickHouse struk ESB OMS: `raw_doc` (`oms_sales_head`) / `fact_esb_oms_*` (bukan PII setelah redaksi) | 36 bln / 10 th (usulan) | `TTL doc_date` / belum ada TTL mart | **Q-OMS3** |
 | **(v16)** `behavior.event_raw` (staging) | 7 h (drop partisi harian) | Job BFF | Rencana; **Q-SM17** |
 | **(v16)** ClickHouse `fact_visitor_event` | 90 h | `TTL` + delete by `subject_key` (erasure) | Rencana; **Q-SM17** |
 | **(v16)** ClickHouse `agg_visitor_*` (anonim, k ≥ 10) | 2 th | `TTL` | Rencana; **Q-SM17** |
@@ -654,7 +719,7 @@ ulang. Enkripsi: disk/backup terenkripsi seperti seluruh DB Odoo (§2.5); tanpa 
 | **(v16)** `restock_alert` / `price_alert` / `member_wishlist` | 30 h (atau setelah terkirim) / 90 h / selama akun | Job BFF + erasure | Rencana; **Q-SM25** |
 | **(v16→v19)** Pesan `notify.wa_unofficial` (nomor + isi) **dan `notify.wa_unofficial.dlq`** | Queue ≤ 24 jam (`expiration`); **DLQ: TTL 24 jam + max-length** (policy broker; `expiration` dicabut saat dead-letter) | RabbitMQ `expiration` + policy `^notify\.wa_unofficial\.dlq$` | **SEC-G50-04**; **Q-SM18** |
 | **(v19)** `behavior.event.dlq` (subject_key pseudonim) | **7 hari** (selaras staging) | Policy broker TTL | SEC-G50-04/18 |
-| **(v20)** Event kunjungan anonim (`consented=false`): staging / ClickHouse mentah / `agg_visitor_page_daily` | 7 h / 90 h / 2 th | Drop partisi / `TTL` / `TTL` (bukan erasure: tidak tertaut ke orang) | V-01; **Q-SM48** |
+| **(v23)** Event kunjungan anonim (`consented=false`): staging / ClickHouse mentah / `agg_visitor_page_daily` | 7 h / 90 h / 2 th | Drop partisi / `TTL` / `TTL` (bukan erasure: tidak tertaut ke orang) | V-01; **Q-SM48** |
 | **(v19)** `platform.email_outbound` / `wa_unofficial_outbound` | 90 h | Job retensi BFF (kanal) | Usulan, **Q-SM19 / Q-SM18** |
 | **(v19)** `platform.wa_unofficial_recipient` | 180 h sejak antre terakhir | Job retensi BFF | Usulan |
 | **(v19)** `platform.email_unsubscribe_used` | `expires_at` + 1 h | Job retensi BFF | — |

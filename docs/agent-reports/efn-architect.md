@@ -1482,3 +1482,233 @@ dipakai G51). Kalau branch lain yang paralel memakai nomor yang sama, lead perlu
 - `deploy-validate.sh` belum memuat flag baru.
 - Klaim bahwa log anonim "di luar PDP" adalah keputusan pemilik proyek dan belum diverifikasi DPO/Legal (R-L13).
 - Kode BFF/ETL tidak dibaca ulang untuk tugas ini. Kontrak dibuat berdasarkan teks §28.6–§28.10 yang ada dan V01_CONTRACT.
+# G65 — Migrasi ESB → Odoo PB: histori pembelian, harga beli supplier, HPP cutover, stok awal (2026-11-24)
+
+## Ringkasan (untuk manajemen)
+Keputusan user 24 Nov (cakupan penuh termasuk histori pembelian, PB saja, gladi efn-prod cutover uji 1 Des, saldo awal =
+stok saja) sudah dituangkan ke amandemen ADR-042 dan kontrak `docs/04` §27.13. Stok dan HPP awal diambil dari satu
+laporan ESB (saldo awal per tanggal), harga beli dari histori PO. Neraca dan utang/piutang tetap ditunda. Estimasi
+±13–16 hari-engineer; target 1 Des ketat. Status: kontrak, belum dibangun.
+
+## File diubah (worktree `efn-platform-esbmig`, tanpa kode)
+- `docs/decisions/ADR-042-migrasi-esb-odoo-dan-histori.md`: header + §0b "Amandemen G65" (keputusan user, kontradiksi
+  hasil probe vs §3.3/§27.6, opsi sumber stok/HPP/harga/histori dengan biaya, keputusan Proposed, Mermaid, konsekuensi,
+  risiko termasuk usulan R-O15, pertanyaan, kapan ditinjau).
+- `docs/04_SERVICE_CONTRACTS.md`: judul v21.4; §27.13.1–27.13.9 (entitas `purchase_line` + `stock_opening`, DDL
+  `23-g65-esb-purchase-stock.sql`, grant, langkah export, validator/rekonsiliasi, model `efn.legacy.purchase.line`,
+  importer, parameter cutover, L-250..L-258, Q-ESB25..Q-ESB29).
+
+## Keputusan desain penting
+- Pembelian diekstrak per **hari** (slice + checkpoint G41), bukan per bulan seperti di fit-gap: lebih banyak GET
+  (±2 rb vs ±90) tetapi koreksi H-1/H-7 dan ganti-per-hari tetap berlaku.
+- Cabang/supplier diambil dari header PO via `purchaseNum`; nama hanya fallback berlabel `map_source`;
+  `dim_esb_supplier.supplier_id` ditambah.
+- `stock_opening --date` = tanggal cutover (beda konvensi P2 `cutover − 1`), per cabang, hanya Beginning qty ≠ 0.
+- Status PO untuk harga = daftar izin (lebih ketat dari default fit-gap).
+- Model histori pembelian mengikuti fit-gap (warehouse nullable, irisan company × bulan, depends `purchase`) + `map_source`.
+- Valuasi PB periodik → closing draft lewat runbook, bukan importer.
+
+## Keputusan yang butuh tanda tangan klien
+Penerimaan amandemen §0b (Proposed); Q-ESB25 (lokasi damage/expired), Q-ESB26 (HPP rata-rata per PT, harga sebelum
+diskon/tanpa PPN), Q-ESB27 (stok negatif), Q-ESB28 (status PO), Q-ESB29 (larangan transaksi PB efn-prod mulai 1 Des
+sampai stok dimuat, atau reset); tetap Q-ESB16, Q-ESB21.
+
+## Belum terverifikasi
+Semua runtime; nama field `supplierID` `/supplier`; limit header PO; `branchCode` = `dim_esb_branch.branch_code`;
+`unitToShow`; pembulatan `amountBalance`; arti `discount`/`total`; RFQ dengan `product_uom_id` beda; filter `at_date`
+closing; efek tanggal mundur pada AVCO. R-O15 belum dimasukkan ke `docs/01` (milik lead).
+---
+
+# G66 — Production planning CK di atas ESB: ADR-051, kontrak §30 v21.4 (2026-11-24)
+
+## Ringkasan (untuk manajemen)
+Planner CK PB mendapat halaman Production Order di Insight: kebutuhan bahan dari resep, kemasan utuh + usulan batch,
+usulan transfer yang disetujui kepala gudang, lalu dokumen transfer/produksi dibuat di ESB oleh service baru `prodplan`.
+Uji staging: dokumen produksi ESB langsung sah (tanpa draft) → persetujuan dua orang dipindah ke aplikasi (perlu
+konfirmasi pemilik proyek). Tulis ke ESB production terkunci di kode. Biaya ±3–4 minggu-engineer (tahap 1) + ±1,5–2 (tahap 2).
+
+## File dibuat / diubah (worktree `efn-platform-prodplan`, tanpa kode)
+- `docs/decisions/ADR-051-production-planning-esb.md` (baru, Proposed)
+- `docs/04_SERVICE_CONTRACTS.md`: §30 baru, baris versi v21.4
+- `docs/decisions/ADR-040-...md` §6a dan `ADR-041-...md` §3.7 (catatan amandemen), `docs/decisions/README.md` (indeks)
+
+## Keputusan yang butuh tanda tangan klien
+Q-PP1 (akun API non-admin), Q-PP2 (penyimpangan "draft di ESB" untuk produksi), Q-PP3 (mode costing PB), Q-PP4..Q-PP12
+(`docs/04` §30.14). Risiko baru usulan: R-S23, R-O15, R-T23 (belum masuk `docs/01`, tugas lead).
+
+## Belum terverifikasi
+- `GET /product/branch-stock` mengembalikan stok per lokasi untuk semua bahan (jumlah panggilan per job).
+- Nama parameter filter `additionalInfo` pada list goods-transfer-request; path detail `GET /production/simple-manufacturing/{num}`
+  memuat `additionalInfo`.
+- Mode `standard` (`…/assembly`) di production PB; desimal qty diterima ESB; batas panjang `additionalInfo`/`notes`.
+- Arti `yieldPercent`; apakah pesanan outlet FIN selalu lewat PR.
+- Perilaku `samenet` pg_hba dengan postgres di dua network (asumsi: mencakup kedua subnet) dan aturan check-encryption yang
+  perlu diubah devsecops.
+- Semua runtime (tidak ada kode yang ditulis).
+
+---
+
+# G67 — Insight PB dari ESB: laba rugi outlet, waste & pemakaian internal, fill rate outlet → CK (2026-11-25)
+
+## Ringkasan (untuk manajemen)
+Tiga halaman Insight baru untuk Paris Baguette dari data ESB yang hanya dibaca: Laba Rugi per outlet per bulan (khusus
+Eksekutif), Waste & Pemakaian Internal, dan Fill Rate permintaan outlet ke CK. Histori 24 bulan ditarik dalam 2–3 malam
+(±61 rb GET), lalu harian (±210 GET/hari). Estimasi ±12–15,5 hari-engineer, dua engineer paralel. Tujuh definisi/akses
+menunggu klien; sampai dijawab dipakai default berlabel.
+
+## File diubah (worktree `efn-platform-g67`, tanpa kode)
+- `docs/04_SERVICE_CONTRACTS.md`: baris versi v21.6; §31 baru (§31.1–§31.14: entitas `profit_loss`, `item_journal`,
+  `transfer_request`, `delivery_ref` + mode `retransform`, env, DDL `24-g67-esb-pl-waste-fillrate.sql`, 7 view efn_dwh / 5
+  view efn_insight, rumus fill rate, grant/policy 15 → 20, rute `/pnl` `/waste` `/fill-rate`, 15 query, glosarium,
+  L-260..L-268, Q-ESB30..Q-ESB36, risiko, estimasi W-A/W-B).
+- `docs/decisions/ADR-040-integrasi-esb-core-datamart.md`: header + §6b "Amandemen G67" (Proposed).
+
+## Keputusan desain penting
+- P&L per cabang × tahun (1 GET = semua bulan s.d. M); disimpan per cabang × bulan × akun + baris summary; total brand
+  disimpan sebagai pembanding → baris "Tidak teralokasi ke outlet". Laba memakai `summaries` ESB. Whitelist PDP wajib
+  (denylist `redact()` membuang `description` = nama akun).
+- Referensi GD → GTR: tabel baru `fact_esb_delivery_ref_line` (usulan lead = ALTER `fact_esb_delivery`; ditolak karena
+  ORDER BY tidak bisa diubah, `qty_ea` mencampur kirim/terima, dan flow/agregat tidak boleh tersentuh). Diisi dari
+  `raw_doc` lewat `retransform` tanpa API; nomor dokumen yang dipakai ulang ESB → `raw_missing` → backfill paksa.
+- Fill rate baris = rata-rata `least(dikirim/diminta, 1)` (tak bersatuan); % baris penuh; % permintaan penuh; fill rate qty
+  hanya per produk-satuan; kohort tanggal permintaan; matang 7 hari; satuan beda tidak dihitung.
+- `productID` jurnal item → kode lewat `dim_esb_product_id` (dipelajari dari detail GTR), di-resolve saat query.
+- Semua view kelas PT; `/pnl` hanya exec; tanpa Metabase/text2sql.
+
+## Temuan untuk lead
+- **Nomor L bentrok:** L-250..L-258 dipakai G65 (§27.13) dan L-250..L-257 dipakai G66 (§30.15). G67 mulai L-260. Perlu
+  penomoran ulang salah satu (usul: G66 → L-270..L-277, di luar rentang G67).
+- Dua file init bernomor 23 (`23-g65-…`, `23-insight-yoy.sql`); G67 memakai 24.
+- Glosarium sudah punya `fill-rate` (definisi SMD DC); F&B memakai id baru `fill-rate-line`.
+
+## Keputusan yang butuh tanda tangan klien
+Penerimaan amandemen ADR-040 §6b; Q-ESB30 (arti purpose, PRODUCTION SUPPLIES), Q-ESB31 (fill rate resmi: requestQty vs
+qty), Q-ESB32 (status GTR, bypassGoodsDelivery), Q-ESB33 (akun P&L HO/alokasi, penutupan buku), Q-ESB34 (tanda beban,
+arti hpp), Q-ESB35 (siapa boleh melihat P&L), Q-ESB36 (kepala toko lihat waste/fill rate cabang); Q-ESB7 tetap.
+
+## Belum terverifikasi
+Struktur `summaries.details` per bulan; kelengkapan `periods`; tanda beban; Σ cabang vs total brand; filter tanggal list
+item-journal/GTR; stabilitas `ID` detail jurnal; arti `hpp`/`qty`/`bypassGoodsDelivery`; arah origin/destination GTR;
+daftar status; `referenceNumber` header vs baris; `productID` di `/product`; performa join fill rate. Semua runtime.
+
+# G66 amandemen A1 — login per pengguna ESB + shadow user Odoo: ADR-051 §8, kontrak §30.17 (2026-11-25)
+
+## Ringkasan (untuk manajemen)
+Keputusan pemilik proyek 25 Nov dicatat: Q-PP2 diterima, Q-PP1 diganti "login per pengguna ESB", Q-PP6 = izin cabang ESB,
+tulis production dari akun admin ditahan. Modul Produksi punya halaman masuk ESB sendiri; password tidak pernah disimpan,
+token ESB (≤ 1 jam) hanya di memori `prodplan`; akun ESB bersama dihapus; login sukses dicatat sebagai user Odoo diarsipkan
+untuk migrasi. Biaya ±3 minggu-engineer, Rp0, tanpa dependency baru.
+
+## File diubah (worktree `efn-platform-pplogin`, tanpa kode)
+- `docs/decisions/ADR-051-production-planning-esb.md`: status/tanggal, judul §3.4, §8 baru (A1)
+- `docs/04_SERVICE_CONTRACTS.md`: catatan di awal §30 + §30.17 baru (30.17.1–30.17.16)
+- `docs/01_REVIEW_RISK_GAP_ANALYSIS.md` §5.15: status Q-PP1/2/6, R-S24..R-S26, R-O16, R-T24, Q-PP15..19
+- `docs/decisions/README.md` (baris 051), `docs/decisions/ADR-041-insight-web-sso-odoo.md` (catatan §3.7)
+- `docs/compliance/PDP_DATA_INVENTORY.md` v21 + §2.8.15a
+
+## Keputusan yang butuh tanda tangan klien
+Q-PP15 (refresh token), Q-PP16 (penyaringan per pengguna di ESB), Q-PP17 (akun perorangan; staging minimal 2 akun non-admin
+untuk uji SoD), Q-PP18 (lockout ESB), Q-PP19 (`authorized`, `userRoleID` admin), Q-ESBU1..6 (fit-gap G66b), DPO untuk
+§2.8.15a. Rincian teknis A1 tetap Proposed.
+
+## Belum terverifikasi
+- Kolom `/user/access` yang memuat kode `B.4` dkk. (`accessID` vs `indexAccess`) dan nama field `/branch/list/user`.
+- Apakah ESB menyaring data per pengguna (Q-PP16); arti klaim `authorized`; endpoint refresh (Q-PP15).
+- Kode akses untuk mode `standard` (`…/assembly`: B.1 atau B.4).
+- Bentuk body `/json/2` untuk `efn_esb_provision`; oktet 26 untuk `prodplan-rpc` bebas di semua branch.
+- `CLAUDE.md` belum diubah (agent tidak boleh mengubahnya; usulan kalimat di laporan ke lead).
+
+# G69 — ESB OMS penjualan level struk: ADR-040 §6c, kontrak §33 (2026-11-25)
+
+## Ringkasan (untuk manajemen)
+Data per jam/kanal/pax/promo per struk PB ditarik baca-saja dari ESB OMS (API kedua vendor ESB) untuk dashboard penjualan
+per jam & kanal dan sell-through per jam. Member & kartu dibuang. Biaya ±1,5–2 minggu-engineer, Rp0 lisensi. Mati
+default; production menunggu akun read-only (Q-ESB1) dan izin beban intraday (Q-OMS2, ±5.800–9.800 panggilan/hari).
+
+## File diubah (worktree `efn-platform-oms`, tanpa kode)
+- `docs/decisions/ADR-040-integrasi-esb-core-datamart.md`: §6b baru; header Tanggal; rujukan di §3.1 butir 3 dan §7
+- `docs/04_SERVICE_CONTRACTS.md`: §33 baru (§32 dicadangkan PR G68; header versi dan nomor L-xxx diserahkan ke lead)
+- `docs/compliance/PDP_DATA_INVENTORY.md`: v21, §2.8.16, baris retensi §3
+- `docs/01_REVIEW_RISK_GAP_ANALYSIS.md`: Q-OMS1..3 di §5.12
+- `docs/decisions/README.md`: satu baris pembaruan
+
+## Keputusan yang butuh tanda tangan klien
+Q-ESB1 (kini mencakup OMS), Q-OMS2 (beban intraday; fallback harian ±370 panggilan/hari), Q-OMS3 (retensi), Q-ESB9;
+Q-OMS1 di luar G69. Entri PDP §2.8.16 menunggu DPO.
+
+## Tambahan atas brief (perlu diterima lead)
+`brand` di semua tabel (pola §25.5); `salesInfo[]` dibuang utuh; `table_name` opsional di `fact_esb_oms_bill`;
+`ESB_OMS_MAX_PAGES` (ikut `ESB_MAX_PAGES`); `ESB_OMS_ENABLED=true` mensyaratkan `ESB_ENABLED=true`; slice yang menyentuh
+batas halaman = `partial` tanpa checkpoint; H-1/H-7 dijadwalkan setelah `ESB_SALES_READY_HOUR_WIB`.
+
+## Belum terverifikasi
+- Nilai `statusID` untuk struk final/void/batal dan baris menu batal.
+- Kunci menu ↔ BOM untuk `v_esb_oms_fin_hourly` (`menu_code` ↔ `bom_code` atau nama ternormalisasi).
+- Semantik `total` vs `discount_value` baris menu; `salesDateOut` kosong pada struk terbuka.
+- Angka beban (dari satu probe; rata-rata halaman intraday diasumsikan ±4).
+
+# G70 — Oriental Kopi + Insight Anomali Penjualan: ADR-040 §6d, ADR-041 §3.8, kontrak §34 (2026-12-04)
+
+## Ringkasan (untuk manajemen)
+Oriental Kopi (`ok`, PT placeholder `OK`) jadi brand keenam di data ESB lewat jalur normal Core + OMS (login Core sudah
+terverifikasi 4 Des). Insight mendapat halaman Anomali Penjualan untuk PB, IMD, dan OK. Biaya ±10–15 hari-engineer,
+Rp0 lisensi; flag mati default. Batas kode PT di token Insight naik 7 → 12 supaya akun Holding tetap bisa masuk.
+
+## File diubah (worktree `efn-platform-g70`, tanpa kode, tanpa commit)
+- `docs/decisions/ADR-040-integrasi-esb-core-datamart.md`: §6d baru + baris Tanggal
+- `docs/decisions/ADR-041-insight-web-sso-odoo.md`: §3.8 baru (hitungan ukuran cookie) + baris Tanggal
+- `docs/decisions/README.md`: baris pembaruan 4 Des
+- `docs/04_SERVICE_CONTRACTS.md`: §34 baru; baris OK di §12.1, §25.1; §25.2 (`ESB_BRANDS`, `ESB_USER_OK`,
+  `ESB_PASSWORD_OK_FILE`, `ESB_COMPANY_OK`, `ESB_OMS_RETAIL_CATEGORIES`); rujukan ke §34 dari §33.3/§33.5/§33.7/§33.8.
+  Baris versi di kepala file belum diubah (milik lead).
+
+## Ukuran cookie (ADR-041 §3.8)
+Nama + nilai terburuk 3.060 byte (`__Host-eis=` 11 + `eis3.` + payload 3000 + `.` + sig 43), dibanding batas browser
+4.096; `Set-Cookie` lengkap 3.114. Batas yang mengikat = payload ≤ 3000 (Odoo `MAX_PAYLOAD_B64`, regex insight-web), bukan
+jumlah kode. 12 kode hipotetis × 8 huruf = 133 byte JSON. Menaikkan batas tidak menaikkan ukuran terburuk.
+
+## Temuan untuk efn-lead (kontrak lead tidak bisa jalan persis seperti tertulis / perlu keputusan)
+- **T-0 (blokir, row policy):** regex `SQL_efn_brs` di `infra/clickhouse/access/insight-esb-policy.sh:71` (dan test
+  `test_insight_fnb_access.py:172`) hanya `bacha|cup|imd|pb|wtz`. Tanpa `ok`, setiap sesi kepala toko yang memegang
+  cabang `ok` gagal predikat di **semua** view ESB (gagal tertutup, tapi data hilang). Juga hard-coded di insight-web
+  `lib/filters.ts:66,69`, `lib/fnb-store.ts:8`, `lib/g68-vm.ts:114`, Odoo `_BRS_RE`. Kontrak butir A/B tidak
+  menyebutnya → sudah saya masukkan di §34.1 baris "Regex brand".
+- **T-reparse (blokir):** kontrak A.4 "tulis ulang mart dengan `_version` baru" saja akan **menyembunyikan** slice:
+  semua view G69 memfilter `(brand, branch_code, sales_date, _version) IN extract_checkpoint`. Reparse wajib menulis
+  checkpoint `oms_sales` baru (terakhir). Sudah ditulis di §34.2 dan ADR-040 §6d.3 butir 4.
+- **T-1:** rumus `tax_on_sc` mengabaikan `other_tax_on_vat`. Bila `otherTaxOnVat=0` berarti SC tidak masuk dasar
+  pajak, `tax_on_sc` seharusnya 0. Usul: `tax_on_sc = 0` bila `other_tax_on_vat = 0`; perlu cek di data efn-reports.
+- **T-2:** `hidden_tax = total − price×qty − SC − vat_value` mengasumsikan `discount_value` per baris = 0 dan baris
+  ber-nilai SC. Untuk baris berdiskon menu atau `other_tax_value` NULL, PPN tersembunyi bisa salah terdeteksi.
+- **T-3:** `v_esb_oms_recon_daily` LEFT JOIN dari ringkasan; tanpa `join_use_nulls`, cabang yang slice `sales-head`-nya
+  gagal/belum ditarik muncul dengan `bills_oms = 0` → `summary_gap` palsu. §34.4 membatasi ke cabang-hari ber-checkpoint
+  `oms_sales`. Cabang yang ada di OMS tapi tidak di ringkasan tidak terdeteksi (catatan saja).
+- **T-4:** hari berjalan ditarik ulang tiap 15 menit (ringkasan dan struk di waktu berbeda) → selisih sementara.
+  §34.4 mengecualikan hari ini dari semua view anomali.
+- **T-5:** `payment_gap` berasumsi `paymentTotal` = jumlah diterapkan, bukan uang tunai diterima. Kalau ternyata
+  termasuk kembalian, setiap struk tunai jadi anomali. Wajib dicek sebelum flag dinyalakan.
+- **T-6:** dimensi kategori retail berbentuk ReplacingMergeTree `(brand, menu_category_name)`: kategori yang dihapus
+  dari env tidak pernah hilang. §34.2 mewajibkan view membaca `_version` terbaru per brand + baris penanda `''` untuk
+  brand OMS tanpa kategori; pembanding `upper(trim())`.
+- **T-7:** tidak ada persona "Finance" di token (PERSONAS = category, dc, exec, marketing, store). §34.6 mengikuti pola
+  `/waste`: semua sesi eis3 ber-kode ESB boleh (`brs=[]` → PT penuh). Akibatnya persona marketing-saja juga melihat.
+  Kalau tidak diinginkan, batasi ke tanpa persona ∪ exec ∪ store.
+- **T-8:** `parseCodes` v1 di insight-web memakai `ESB_CODES.length` → v1 ikut menerima `OK` dan maks 7 kode. Formatnya
+  tidak berubah; dicatat di ADR-041 §3.8. `claims.ts` di worktree **sudah** berisi `OK` + `MAX_CODES_V2 = 12`, tapi
+  Odoo `insight_token.py` masih 7 dan tanpa `OK` (wajib rilis bersamaan).
+- **T-9:** `ESB_POLICY_EXPECTED=32` terkunci di 4 file test (`test_insight_access.py`, `test_g68_ddl.py`,
+  `test_margin.py`, `test_oms.py`), jadi 38.
+- Minor: nama `oms-reparse` vs mode G68 `retransform --entity` (bisa diseragamkan; kontrak memakai `oms-reparse`).
+  `docs/01` §5.12 (Q-OMS4..7) dan PDP inventory §2.8.16 belum diperbarui (di luar lingkup tugas ini).
+
+## Keputusan yang butuh tanda tangan klien
+Q-OMS4 (nama legal/NPWP/pajak PT OK), Q-OMS5 (batas hari bisnis 04:00), Q-OMS6 (penindak lanjut anomali),
+Q-OMS7 (perbaikan SC retail di ESB); Q-ESB1/Q-OMS2/Q-OMS3 kini mencakup `ok`. ADR-040 §6d dan ADR-041 §3.8 = Proposed.
+
+## Belum terverifikasi
+- Arti `otherTax`/`otherTaxValue`/`otherTaxOnVat` dan `paymentTotal` (dari tarikan data, bukan spec vendor).
+- Apakah `filterSalesDate*` OMS menyaring berdasarkan `salesDate` atau `salesDateIn` (menentukan apakah
+  `esb_sales_date` = hari slice).
+- Pola `billNum` untuk PB/IMD; nilai `statusID` (masih pakai penanda teks).
+- Bahwa `raw_doc` slice lama memuat `otherTax*`/`salesDate`: disimpulkan dari kode `strip_oms`/`is_pii_key` (tidak ada
+  kunci yang cocok denylist), belum dicek di data.
