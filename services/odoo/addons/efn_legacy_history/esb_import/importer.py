@@ -93,6 +93,7 @@ BRAND_COMPANIES = {
     "bacha": frozenset({"BCF", "BCR"}),
     "imd": frozenset({"IMD"}),
     "cup": frozenset({"CUP"}),
+    "ok": frozenset({"OK"}),  # G70 (K-G70-1): Oriental Kopi
 }
 
 
@@ -115,7 +116,8 @@ class Options:
     steps: tuple[str, ...] = ()
     confirm_brand: str | None = None
     app_env: str = "production"
-    saldo_blocked: frozenset[str] = frozenset({"IMD", "CUP"})
+    # G70: OK diblokir (keputusan 4 Des 2026: Oriental Kopi hanya Insight, belum migrasi Odoo; Q-OK2).
+    saldo_blocked: frozenset[str] = frozenset({"IMD", "CUP", "OK"})
     enable_opening_balances: bool = False
     migration_login: str = "efn_migration"
     validation: dict | None = None

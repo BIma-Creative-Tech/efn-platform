@@ -4,7 +4,8 @@
     "produk harian (input forecast), penjualan harian per menu, baris penjualan, dan baris pembelian — read-only, "
     "multi-company, BUKAN transaksi Odoo (tanpa pos.order/purchase.order/account.move/stock.move). Hook forecast "
     "memakai aliran legacy untuk hari sebelum cutover.",
-    "version": "19.0.1.1.0",
+    # 19.0.1.1.1 (G70): importer mengenal brand ESB `ok` -> OK; OK ditambahkan ke saldo_blocked default (Q-OK2).
+    "version": "19.0.1.1.1",
     "category": "EFN/Inventory",
     "author": "Era Food and Nourishment",
     # LGPL-3. Tanpa dependency modul pihak ketiga (ADR-031, CLAUDE.md).

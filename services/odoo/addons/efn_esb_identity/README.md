@@ -26,7 +26,7 @@ Body (kunci tingkat atas selain `payload` → HTTP 422 dari `signature.bind` con
 | Kunci | Aturan |
 |---|---|
 | (semua) | Wajib ada **tepat** 7 kunci ini. Kunci lain (termasuk `password`, `token`, `email`, `phone`) → `invalid_input`. JSON kanonik ≤ 16 KiB → selebihnya `payload_too_large` |
-| `esb_account` | `bacha` \| `cup` \| `imd` \| `pb` \| `wtz` (`efn_insight` `ESB_BRANDS`) |
+| `esb_account` | `bacha` \| `cup` \| `imd` \| `ok` \| `pb` \| `wtz` (`efn_insight` `ESB_BRANDS`; `ok` = Oriental Kopi sejak G70, tanpa perubahan kode modul ini) |
 | `username` | string; di-trim + lowercase oleh Odoo; lalu `^[a-z0-9._@-]{1,64}$` |
 | `full_name` | string ≤ 128 tanpa karakter kontrol; kosong → nama user = username |
 | `company_code` | string ≤ 64 atau `null`; **hanya pengecekan silang** (log peringatan bila tidak cocok kode PT cabang), bukan kunci |

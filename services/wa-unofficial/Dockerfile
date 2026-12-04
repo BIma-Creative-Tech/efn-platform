@@ -34,7 +34,7 @@ FROM node:22.23-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8
 WORKDIR /app
 ENV NODE_ENV=production PORT=8443 WA_UNOFFICIAL_STATE_DIR=/var/lib/wa-unofficial
 # hadolint ignore=DL3018
-RUN apk add --no-cache --upgrade musl musl-utils zlib \
+RUN apk add --no-cache --upgrade musl musl-utils zlib busybox busybox-binsh ssl_client libcrypto3 libssl3 \
     && addgroup -S app && adduser -S app -G app \
     && mkdir -p /var/lib/wa-unofficial && chown app:app /var/lib/wa-unofficial && chmod 0700 /var/lib/wa-unofficial \
     && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

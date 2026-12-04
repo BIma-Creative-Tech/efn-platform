@@ -25,6 +25,8 @@ export const PAGE_FILTERS: Record<string, readonly FilterKey[]> = {
   '/pnl': ['pt', 'branch'],
   '/waste': ['date', 'pt', 'branch'],
   '/fill-rate': ['date', 'pt', 'branch'],
+  // G70 (§34): Anomali Penjualan memakai rentang tanggal, PT, dan cabang global.
+  '/anomalies': ['date', 'pt', 'branch'],
 };
 
 /**
@@ -45,7 +47,7 @@ export const DATE_NA_REASON: Record<string, string> = {
 };
 
 /** Halaman ESB-saja di luar `/fnb/` (G68): SMD tidak boleh ditawarkan di toolbar; server menolak `pt=SMD`. */
-const ESB_ONLY_PATHS: readonly string[] = ['/pnl', '/waste', '/fill-rate'];
+const ESB_ONLY_PATHS: readonly string[] = ['/pnl', '/waste', '/fill-rate', '/anomalies'];
 
 /**
  * Halaman persona F&B (`/fnb/*`, G52) hanya memakai data ESB: SMD (dan cabang `sm:`) tidak boleh ditawarkan walau sesi exec ber-SMD;

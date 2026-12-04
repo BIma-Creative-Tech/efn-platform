@@ -40,9 +40,10 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # G26 (PR #71, Trivy image): libssl3/openssl 3.0.22-1~deb12u2 (CVE-2026-84782) terbit setelah digest base dipin ->
 # dinaikkan eksplisit (hanya paket ber-CVE). Hapus dari daftar saat digest postgres berikutnya sudah memuatnya.
 # G41 (PR #90, Trivy image): + apt 2.6.2 (CVE-2026-109518).
+# 4 Des 2026 (Trivy image): + libpam* (CVE-2025-6020), libzstd1/zstd (CVE-2026-124851), zlib1g (CVE-2026-85091).
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends --only-upgrade libssl3 openssl apt; \
+    apt-get install -y --no-install-recommends --only-upgrade libssl3 openssl apt libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zstd zlib1g; \
     apt-get install -y --no-install-recommends ca-certificates libsodium23; \
     rm -rf /var/lib/apt/lists/*; \
     # G16 (Trivy image gate): gosu image resmi dibangun dengan Go lama (CVE stdlib HIGH/CRITICAL) dan hanya dipakai

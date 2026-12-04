@@ -5,6 +5,10 @@ kontrak `docs/04` §27.8, §27.8a, §27.9 (v19.1), §27.13.6–§27.13.8 (G65), 
 §7 dan `docs/fit-gap/G65_MIGRASI_PEMBELIAN_STOK.md`. Versi `19.0.1.1.0`, LGPL-3, depends `efn_core`, `stock`,
 `point_of_sale`, `purchase` (G65), `efn_demand_forecast` (semua CE/efn; tanpa modul pihak ketiga, ADR-031). Upgrade
 19.0.1.0.0 → 19.0.1.1.0 tanpa skrip migrasi (hanya tabel/view/menu/ACL/rule baru; `purchase` sudah terpasang di efn-prod).
+**G70 (19.0.1.1.1, K-G70-1):** importer mengenal brand ESB `ok` → company `OK` (`BRAND_COMPANIES`); `OK` masuk default
+`Options.saldo_blocked` (`IMD,CUP,OK`) karena Oriental Kopi untuk sementara hanya Insight, belum migrasi Odoo (Q-OK2).
+Catatan: jalur nyata `scripts/migration/odoo_import_esb.py` membaca `EFN_MIG_SALDO_BLOCKED` dengan default sendiri; default
+itu dan compose wajib ikut memuat `OK` (lapisan efn-lead), kalau tidak gerbang OK hanya berlaku lewat default Options.
 
 ## Tujuan
 Menyimpan **arsip sistem lama ESB** di Odoo **tanpa** membuat transaksi Odoo (tidak ada `pos.order`, `account.move`,

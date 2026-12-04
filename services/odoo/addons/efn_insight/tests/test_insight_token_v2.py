@@ -237,6 +237,19 @@ class TestInsightTokenV2(TransactionCase):
         with self.assertRaisesRegex(ValueError, "bad_format"):
             it.verify_token_v2(_sign_raw(big), VECTOR_KEY, now=NOW)
 
+    def test_g70_codes_with_ok(self):
+        # G70: OK sah di v2; seluruh 8 kode (ESB ∪ SM) muat di bawah MAX_CODES_V2 = 12 (identik claims.ts).
+        self.assertEqual(it.MAX_CODES_V2, 12)
+        all_codes = sorted(it.ESB_CODES | it.SM_CODES)
+        self.assertEqual(all_codes, ["BCF", "BCR", "CUP", "IMD", "OK", "PB", "SMD", "WTZ"])
+        payload = _build("A", codes=all_codes, cids=[3, 5, 11, 12])
+        token = it.encode_token_v2(payload, VECTOR_KEY)
+        self.assertEqual(it.verify_token_v2(token, VECTOR_KEY, now=NOW)["codes"], all_codes)
+        # Urutan ASCII wajib: "OK" < "PB"; kode huruf kecil ditolak.
+        for codes in (["PB", "OK", "SMD"], ["ok", "SMD"]):
+            with self.subTest(codes=codes), self.assertRaisesRegex(ValueError, "bad_codes"):
+                it.validate_claims_v2({**payload, "codes": codes})
+
     def test_verify_rejects_eit1_and_extra_keys(self):
         token = it.encode_token(
             it.build_payload(sub=7, name="x", codes=["PB"], cids=[3], roles=["user"], iat=1795000000, jti="a" * 32),

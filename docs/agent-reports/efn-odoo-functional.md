@@ -1562,3 +1562,79 @@ Risiko: (1) prodplan disusupi → bisa membuat user arsip tanpa hak (diterima bi
 (2) user arsip dengan grup sensitif menjadi "bom waktu" saat unarchive massal (dicegah opsi A + aktivasi manual);
 (3) review akses efn_role mungkin melewati user arsip [B — cek filter review]; (4) arsip user ikut mengarsip partner
 [B]; (5) nama lengkap = data pribadi, nomor HP/email tidak boleh ikut payload.
+
+## G70 — 4 Des 2026: PT Oriental Kopi (kode `OK`) di `efn_setup_company`
+
+Kontrak: `docs/agent-reports/g70-contract.md` §B (K-G70-1). Fit-gap lengkap: `docs/08_ODOO_FIT_GAP.md` §15.
+
+### 1. Fit-gap (ringkas)
+
+Menambah PT F&B baru = **konfigurasi murni**, pola persis G43 (IMD/CUP): `res.company` root + CoA l10n_id
+(`try_loading('id')`), PB1 default + SC + FP dine-in/non-dine-in per company, label PPN, `round_globally`, akses admin,
+blok `noupdate=0` bersyarat + skrip migrasi untuk DB lama. **Tidak ada model/field/logika baru.** Satu-satunya kode di
+luar modul ini = konstanta kode `OK` di lapisan yang sudah ada (daftar §4). PPN barang kemasan/merchandise (kategori
+ESB `MERCHANDISE`/`PACKAGING`) memakai PPN template l10n_id `tax_ST4` (11 % efektif, label "PPN 11%") di produk —
+**tanpa record pajak baru**; FP F&B hanya memetakan PB1 default sehingga PPN tetap dan tidak mendapat SC (sesuai
+konfirmasi pemilik proyek: kemasan & tas = PPN tanpa SC). Referensi OCA/Cybrosys: tidak relevan.
+
+### 2. Yang diterapkan (`efn_setup_company` 19.0.1.9.0 → 19.0.1.10.0)
+
+- `company_ok` "PT Oriental Kopi (placeholder)", sequence 10, `efn_brand_code = 'OK'`, IDR, `base.id`,
+  `vat_check_vies=False`; tanpa NPWP/alamat (Q-OK1). Admin `company_ids` + `company_ok`.
+- `tax_group_pb1_ok`, `tax_pb1_10_ok` (= `account_sale_tax_id`), `tax_group_service_charge_ok`,
+  `tax_service_charge_5_ok`, `tax_pb1_dine_in_ok`, `tax_pb1_non_dine_in_ok` (0 %), `fiscal_position_ok_dine_in`,
+  `fiscal_position_ok_non_dine_in`, `account_price_include = tax_excluded`. Tarif PB1 10 % / SC 5 % = PLACEHOLDER.
+- `company_ok` ditambahkan ke daftar label pajak & pembulatan.
+- DB lama: `try_loading` bersyarat (`chart_template` kosong) + PB1 default bila pajak default masih `tax_ST4`
+  (blok `noupdate=0`), lalu `migrations/19.0.1.10.0/post-migrate.py` (`apply_g70_company_defaults`, idempoten, hanya OK).
+
+### 3. Ketergantungan keras
+
+`efn_setup_company` 19.0.1.10.0 **gagal install/upgrade** (ValueError Selection) sampai `efn_core` menerima nilai `OK`.
+Keduanya wajib masuk PR yang sama; CI `--test-tags efn` akan merah bila hanya modul ini yang masuk.
+
+### 4. Daftar untuk efn-odoo-engineer (JANGAN diimplementasikan oleh functional; lokasi diverifikasi di worktree)
+
+| # | File (baris) | Perubahan |
+|---|---|---|
+| E1 | `efn_core/models/res_company.py:7-23` `EFN_BRAND_CODES` (CUP di :18) | tambah `("OK", "OK - PT Oriental Kopi (F&B, PB1)")` setelah CUP (urutan Selection = urutan test) |
+| E2 | `efn_core/models/res_company.py:26-37` `EFN_BRAND_BUSINESS_TYPE` (CUP di :34) | `"OK": "fnb"`; komentar :25 |
+| E3 | `efn_core/__manifest__.py:8` | `19.0.1.10.0` → `19.0.1.11.0` (Selection baru; tanpa migrasi data) |
+| E4 | `efn_core/tests/test_res_company.py:27-38`, `:56`, `:61-73` | `"OK": "fnb"` di expected; daftar Selection `[..., "CUP", "OK", "SMD", "FARM"]`; uji unik untuk `OK` |
+| E5 | `efn_insight/lib/insight_token.py:46` `ESB_CODES` | + `"OK"` (komentar :45) |
+| E6 | `efn_insight/lib/insight_token.py:62` `MAX_CODES_V2` | `7` → `12` (identik `insight-web/lib/claims.ts:106`, sudah 12 di worktree). Catatan: `ESB_CODES ∪ SM_CODES` = 8 kode sah, jadi batas 12 hanya bisa diuji lewat konstanta + vektor; architect memastikan ukuran cookie (`MAX_PAYLOAD_B64 = 3000`, :66) |
+| E7 | `efn_insight/lib/insight_token.py:75` `ESB_BRANDS` | + `"ok"` (claims.ts:191 sudah) |
+| E8 | `efn_insight/lib/insight_token.py:76-82` `BRAND_COMPANY_CODES` | + `"ok": frozenset({"OK"})` |
+| E9 | `efn_insight/lib/insight_token.py:90` `_BRS_RE` | `(bacha|cup|imd|ok|pb|wtz):...` (claims.ts:194 sudah) |
+| E10 | `efn_insight/models/efn_insight_esb_branch.py:15-21` `ESB_BRAND_SELECTION` | + `("ok", "Oriental Kopi (OK)")` di antara `imd` dan `pb`; domain :36 dan cek :69 otomatis ikut konstanta |
+| E11 | `efn_insight/__manifest__.py:14` | bump `19.0.3.1.0` → `19.0.3.2.0` |
+| E12 | `efn_insight/tests/test_insight_sso.py:373`, `:381`; `test_insight_token.py:156` | daftar `codes` all_brands → `["BCF","BCR","CUP","IMD","OK","PB","WTZ"]`; cek `vectors_g52.json` bila memuat daftar kode; tambah vektor eit3 `brs` `ok:<id>` dan v2 `codes` berisi `OK` |
+| E13 | `efn_esb_identity/models/efn_esb_identity.py:34-35, :98, :189` | **tanpa perubahan kode** (impor `ESB_BRANDS`/`ESB_BRAND_SELECTION`); bump `__manifest__.py:6` `19.0.1.0.1` → `19.0.1.0.2` agar metadata Selection `esb_account` ikut diperbarui saat upgrade [B — perilaku refresh Selection lintas modul belum diuji]; README :29 + `ok`; test provisioning akun `ok` dengan cabang company OK (pola `tests/test_esb_identity.py:286`) |
+| E14 | `efn_legacy_history/esb_import/importer.py:90-96` `BRAND_COMPANIES` | + `"ok": frozenset({"OK"})` |
+| E15 | `efn_legacy_history/esb_import/importer.py:118` `saldo_blocked` | rekomendasi + `"OK"` (PT placeholder, belum ada keputusan cutover; pola Q-ESB5) — wajib sama dengan `MigSettings.saldo_blocked` di `scripts/migration` (test layers :63). Manifest `:7` `19.0.1.1.0` → `19.0.1.1.1` |
+| E16 | `efn_legacy_history/tests/test_esb_import.py:528-543` | tambah `default_targets("ok") == {"OK"}` + histori/cutover OK ditolak (saldo_blocked) |
+| E17 | `scripts/migration/tests/test_company_codes_layers.py:22-24, :58, :63` | `G43_CODES`/`EXPECTED`/`ESB_COMPANIES` + `OK`; hitungan 9/10 → 10/11; saldo_blocked + `OK`. Lapisan non-Odoo yang diperiksa test ini (esb-extract `config.py`, etl `entities.py`, api-gateway `loyalty.service.ts` & `metrics.service.ts`, insight-web `claims.ts`, PG CHECK via migrasi baru, `deploy-validate.sh`, CH `08-g20-entities.sql`) = efn-lead/efn-bff/efn-data-ai |
+
+Catatan dampak: modul yang beriterasi atas semua company ber-kode (mis. akrual poin harian `efn_loyalty_accounting`
+→ BFF) akan ikut memproses OK; BFF harus mengenal `OK` (`loyalty.service.ts` `COMPANY_CODES`) sebelum flag terkait
+dinyalakan — sama seperti catatan G43.
+
+### 5. Pertanyaan klien
+
+- **Q-OK1** nama legal, NPWP, alamat PT Oriental Kopi; tarif PB1 per kota outlet dan tarif SC (placeholder 10 % / 5 %);
+  konfirmasi tertulis konsultan pajak untuk PPN barang kemasan dalam PT yang memungut PB1 (status PKP sudah dinyatakan
+  pemilik proyek, belum ada bukti tertulis di repo).
+- **Q-OK2** Apakah Oriental Kopi akan dimigrasikan penuh ke Odoo (stok/saldo) atau hanya Insight dulu? Default: hanya
+  Insight; `saldo_blocked` memuat `OK`.
+
+### 6. Verifikasi
+
+- **Tidak dijalankan apa pun**: sesi agent ini tidak punya akses shell/Docker (hanya alat baca/tulis file). XML
+  well-formed dan `py_compile` **belum** dijalankan; diperiksa manual (entitas `&amp;` konsisten dengan blok IMD/CUP,
+  tidak ada `--` di komentar, ref hanya ke xmlid yang didefinisikan sebelumnya di urutan `data` manifest).
+- Perintah untuk efn-lead (container, setelah E1–E4 masuk):
+  - `python -c "import xml.dom.minidom,glob;[xml.dom.minidom.parse(f) for f in glob.glob('services/odoo/addons/efn_setup_company/data/*.xml')]"`
+  - `python -m py_compile services/odoo/addons/efn_setup_company/migrations/19.0.1.10.0/post-migrate.py services/odoo/addons/efn_setup_company/tests/test_g70_company.py`
+  - `ruff check services/odoo/addons/efn_setup_company && ruff format --check services/odoo/addons/efn_setup_company`
+  - Odoo: `odoo -d <db_baru> -i efn_setup_company --test-enable --test-tags efn --stop-after-init` (CI memakai tag `efn`);
+    uji upgrade DB salinan 19.0.1.9.0 → `-u efn_setup_company` sekali sebelum staging.

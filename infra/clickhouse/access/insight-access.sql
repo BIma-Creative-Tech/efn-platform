@@ -103,10 +103,17 @@ GRANT SELECT ON efn_dwh.dim_product TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.agg_esb_sales_branch_daily TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.agg_esb_sales_daily TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.agg_esb_flow_daily TO efn_insight_definer;
-GRANT SELECT ON efn_dwh.v_esb_menu_mix_agg TO efn_insight_definer;
 REVOKE SELECT ON efn_dwh.v_esb_sales_branch_daily FROM efn_insight_definer;
 REVOKE SELECT ON efn_dwh.v_esb_sales_daily FROM efn_insight_definer;
 REVOKE SELECT ON efn_dwh.v_esb_menu_mix FROM efn_insight_definer;
+-- Cadangan penjualan OMS (30 Nov 2026, init/28-esb-sales-oms-fallback.sql, docs/04 §33.5b): wrapper penjualan membaca
+-- view gabungan agg (Core) + OMS untuk brand-hari tanpa Core; cogs baris OMS = NULL. Tabel OMS + checkpoint + dimensi
+-- sudah di-grant (G69/G41). v_esb_menu_mix_agg tidak lagi dirujuk wrapper -> dicabut.
+GRANT SELECT ON efn_dwh.v_esb_oms_sales_line_fb TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_sales_daily_fb TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_sales_branch_daily_fb TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_menu_mix_fb TO efn_insight_definer;
+REVOKE SELECT ON efn_dwh.v_esb_menu_mix_agg FROM efn_insight_definer;
 -- G67 "Margin bahan" (init/24-margin-bahan.sql, docs/04 §31.4): 3 view versi terakhir + tabel dasarnya. Data komersial
 -- sensitif (L-260): wrapper kelas PT, insight-web membatasi ke persona exec; tidak di-grant ke role lain.
 GRANT SELECT ON efn_dwh.v_esb_ing_price_monthly TO efn_insight_definer;
@@ -132,38 +139,55 @@ GRANT SELECT ON efn_dwh.fact_esb_oms_bill TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.fact_esb_oms_bill_line TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.fact_esb_oms_branch_daily TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.dim_esb_oms_menu_fin TO efn_insight_definer;
+-- Cadangan pembayaran OMS (init/27-esb-payment-oms-fallback.sql, docs/04 §33.5a): view gabungan Core+OMS + tabel
+-- pembayaran OMS (hanya tipe/metode/jumlah; nomor kartu/rekening dibuang sebelum mart, SEC-OMS-02). Hanya definer;
+-- wrapper efn_insight.v_esb_payment_daily / v_esb_store_payment_daily membaca view gabungan, bukan tabel ini.
+GRANT SELECT ON efn_dwh.v_esb_payment_daily_fb TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.fact_esb_oms_bill_payment TO efn_insight_definer;
+-- G70 anomali penjualan OMS (init/29-g70-esb-oms-anomaly.sql, kontrak G70 §A.5): 6 view + pembantu + dimensi kategori
+-- retail (sumber lain sudah di-grant di atas untuk G69: fakta OMS, recon, dim_esb_branch, checkpoint).
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_bill TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_date_shift TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_retail_sc TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_summary_gap TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_payment_gap TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anom_bill_seq_gap TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_esb_oms_anomaly_daily TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.dim_esb_oms_retail_category TO efn_insight_definer;
 
 CREATE DATABASE IF NOT EXISTS efn_insight;
 
 -- Semua view punya kolom company_code (target row policy). Kolom = katalog docs/design/insight-web-queries.md.
 -- Tanpa kolom identitas (tidak ada di mart ESB: L-110).
--- v_esb_sales_daily, v_esb_sales_branch_daily, v_esb_flow_daily membaca TABEL AGREGAT efn_dwh.agg_esb_* (materialisasi
--- view efn_dwh.v_esb_* dengan nama yang sama, kolom identik; dibangun ulang `python -m efn_esb refresh-aggregates`).
+-- v_esb_flow_daily membaca TABEL AGREGAT efn_dwh.agg_esb_flow_daily. v_esb_sales_daily, v_esb_sales_branch_daily (+ toko
+-- + bauran menu) membaca view cadangan efn_dwh.v_esb_*_fb = TABEL AGREGAT agg_esb_* (Core) + baris OMS untuk brand-hari
+-- tanpa Core (init/28; cogs NULL pada baris OMS). Kolom wrapper tidak berubah.
 -- Row policy efn_insight_scope tetap dipasang pada view efn_insight ini (loop clickhouse-init.sh), bukan pada tabel.
 CREATE OR REPLACE VIEW efn_insight.v_esb_sales_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT sales_date, brand, company_code, branch_id, branch_name, menu_code, menu_name, menu_category,
        menu_category_detail, is_takeaway, qty, gross, discount, net, cogs, trx_count
-FROM efn_dwh.agg_esb_sales_daily;
+FROM efn_dwh.v_esb_sales_daily_fb;
 
 -- KPI Transaksi / rata-rata per transaksi (trx_count unik per cabang-hari; Q-INS2).
 CREATE OR REPLACE VIEW efn_insight.v_esb_sales_branch_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT sales_date, brand, company_code, branch_id, branch_name, trx_count, line_count, qty, gross, discount, net, cogs
-FROM efn_dwh.agg_esb_sales_branch_daily;
+FROM efn_dwh.v_esb_sales_branch_daily_fb;
 
+-- `source` = core | oms (cadangan OMS bila Core gagal untuk hari itu; mdr/net baris oms = ESTIMASI, init/27).
 CREATE OR REPLACE VIEW efn_insight.v_esb_payment_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT sales_date, brand, company_code, branch_id, branch_code, branch_name, payment_type, payment_method,
-       payment_count, amount, mdr, net
-FROM efn_dwh.v_esb_payment_daily;
+       payment_count, amount, mdr, net, source
+FROM efn_dwh.v_esb_payment_daily_fb;
 
 CREATE OR REPLACE VIEW efn_insight.v_esb_flow_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT day, brand, company_code, branch_id, branch_name, product_code, product_name, ck_prod, ck_out, in_ck,
        in_other, store_prod, st_in, st_out, sold
 FROM efn_dwh.agg_esb_flow_daily;
 
--- Sumber = v_esb_menu_mix_agg (badan sama dengan efn_dwh.v_esb_menu_mix, di atas agg_esb_sales_daily; keluaran sama).
+-- Sumber = v_esb_menu_mix_fb (badan sama dengan efn_dwh.v_esb_menu_mix, di atas v_esb_sales_daily_fb; init/28).
 CREATE OR REPLACE VIEW efn_insight.v_esb_menu_mix DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT month, brand, company_code, branch_id, branch_name, menu_category, is_takeaway, qty, net, share_qty, share_net
-FROM efn_dwh.v_esb_menu_mix_agg;
+FROM efn_dwh.v_esb_menu_mix_fb;
 
 -- Sumber = v_esb_data_quality_pt (company_code terisi di setiap baris; cek per brand dipetakan ke PT brand itu).
 CREATE OR REPLACE VIEW efn_insight.v_esb_data_quality DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
@@ -195,17 +219,17 @@ FROM efn_dwh.v_esb_coverage;
 -- tabel agregat (20-esb-aggregates.sql), view toko WAJIB dialihkan bersama (test_insight_fnb_access.py).
 CREATE OR REPLACE VIEW efn_insight.v_esb_store_sales_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT sales_date, brand, company_code, branch_id, branch_name, trx_count, qty, gross, discount, net
-FROM efn_dwh.agg_esb_sales_branch_daily;
+FROM efn_dwh.v_esb_sales_branch_daily_fb;
 
 -- Tanpa trx_count: tidak aditif di grain menu (satu transaksi tiga menu = 3).
 CREATE OR REPLACE VIEW efn_insight.v_esb_store_menu_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT sales_date, brand, company_code, branch_id, menu_code, menu_name, menu_category, qty, gross, discount, net
-FROM efn_dwh.agg_esb_sales_daily;
+FROM efn_dwh.v_esb_sales_daily_fb;
 
 -- Baris branch_id = 0 (branchCode tak dikenal) dibuang: tidak pernah milik cabang mana pun (E7).
 CREATE OR REPLACE VIEW efn_insight.v_esb_store_payment_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT sales_date, brand, company_code, branch_id, branch_name, payment_type, payment_method, payment_count, amount
-FROM efn_dwh.v_esb_payment_daily
+FROM efn_dwh.v_esb_payment_daily_fb
 WHERE branch_id != 0;
 
 -- company_code = PT cabang TUJUAN, branch_id = cabang tujuan (init/21-g52-insight-fnb.sql).
@@ -321,3 +345,36 @@ FROM efn_dwh.v_esb_oms_recon_daily;
 CREATE OR REPLACE VIEW efn_insight.v_esb_oms_freshness DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
 SELECT brand, company_code, branch_id, branch_code, max_sales_ts_out_today, last_finished_at
 FROM efn_dwh.v_esb_oms_freshness;
+
+-- G70 anomali penjualan (kontrak G70 §A.5, init/29-g70-esb-oms-anomaly.sql). Semua kelas BR (eksekutif/Finance = semua
+-- cabang PT dalam scope; kepala toko = cabangnya). summary_gap TANPA kolom pembayaran Core (beda dengan recon_daily PT).
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_date_shift DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, sales_num, bill_num, esb_sales_date,
+       business_date, sales_ts_in, sales_ts_out, visit_purpose_name, grand_total, payment_total
+FROM efn_dwh.v_esb_oms_anom_date_shift;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_retail_sc DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, sales_num, bill_num, sales_ts_in,
+       visit_purpose_name, line_no, line_kind, menu_code, menu_name, menu_category_name, menu_category_detail_name, qty,
+       price, total, vat_value, other_tax_pct, other_tax_on_vat, vat_pct, sc_value, sc_estimated, hidden_tax, tax_on_sc,
+       over_total
+FROM efn_dwh.v_esb_oms_anom_retail_sc;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_summary_gap DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, bills_oms, bills_summary, diff_bills,
+       grand_total_oms, grand_total_summary, diff_grand_total
+FROM efn_dwh.v_esb_oms_anom_summary_gap;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_payment_gap DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, group_sales_num, parent_found, bills,
+       grand_total_sum, payment_total_sum, gap
+FROM efn_dwh.v_esb_oms_anom_payment_gap;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anom_bill_seq_gap DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, sales_date, seq_date, min_seq, max_seq, bills_seen,
+       missing_count, missing_seqs, nonstandard_bills
+FROM efn_dwh.v_esb_oms_anom_bill_seq_gap;
+
+CREATE OR REPLACE VIEW efn_insight.v_esb_oms_anomaly_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, branch_id, branch_code, branch_name, day, kind, severity, items, amount
+FROM efn_dwh.v_esb_oms_anomaly_daily;

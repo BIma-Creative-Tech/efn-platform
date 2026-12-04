@@ -29,7 +29,7 @@ NOW = datetime(2026, 11, 18, 3, 0, tzinfo=UTC)
 
 def params(**kw: object) -> RunParams:
     base: dict = {"brand": "pb", "cutover": CUTOVER, "legacy_days": 400, "sales_line_months": 24,
-                  "segment_max_rows": 15, "blocked": frozenset({"IMD", "CUP"})}  # fmt: skip
+                  "segment_max_rows": 15, "blocked": frozenset({"IMD", "CUP", "OK"})}  # fmt: skip
     base.update(kw)
     return RunParams(**base)
 
@@ -318,7 +318,7 @@ def test_export_refuses_blocked_companies_imd_cup_by_default(
 
         src = OtherSource()
         default_params = RunParams(brand="pb", cutover=CUTOVER, legacy_days=400, sales_line_months=24)
-        assert default_params.blocked == frozenset({"IMD", "CUP"})
+        assert default_params.blocked == frozenset({"IMD", "CUP", "OK"})
         with pytest.raises(GateError, match=code):
             export_history(src, data(src), default_params, ["legacy_flow"], maps, keys, tmp_path, tmp_path)
 

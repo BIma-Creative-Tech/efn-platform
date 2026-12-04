@@ -62,14 +62,21 @@ BILL_COLUMNS = (
     "parent_link_sales_num", "sales_ts_in", "sales_ts_out", "visit_purpose_id", "visit_purpose_name", "pax",
     "subtotal", "discount_total", "menu_discount_total", "promotion_discount", "other_tax_total", "vat_total",
     "voucher_total", "rounding_total", "grand_total", "payment_total", "promotion_id", "promotion_name", "status_id",
-    "status_name", "is_final", "has_member", "_version",
+    "status_name", "is_final", "has_member", "esb_sales_date", "_version",
 )  # fmt: skip
+# G70 (29-g70-esb-oms-anomaly.sql): esb_sales_date (struk), other_tax_* + vat_pct (baris) = kolom ALTER ADD.
 LINE_COLUMNS = (
     "brand", "company_code", "branch_id", "branch_code", "sales_date", "sales_num", "line_no", "parent_line_no",
     "line_kind", "menu_id", "menu_code", "menu_name", "menu_key", "menu_category_name", "menu_category_detail_name",
     "qty", "original_price", "price", "discount_value", "total", "vat_value", "status_id", "status_name",
-    "sales_type", "is_promo", "is_cancelled", "has_packages", "_version",
+    "sales_type", "is_promo", "is_cancelled", "has_packages", "other_tax_pct", "other_tax_value", "other_tax_on_vat",
+    "vat_pct", "_version",
 )  # fmt: skip
+G70_ADDED_COLUMNS = {
+    "fact_esb_oms_bill": ("esb_sales_date",),
+    "fact_esb_oms_bill_line": ("other_tax_pct", "other_tax_value", "other_tax_on_vat", "vat_pct"),
+}
+RETAIL_CATEGORY_COLUMNS = ("brand", "menu_category_name", "_version")
 PAYMENT_COLUMNS = (
     "brand", "company_code", "branch_id", "branch_code", "sales_date", "sales_num", "line_no", "payment_method_id",
     "payment_method_name", "payment_method_type_id", "payment_method_type_name", "bank_name", "payment_amount",
@@ -98,6 +105,7 @@ OMS_TABLES: dict[str, tuple[str, ...]] = {
     "dim_esb_oms_visit_purpose": VISIT_PURPOSE_COLUMNS,
     "dim_esb_oms_payment_method": PAYMENT_METHOD_COLUMNS,
     "dim_esb_oms_menu_fin": MENU_FIN_COLUMNS,
+    "dim_esb_oms_retail_category": RETAIL_CATEGORY_COLUMNS,
 }
 
 CompanyFor = Callable[[int], str]
@@ -197,6 +205,19 @@ def parse_ts(value: Any) -> datetime | None:
     except ValueError:
         return None
     return parsed.replace(tzinfo=WIB)
+
+
+def opt_decimal(value: Any, places: int) -> Decimal | None:
+    """G70: angka opsional -> None bila sumber tidak mengirim nilai (kunci tidak ada / null / ''), mis. `extras[]`
+    yang hanya membawa persen. Teks bukan angka tetap ValueError (parse ketat §33.2)."""
+    if value is None or value == "":
+        return None
+    return to_decimal(value, places)
+
+
+def flag(value: Any) -> int:
+    """0/1 dari '1'/'0'/1/0/true/false (kosong/lainnya -> 0)."""
+    return 1 if text(value).lower() in {"1", "true", "yes", "y"} else 0
 
 
 def is_final_status(status_name: Any) -> int:
@@ -319,6 +340,10 @@ def flatten_lines(key: SliceKey, sales_num: str, menus: Any, out: OmsTables, row
                 int(_filled(item.get("menuPromotionID")) or _filled(item.get("promotionDetailID"))),
                 1 - is_final_status(status_name),
                 int(any(child_kind == "package" for child_kind, _ in children)),
+                to_decimal(item.get("otherTax"), 4),
+                opt_decimal(item.get("otherTaxValue"), 2),
+                flag(item.get("otherTaxOnVat")),
+                to_decimal(item.get("vat"), 4),
                 key.version,
             ]
         )
@@ -390,6 +415,7 @@ def transform_bills(bills: Iterable[OmsBill], key: SliceKey) -> OmsTables:
                 status_name,
                 is_final_status(status_name),
                 bill.has_member,
+                parse_day(row.get("salesDate")),  # G70: tanggal bisnis ESB struk (NULL bila kosong/tak terbaca)
                 key.version,
             ]
         )
@@ -487,6 +513,14 @@ def transform_visit_purposes(
         flag = 1 if str(dine).strip().lower() in {"1", "true", "yes", "y"} else 0
         out.append([brand, company_code, vp_id, text(row.get("visitPurposeName"), 128), flag, version])
     return out
+
+
+def retail_category_rows(brand: str, categories: Iterable[str], version: datetime) -> list[list[Any]]:
+    """G70: snapshot kategori retail satu brand (`dim_esb_oms_retail_category`, view = versi terakhir per brand).
+    Brand tanpa kategori -> satu baris penanda kategori '' agar versi lama (kategori yang dihapus dari konfigurasi)
+    tidak lagi terbaca; view membuang kategori ''."""
+    names = sorted(set(categories))
+    return [[brand, name, version] for name in names] or [[brand, "", version]]
 
 
 def transform_payment_methods(result: Any, brand: str, company_code: str, version: datetime) -> list[list[Any]]:

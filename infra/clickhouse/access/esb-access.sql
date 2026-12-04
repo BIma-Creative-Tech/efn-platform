@@ -110,6 +110,9 @@ GRANT SELECT, INSERT ON efn_dwh.fact_esb_oms_branch_daily TO esb_writer;
 GRANT SELECT, INSERT ON efn_dwh.dim_esb_oms_visit_purpose TO esb_writer;
 GRANT SELECT, INSERT ON efn_dwh.dim_esb_oms_payment_method TO esb_writer;
 GRANT SELECT, INSERT ON efn_dwh.dim_esb_oms_menu_fin TO esb_writer;
+-- G70 (init/29-g70-esb-oms-anomaly.sql): kategori retail per brand (konfigurasi ESB_OMS_RETAIL_CATEGORIES, siklus
+-- master OMS). Kolom baru fakta OMS (ALTER ADD COLUMN) tercakup grant tabel di atas.
+GRANT SELECT, INSERT ON efn_dwh.dim_esb_oms_retail_category TO esb_writer;
 
 -- Analis (opsional, §25.7): view v_esb_* + tabel dasarnya (view INVOKER; v_esb_data_quality membaca extract_run).
 -- Tanpa raw_doc (payload mentah) dan bom_ratio.

@@ -38,7 +38,7 @@ RUN git clone --depth 1 --branch "${MC_TAG}" https://github.com/pgsty/mc.git . \
 FROM alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
 # hadolint ignore=DL3018
 RUN apk add --no-cache ca-certificates \
-    && apk add --no-cache --upgrade musl musl-utils zlib \
+    && apk add --no-cache --upgrade musl musl-utils zlib busybox busybox-binsh ssl_client libcrypto3 libssl3 \
     && addgroup -S -g 1000 minio && adduser -S -D -H -u 1000 -G minio minio \
     && install -d -o minio -g minio -m 0750 /data
 COPY --from=build /out/silo /out/mc /usr/bin/

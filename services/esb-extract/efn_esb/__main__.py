@@ -31,6 +31,8 @@ terpisah (independen dari loop Core). `ESB_OMS_ENABLED=true` dengan `ESB_ENABLED
 - `oms-probe --brand B`: 4 panggilan OMS, cetak JUMLAH cabang/kanal/tipe pembayaran/baris ringkasan H-1 saja.
 - `oms-backfill --brand B --from D --to D [--force]`: hanya di `ESB_BACKFILL_WINDOW`; budget
   `ESB_OMS_BACKFILL_MAX_CALLS`.
+- G70 `oms-reparse --brand B --from D --to D` (docs/04 §34.2): isi ulang mart struk/baris/pembayaran OMS dari raw_doc
+  dengan `_version` baru + checkpoint `oms_sales` baru (terakhir), TANPA login/panggilan ESB; boleh di luar jendela.
 `oms-*` dengan `ESB_OMS_ENABLED=false` -> exit 0 "ESB OMS dinonaktifkan".
 """
 
@@ -126,6 +128,10 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     oms_backfill.add_argument("--from", dest="start", required=True, type=date.fromisoformat)
     oms_backfill.add_argument("--to", dest="end", required=True, type=date.fromisoformat)
     oms_backfill.add_argument("--force", action="store_true", help="tarik ulang slice yang sudah done")
+    oms_reparse = sub.add_parser("oms-reparse", help="G70: isi ulang mart OMS dari raw_doc (tanpa ESB)")
+    oms_reparse.add_argument("--brand", required=True)
+    oms_reparse.add_argument("--from", dest="start", required=True, type=date.fromisoformat)
+    oms_reparse.add_argument("--to", dest="end", required=True, type=date.fromisoformat)
     health = sub.add_parser("health", help="cek file heartbeat")
     health.add_argument("--max-age", type=int, default=int(os.getenv("ESB_HEALTH_MAX_AGE_SECONDS", "7800")))
     return parser.parse_args(argv)
@@ -294,6 +300,27 @@ def _cmd_oms_backfill(settings: EsbSettings, oms: OmsSettings, args: argparse.Na
     run = run_oms_backfill(settings, oms, cfg, client, store, args.start, args.end, stop, force=args.force)
     print(f"oms-backfill brand={cfg.key} status={run.status} slices={run.slices} calls={run.calls} errors={run.errors}")
     return 0 if run.status in ("ok", "window_closed", "limit") else 1
+
+
+def _cmd_oms_reparse(settings: EsbSettings, oms: OmsSettings, args: argparse.Namespace, stop: threading.Event) -> int:
+    """G70 (docs/04 §34.2): tanpa login/panggilan ESB, boleh di luar ESB_BACKFILL_WINDOW. Rentang = aturan backfill
+    (`--to` < hari ini WIB, lain exit 2). Jangan jalankan bersamaan dengan `oms-backfill` brand yang sama, dan hindari
+    hari yang sedang dikoreksi loop OMS (H-1/H-7): raw yang dibaca bisa lebih lama dari tarikan loop."""
+    from efn_esb.oms_runner import run_oms_reparse
+
+    cfg = _oms_brand(settings, oms, args.brand)
+    try:
+        validate_backfill_range(args.start, args.end, wib_today(datetime.now(UTC)))
+    except ValueError as exc:
+        print(f"oms-reparse ditolak: {exc}", file=sys.stderr)
+        return 2
+    run, missing = run_oms_reparse(cfg, _store(os.environ), args.start, args.end, stop)
+    print(f"oms-reparse brand={cfg.key} status={run.status} slices={run.slices} rows={run.rows} errors={run.errors}")
+    if missing:
+        slices = ",".join(f"{day.isoformat()}|{code}" for day, code in missing)
+        print(f"raw_missing slice={slices} -> tarik ulang di jendela malam: oms-backfill --brand {cfg.key} --force "
+              "--from <hari> --to <hari>")  # fmt: skip
+    return 0 if run.status == "ok" else 1
 
 
 def _cmd_backfill(settings: EsbSettings, args: argparse.Namespace, stop: threading.Event) -> int:
@@ -504,13 +531,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_snapshot(settings, args, stop)
     if args.cmd == "retransform":
         return _cmd_retransform(settings, args, stop)
-    if args.cmd in ("oms-probe", "oms-backfill"):
+    if args.cmd in ("oms-probe", "oms-backfill", "oms-reparse"):
         oms = OmsSettings.from_env()
         if not oms.enabled:
             print("ESB OMS dinonaktifkan (ESB_OMS_ENABLED=false); tidak ada panggilan")
             return 0
         if args.cmd == "oms-probe":
             return _cmd_oms_probe(settings, oms, args)
+        if args.cmd == "oms-reparse":
+            return _cmd_oms_reparse(settings, oms, args, stop)
         return _cmd_oms_backfill(settings, oms, args, stop)
     return _cmd_probe(settings, args)
 

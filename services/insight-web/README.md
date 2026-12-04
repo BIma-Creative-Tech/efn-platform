@@ -86,6 +86,16 @@ Data = view `efn_insight.v_esb_*` yang dibangun paket W-A (§32.6/§32.7; kelas 
   Entri `fill-rate` (SMD) tidak diubah definisinya; pola deteksinya kini mengecualikan "Fill rate outlet".
 - Belum dibangun: ekspor CSV untuk tiga halaman (kontrak: `/pnl` hanya exec; lainnya mengikuti C3). Halaman info publik baru `/g68-belum-aktif`.
 
+## Anomali Penjualan (G70, docs/04 §34; ADR-040/041 amandemen G70, Proposed)
+Halaman `/anomalies` ("Anomali Penjualan") di grup F&B (setelah item G68, sebelum Forecast), aktif hanya bila **`INSIGHT_G70_ENABLED=true`** (default `false`; mati -> rewrite ke `/g70-belum-aktif`).
+Sumber = view `efn_insight.v_esb_oms_anom_*` + `v_esb_oms_anomaly_daily` (kelas BR; dibangun efn-data-ai-engineer, kontrak `docs/agent-reports/g70-contract.md` A.5); SQL belum dijalankan terhadap ClickHouse.
+
+- Isi: kartu per jenis (`date_shift`, `retail_sc`, `summary_gap`, `payment_gap`, `bill_seq_gap`) dengan jumlah item + nilai, penjelasan satu kalimat dan tindak lanjut; tabel per cabang-hari; rincian per jenis
+  (param `kind`, bawaan = jenis peringatan pertama yang punya item); ekspor CSV per tabel (`anom-*` di `lib/table-defs.ts`). `bill_seq_gap` ditandai **Info**, bukan peringatan.
+- Gerbang: `lib/g70-access.ts` (proxy.ts lapis 1, `lib/g70-page.ts` lapis 2, row policy kelas BR lapis 3). Beda dari G68: **sesi ber-cabang (kepala toko) boleh**; `lib/g70-page.ts` memotong filter `branch` ke `brs` sesi
+  dan ekspor `anom-*` juga memotongnya. Sesi ber-cabang tidak punya FilterBar global, jadi halaman memuat formulir tanggal sendiri. Eksekutif / Finance (semua sesi ber-kode ESB) melihat semua cabang dalam cakupan PT.
+- Brand `ok` (Oriental Kopi): `lib/brands.ts` (warna baru `--c8`, penanda `emptyCircle`), `lib/claims.ts` (`ESB_CODES`, `ESB_BRANDS`, `BRS_ITEM_RE`, batas `codes` v2 7 -> 12 = `MAX_CODES_V2`; v1 6 -> 7 = `MAX_CODES_V1`, jumlah `ESB_CODES`), regex cabang di `lib/filters.ts`.
+
 ## Filter (URL, divalidasi server; tidak valid -> bawaan + pemberitahuan)
 **Perilaku (21 Nov 2026): filter langsung berlaku**, tanpa tombol Terapkan. Chip brand ("Semua" eksplisit) dan preset tanggal memakai `router.push` seketika;
 tanggal kustom (setelah kedua tanggal sah) dan pilihan ganda cabang/kategori/produk di-debounce 400-500 ms. Rentang tanggal yang dipilih ditulis eksplisit ke URL dan
@@ -110,6 +120,7 @@ Halaman Penjualan juga memakai `sort` (`net|qty|margin`) dan `rank` (`top|bottom
 | `INSIGHT_FNB_PERSONA_ENABLED` | `false`; aktif hanya string persis `true` (G52, §28.15.10). Production `false` sampai pemetaan cabang dimuat + QA/security G52 lulus |
 | `INSIGHT_ACCEPT_EIT2` | `true` (rollout G52); bila diset hanya `true` persis yang menerima `eit2`/`eis2`. Set `false` setelah Odoo 19.0.3.0.0 di semua env |
 | `INSIGHT_G68_ENABLED` | `false`; aktif hanya string persis `true` (G68, §32.8). Mati -> `/pnl`, `/waste`, `/fill-rate` rewrite ke `/g68-belum-aktif` dan item menu tersembunyi. Production `false` sampai QA + security review G68 lulus dan backfill PB selesai |
+| `INSIGHT_G70_ENABLED` | `false`; aktif hanya string persis `true` (G70, §34). Mati -> `/anomalies` rewrite ke `/g70-belum-aktif`, item menu tersembunyi, ekspor `anom-*` 403. Production `false` sampai view anomali + QA + security review lulus |
 | `INSIGHT_PRODPLAN_ENABLED` | `false`; aktif hanya string persis `true` (G66, §30.3). Mati -> `/produksi*` rewrite ke `/pp-belum-aktif` |
 | `PRODPLAN_URL` | `http://127.0.0.1:7443` (sidecar `insight-web-pp-tls`); nilai lain -> modul nonaktif (fail closed) |
 | `PRODPLAN_ASSERT_KEY_FILE` | `/run/secrets/prodplan_assert_key` (hex >= 64, beda dari tiga kunci lain; penanda tangan `ppa2`) |

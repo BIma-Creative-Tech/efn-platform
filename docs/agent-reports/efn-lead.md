@@ -187,3 +187,35 @@ ketidakcocokan dokumen/desain diperbaiki), UAT `docs/testing/UAT_G69_ESB_OMS.md`
 
 **Berikutnya:** merge → deploy ke efn-prod (clickhouse-init + esb-extract, flag override) → backfill PB jendela malam → UAT
 pemilik bisnis; minta static token (Q-OMS1) dan izin beban intraday (Q-OMS2).
+
+## G70 — Brand Oriental Kopi (`ok` / PT `OK`) + Insight Anomali Penjualan (4 Des 2026, branch `feat/g70-oriental-kopi-anomaly`)
+
+**Permintaan pemilik proyek:** tarikan sales Oriental Kopi menunjukkan closing day (EOD) menumpuk dan barang retail terkena
+service charge; minta Insight agar mudah dilihat + deteksi anomali (salah SC dll). Keputusan 4 Des: kode PT `OK` dengan
+nama placeholder; anomali untuk semua brand ber-OMS (pb, imd, ok). Login ESB Core akun Oriental Kopi terverifikasi
+(probe pemilik proyek) → brand normal Core + OMS. Angka/nama akun klien tidak ditulis di repo.
+
+**Kontrak:** `docs/agent-reports/g70-contract.md` → docs/04 §34 (L-279..L-285, Q-OMS4..Q-OMS7), ADR-040 §6d, ADR-041 §3.8
+(`MAX_CODES_V2` = 12).
+
+**Hasil:** kode `OK` di semua lapisan (Odoo `efn_setup_company` 19.0.1.10.0 + pajak PB1/SC, efn_core, efn_insight token,
+efn_esb_identity, efn_legacy_history, ETL, api-gateway, segment-worker, PG CHECK 19, deploy-validate, migrasi saldo
+diblokir `IMD,CUP,OK`); esb-extract kolom baru SC/PB1/tanggal ESB + `ESB_OMS_RETAIL_CATEGORIES` + `oms-reparse`; DDL
+`29-g70-esb-oms-anomaly.sql` (6 view, policy ESB 38); halaman `/anomalies` + 6 ekspor di balik `INSIGHT_G70_ENABLED`
+(compose/deploy default `false`); insight-web `MAX_CODES_V1` = 7.
+
+**Verifikasi (lead, container):** esb-extract ruff + pytest; harness ClickHouse G70 (CH 24.8, semua kasus + row policy BR);
+validasi view terhadap tarikan nyata lokal (retail SC, tanggal bergeser, selisih ringkasan cocok dengan laporan Excel
+pemilik proyek; data tidak disimpan); 7 query halaman `anom_*` dijalankan ke ClickHouse; insight-web vitest 1.399, lint
+0 error, typecheck, build; api-gateway jest; ETL, migrasi (183), segment-worker (130) pytest; `docker compose config`;
+gerbang dependency Odoo 0 terlarang; Odoo `--test-tags efn` (5 modul + dependensi) 402 test, 0 gagal.
+
+**Review:** QA 5 temuan (segment-worker tanpa `OK`, alias SELECT menimpa filter WHERE, test basi, teks batas v1 — diperbaiki;
+prodplan/esb_to_odoo tanpa `ok` = di luar lingkup, dicatat §34.6). Security: tidak memblokir (2 Low: beban view atas
+seluruh histori, gerbang tanpa cek persona — dicatat §34.6, diputuskan sebelum flag production; 4 Info).
+
+**Belum terverifikasi:** data nyata pb/imd setelah `oms-reparse`; beban query di efn-prod; UAT pemilik bisnis.
+
+**Berikutnya:** merge → (dengan persetujuan) deploy efn-prod: build esb-extract + insight-web, Odoo `-u` (renew anon
+volumes), clickhouse-init, secret `esb_core_password_ok`, `ESB_BRANDS`/`ESB_OMS_BRANDS` + `ok`, `oms-backfill ok
+--from 2026-11-26`, `oms-reparse` pb/imd, flag ON di override lokal.

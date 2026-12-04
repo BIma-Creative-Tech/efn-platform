@@ -487,7 +487,8 @@ LIMIT 5000`,
     sumIf(payment_count, sales_date >= {from:Date})         AS count_cur,
     sumIf(payment_count, sales_date <= {prev_to:Date})      AS count_prev,
     toFloat64(sumIf(mdr, sales_date >= {from:Date}))        AS mdr_cur,
-    toFloat64(sumIf(mdr, sales_date <= {prev_to:Date}))     AS mdr_prev
+    toFloat64(sumIf(mdr, sales_date <= {prev_to:Date}))     AS mdr_prev,
+    arraySort(groupUniqArrayIf(toString(sales_date), source = 'oms' AND sales_date >= {from:Date})) AS oms_days
 FROM efn_insight.v_esb_payment_daily
 WHERE ${SALES_RANGE_PREV}
   AND ${PT}
@@ -961,6 +962,100 @@ WHERE sales_date = {ref_day:Date}
   AND ${PT}
   AND ${BR}
 LIMIT 500`,
+  },
+
+  // ---------- G70 (docs/04 §34): Anomali Penjualan (/anomalies; brand dengan data OMS; view kelas BR `v_esb_oms_anom_*`) ----------
+  // Kontrak view = docs/04 §34 + infra/clickhouse/init/29-g70-esb-oms-anomaly.sql. Alias kolom dipertahankan agar cocok dengan
+  // lib/table-defs.ts (mis. retail_sc.sales_date → esb_sales_date, payment_gap.group_sales_num → parent_sales_num).
+  anom_summary: {
+    // Ringkasan per kind pada rentang tanggal: jumlah item dan nilai. bill_seq_gap = info (severity), bukan peringatan.
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT kind, severity, toFloat64(sum(items)) AS items_sum, toFloat64(sum(amount)) AS amount_sum
+FROM efn_insight.v_esb_oms_anomaly_daily
+WHERE ${DAY_RANGE}
+  AND ${PT}
+  AND ${BR}
+GROUP BY kind, severity
+ORDER BY kind
+LIMIT 20`,
+  },
+  anom_branch_day: {
+    // Satu baris per cabang-hari-kind (ringkasan view harian); tabel utama halaman.
+    params: ['from', 'to', 'pt', 'branch'],
+    // QA G70: alias bukan `day` (alias String menimpa kolom Date di WHERE ClickHouse).
+    sql: `SELECT brand, company_code, branch_id, branch_name, toString(day) AS day_str, kind, severity,
+       toFloat64(items) AS items, toFloat64(amount) AS amount
+FROM efn_insight.v_esb_oms_anomaly_daily
+WHERE ${DAY_RANGE}
+  AND ${PT}
+  AND ${BR}
+ORDER BY day DESC, branch_name, kind
+LIMIT 3000`,
+  },
+  anom_date_shift: {
+    // Struk final yang salesDate ESB-nya beda dari hari bisnis (sales_ts_in - 4 jam). Rentang = hari bisnis.
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, sales_num, bill_num,
+       toString(esb_sales_date) AS esb_sales_date_str, toString(business_date) AS business_date_str,
+       toString(toTimeZone(sales_ts_in, 'Asia/Jakarta')) AS ts_in, toString(toTimeZone(sales_ts_out, 'Asia/Jakarta')) AS ts_out,
+       visit_purpose_name, toFloat64(grand_total) AS grand_total, toFloat64(payment_total) AS payment_total
+FROM efn_insight.v_esb_oms_anom_date_shift
+WHERE business_date BETWEEN {from:Date} AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+ORDER BY business_date DESC, branch_name, bill_num
+LIMIT 5000`,
+  },
+  anom_retail_sc: {
+    // Baris retail (kategori retail brand) yang terkena service charge. Rentang = salesDate ESB (sama dengan ringkasan harian).
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, sales_num, bill_num, toString(sales_date) AS esb_sales_date, line_no,
+       menu_code, menu_name, menu_category_name, toFloat64(qty) AS qty, toFloat64(price) AS price,
+       toFloat64(other_tax_pct) AS other_tax_pct, toFloat64(sc_value) AS sc_value, sc_estimated,
+       toFloat64(tax_on_sc) AS tax_on_sc, toFloat64(over_total) AS over_total
+FROM efn_insight.v_esb_oms_anom_retail_sc
+WHERE sales_date BETWEEN {from:Date} AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+ORDER BY sales_date DESC, branch_name, bill_num, line_no
+LIMIT 5000`,
+  },
+  anom_summary_gap: {
+    // Selisih jumlah struk / grand total OMS vs ringkasan ESB per cabang-hari (turunan v_esb_oms_recon_daily).
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, toString(sales_date) AS sales_date_str,
+       toFloat64(bills_oms) AS bills_oms, toFloat64(bills_summary) AS bills_summary,
+       toFloat64(grand_total_oms) AS grand_total_oms, toFloat64(grand_total_summary) AS grand_total_summary
+FROM efn_insight.v_esb_oms_anom_summary_gap
+WHERE sales_date BETWEEN {from:Date} AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+ORDER BY sales_date DESC, branch_name
+LIMIT 5000`,
+  },
+  anom_payment_gap: {
+    // Grup pembayaran (induk + anak parentLinkSalesNum) yang total tagihan dan pembayarannya tidak sama.
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, toString(sales_date) AS sales_date_str, group_sales_num AS parent_sales_num,
+       toFloat64(bills) AS bills_n, toFloat64(grand_total_sum) AS grand_total, toFloat64(payment_total_sum) AS payment_total
+FROM efn_insight.v_esb_oms_anom_payment_gap
+WHERE sales_date BETWEEN {from:Date} AND {to:Date}
+  AND ${PT}
+  AND ${BR}
+ORDER BY sales_date DESC, branch_name, group_sales_num
+LIMIT 5000`,
+  },
+  anom_bill_seq_gap: {
+    // Info: nomor urut struk yang hilang. Dibaca dari ringkasan harian (satu baris per cabang-hari; items = jumlah nomor hilang).
+    params: ['from', 'to', 'pt', 'branch'],
+    sql: `SELECT brand, company_code, branch_id, branch_name, toString(day) AS day_str, toFloat64(items) AS items
+FROM efn_insight.v_esb_oms_anomaly_daily
+WHERE kind = 'bill_seq_gap'
+  AND ${DAY_RANGE}
+  AND ${PT}
+  AND ${BR}
+ORDER BY day DESC, branch_name
+LIMIT 5000`,
   },
 
   // ---------- G52: Marketing F&B (/fnb/marketing) ----------

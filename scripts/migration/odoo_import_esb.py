@@ -27,7 +27,7 @@ Mode totals (tanpa bundel, tanpa tulis; untuk `reconcile --final`):
 Env overlay `infra/compose/docker-compose.migration.yml`: `EFN_MIG_BUNDLE_KEY_FILE` (secret `migration_bundle_key`),
 `EFN_MIG_EXCHANGE_DIR` (=/mnt/efn-mig), `EFN_MIG_CODE_DIR` (=/opt/efn-migration; `efn_mig` resmi bila ada, selain itu
 salinan terkendali di modul), `EFN_MIG_USER_LOGIN` (default `efn_migration`), `APP_ENV`, `EFN_MIG_SALDO_BLOCKED`
-(default `IMD,CUP`), `EFN_MIG_MAX_BUNDLE_BYTES` (default 1 GiB; bundel lebih besar ditolak SEBELUM dibaca).
+(default `IMD,CUP,OK`), `EFN_MIG_MAX_BUNDLE_BYTES` (default 1 GiB; bundel lebih besar ditolak SEBELUM dibaca).
 
 Keluaran: `<run_id>.result.efnmig` (run nyata) / `<run_id>.dryrun.result.efnmig` (dry-run) di direktori pertukaran,
 ditulis O_CREAT|O_EXCL|O_NOFOLLOW mode 0600 lalu rename atomik (SEC-202), + satu baris `EFN_RESULT <json ringkas, tanpa
@@ -192,7 +192,7 @@ def _main(env):
                 raise _ArgError("berkas validasi bukan objek JSON")
         brand = str(bundle.manifest["brand"])
         targets = frozenset(companies) if companies is not None else imp.default_targets(brand)
-        blocked = os.environ.get("EFN_MIG_SALDO_BLOCKED", "IMD,CUP")
+        blocked = os.environ.get("EFN_MIG_SALDO_BLOCKED", "IMD,CUP,OK")
         opts = imp.Options(
             companies=targets,
             dry_run=dry_run,

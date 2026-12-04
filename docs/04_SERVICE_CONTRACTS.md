@@ -897,6 +897,7 @@ Dasar: keputusan pemilik proyek 18 Okt (`docs/decisions/README.md` 18-1..18-42),
 | PT Wetzel's Pretzels (**G24, §16**) | **`WTZ`** | `company_wtz` (baru) | fnb | PB1 + SC | `WTZ` (nonaktif, L-93) |
 | PT Im Donut (**G43, §27.1**, placeholder Q-ESB5) | **`IMD`** | `company_imd` (baru) | fnb | PB1 + SC | — |
 | PT Curry Up (**G43, §27.1**, placeholder Q-ESB5) | **`CUP`** | `company_cup` (baru) | fnb | PB1 + SC | — |
+| PT Oriental Kopi (**G70, §34.1**, placeholder Q-OMS4) | **`OK`** | `company_ok` (baru) | fnb | PB1 + SC; barang kemasan/merchandise PPN (Q-OMS4) | — |
 | FARM | `FARM` | `company_farm` (tetap) | farm | ⚠ Q-AD1-2 (placeholder tanpa PPN keluaran) | — |
 
 - Semua company **root** (bukan cabang; hierarki Odoo tidak bisa diubah setelah dibuat). Struktur dikunci sebelum DB produksi dibuat.
@@ -2433,6 +2434,7 @@ bawah = agregat, tanpa data penjualan klien).
 | `bacha` | Bacha Coffee | `ESB_USER_BACHA` | `esb_core_password_bacha` | `BCF` default; per cabang `BCR` lewat `ESB_BRANCH_COMPANY_OVERRIDES` (Q-ESB3) |
 | `imd` | Im Donut | `ESB_USER_IMD` | `esb_core_password_imd` | `IMD` (**belum ada di Odoo**, dibuat G43; Q-ESB5) |
 | `cup` | Curry Up | `ESB_USER_CUP` | `esb_core_password_cup` | `CUP` (**belum ada di Odoo**, dibuat G43; Q-ESB5) |
+| `ok` | Oriental Kopi (**G70, §34.1**, ADR-040 §6d) | `ESB_USER_OK` | `esb_core_password_ok` | `OK` (PT placeholder, dibuat G70; Q-OMS4). Login Core + OMS Basic terverifikasi pemilik proyek 4 Des 2026 |
 
 - Satu brand = satu user API ESB. Nama user = env non-rahasia (diisi di `.env` host, tidak di repo); password hanya dari
   `/run/secrets/esb_core_password_<brand>` (diisi manual pemilik, **tidak di-generate**). Secret lama
@@ -2445,11 +2447,12 @@ bawah = agregat, tanpa data penjualan klien).
 |---|---|---|
 | `ESB_ENABLED` | `false` | `false` → proses idle (tidak login, tidak memanggil API, tidak menulis ClickHouse); `run` tidur, CLI lain exit 0 dengan pesan "ESB dinonaktifkan" |
 | `ESB_BASE_URL` | `https://services.esb.co.id/core` | Wajib `https`, host persis `services.esb.co.id`, port 443, tanpa kredensial/query; lain → tidak start |
-| `ESB_BRANDS` | (kosong) | Brand aktif, dipisah koma, subset `pb,wtz,bacha,imd,cup` |
-| `ESB_USER_<BRAND>` / `ESB_PASSWORD_<BRAND>_FILE` | — / `/run/secrets/esb_core_password_<brand>` | Wajib untuk setiap brand aktif; kosong/placeholder → brand itu gagal start (fail closed) |
-| `ESB_BRANCH_COMPANY_OVERRIDES` | (kosong) | `brand:branchID=KODE` dipisah koma, mis. `bacha:12=BCR,bacha:15=BCR`; KODE ∈ §12.1 + `IMD`,`CUP` |
-| `ESB_CK_BRANCHES` | `pb:4\|38` | Cabang dapur pusat per brand (`brand:id\|id`, dipisah koma); Q-ESB8 untuk brand lain |
-| `ESB_COMPANY_<BRAND>` | `PB`/`WTZ`/`BCF`/`IMD`/`CUP` | PT default per brand (jarang diubah) |
+| `ESB_BRANDS` | (kosong) | Brand aktif, dipisah koma, subset `pb,wtz,bacha,imd,cup,ok` (`ok` sejak G70) |
+| `ESB_USER_<BRAND>` / `ESB_PASSWORD_<BRAND>_FILE` | — / `/run/secrets/esb_core_password_<brand>` | Wajib untuk setiap brand aktif; kosong/placeholder → brand itu gagal start (fail closed). G70: `ESB_USER_OK` (nama user **tidak** ditulis di repo, SEC-180) / `ESB_PASSWORD_OK_FILE=/run/secrets/esb_core_password_ok` (`scripts/secrets.list` `host:disabled`, diisi manual) |
+| `ESB_BRANCH_COMPANY_OVERRIDES` | (kosong) | `brand:branchID=KODE` dipisah koma, mis. `bacha:12=BCR,bacha:15=BCR`; KODE ∈ §12.1 + `IMD`,`CUP`,`OK` |
+| `ESB_CK_BRANCHES` | `pb:4\|38` | Cabang dapur pusat per brand (`brand:id\|id`, dipisah koma); Q-ESB8 untuk brand lain (`ok` tanpa CK default, G70) |
+| `ESB_COMPANY_<BRAND>` | `PB`/`WTZ`/`BCF`/`IMD`/`CUP`/`OK` | PT default per brand (jarang diubah); `ESB_COMPANY_OK` default `OK` |
+| `ESB_OMS_RETAIL_CATEGORIES` | `ok:MERCHANDISE\|PACKAGING` | (G70, §34.2) Kategori menu OMS yang diperlakukan sebagai barang retail per brand, untuk anomali `retail_sc` |
 | `ESB_NON_STORE_BRANCHES` | (kosong) | Cabang non-toko tambahan (format sama `ESB_CK_BRANCHES`); `is_store=0` juga untuk CK, gudang, head office (dari nama) |
 | `ESB_RATE_PER_SEC` / `ESB_WORKERS` / `ESB_MAX_RETRIES` | `2.0` / `4` / `5` | Token bucket **per brand per proses** (bukan global); paralel per brand; retry |
 | `ESB_MAX_CALLS_PER_RUN` | `20000` | Batas panggilan satu siklus `run` per brand; tercapai → berhenti rapi, `extract_run.status='limit'` |
@@ -3163,14 +3166,14 @@ berjalan setelah freeze; karena ganti-per-irisan (§27.8a), pengulangan tidak me
 Env `esb-migrate`: `CH_HOST`=`clickhouse`, `CH_PORT`=`8443`, `CH_USER`=`efn_mig`,
 `CH_PASSWORD_FILE`=`/run/secrets/clickhouse_password_mig`, `CH_SECURE`=`true`, `CH_CA_FILE`=`/run/secrets/efn_ca_crt`,
 `MIG_BUNDLE_KEY_FILE`=`/run/secrets/migration_bundle_key`, `MIG_WORKDIR`=`/work` (tmpfs), `MIG_OUT_DIR`=`/out` (volume di
-disk terenkripsi), `APP_ENV`, `EFN_MIG_SALDO_BLOCKED`=`IMD,CUP`, `EFN_MIG_LEGACY_DAYS`=`400` (1..730, di luar → error),
+disk terenkripsi), `APP_ENV`, `EFN_MIG_SALDO_BLOCKED`=`IMD,CUP,OK`, `EFN_MIG_LEGACY_DAYS`=`400` (1..730, di luar → error),
 **(v19.1)** `EFN_MIG_SALES_LINE_MONTHS`=`24` (0..24, di luar → error; nilai efektif sisi Odoo = parameter §27.9),
 `EFN_MIG_SEGMENT_MAX_ROWS`=`500000` (segmen histori > batas → dipecah per gudang, §27.3a),
 `EFN_ALLOW_PLAINTEXT`=`false` (production menolak). `tmpfs /work` ≥ 768 MB (segmen histori terbesar terdekompresi +
 tar). **Sisi Odoo** (overlay `docker-compose.migration.yml`, container `odoo`): `EFN_MIG_BUNDLE_KEY_FILE`=
 `/run/secrets/migration_bundle_key`, `EFN_MIG_EXCHANGE_DIR`=`/mnt/efn-mig` (baca bundel + validasi, tulis hasil 0600),
 `EFN_MIG_CODE_DIR`=`/opt/efn-migration` (`efn_mig` resmi; fallback salinan terkendali di modul), `EFN_MIG_USER_LOGIN`=
-`efn_migration`; `APP_ENV` dan `EFN_MIG_SALDO_BLOCKED` (default `IMD,CUP`) dibaca importer dari env container. Gerbang
+`efn_migration`; `APP_ENV` dan `EFN_MIG_SALDO_BLOCKED` (default `IMD,CUP,OK`; OK sejak G70) dibaca importer dari env container. Gerbang
 `--confirm-brand` **fail closed**: `APP_ENV` kosong/tidak dikenal = production; hanya `dev|development|local|test|ci|
 staging|stg` yang non-production. (`esb-migrate` memakai daftar sendiri `dev|development|local|test|ci`: `staging`
 diperlakukan production = wajib `*_FILE` secret + TLS.)
@@ -3307,7 +3310,7 @@ user migrasi):
   memakai nomor dokumen; nomor jurnal valuasi otomatis dari `stock` saat apply quant **[B]** (uji).
 - Gerbang `import` (exit 4 bila gagal): (1) laporan validator untuk `manifest` yang sama (SHA-256 cocok) dengan
   `errors = 0`; (2) langkah `stock`/`opening`/`history`/`cutover-param` ditolak untuk company di
-  `EFN_MIG_SALDO_BLOCKED` (default `IMD,CUP` sampai Q-ESB5); (3) `APP_ENV=production` dan bukan dry-run → wajib
+  `EFN_MIG_SALDO_BLOCKED` (default `IMD,CUP,OK` sampai Q-ESB5; OK sejak G70); (3) `APP_ENV=production` dan bukan dry-run → wajib
   argumen `--confirm-brand <brand>` sama dengan manifest **dan** ADR-042 berstatus Accepted (dicek manusia di runbook,
   bukan kode; **terpenuhi 18 Nov 2026**); "production" = `APP_ENV` kosong/tidak dikenal (fail closed, §27.2); (4) langkah `cutover` dan grup `history` butuh `cutover_date` di manifest;
   **(v19.1)** (5) segmen histori: `segment.month` < bulan `cutover_date`, atau = bulan cutover dengan hari < cutover;
@@ -7773,6 +7776,10 @@ nama), loop OMS di `run` bila `ESB_OMS_ENABLED=true`, `python -m efn_esb oms-bac
 --to YYYY-MM-DD [--force]` (hanya di `ESB_BACKFILL_WINDOW` 22:00–05:00 WIB, hari terbaru dulu, resumable; jangan
 bersamaan dengan backfill Core brand yang sama).
 
+**G70 (§34.2):** env baru `ESB_OMS_RETAIL_CATEGORIES` dan perintah `oms-reparse` (isi ulang mart dari `raw_doc`, tanpa
+API) ada di §34.2; `ESB_OMS_BRANDS` tetap default `pb` (efn-prod: override lokal `pb,imd,ok` setelah persetujuan
+pemilik proyek).
+
 ### 33.4 Slice, idempotensi, paginasi
 - **Slice** `(brand, entity='oms_sales', scope_key=branchCode, day=sales_date)`; `oms_branch_daily` slice
   `(brand, 'oms_branch_daily', '*', day)`. Pola versi §25.4: urutan tulis `raw_doc` → mart → `extract_checkpoint`
@@ -7834,11 +7841,52 @@ Insight):
 DDL `infra/clickhouse/init/26-g69-esb-oms.sql` menang bila tabel di atas berbeda. Semua view Insight kelas BR kecuali
 `v_esb_oms_recon_daily` (kelas PT).
 
+**G70 (§34.3–§34.4):** kolom tambahan `fact_esb_oms_bill.esb_sales_date` dan `fact_esb_oms_bill_line.other_tax_pct`,
+`other_tax_value`, `other_tax_on_vat`, `vat_pct` (DDL `29-g70-esb-oms-anomaly.sql`), dimensi
+`dim_esb_oms_retail_category`, dan 6 view anomali `v_esb_oms_anom_*` / `v_esb_oms_anomaly_daily` (kelas BR) ada di §34.
+Tabel dan view G69 di atas tidak berubah.
+
 Akses: writer = user ClickHouse `efn_esb` / role `esb_writer` (`SELECT, INSERT` per tabel baru, tanpa DDL/ALTER/DROP/
 TRUNCATE — pola SEC-AG-01). `efn_insight`: wrapper/view + row policy `efn_insight_scope` per `company_code` (dan kelas
 cabang bila view memuat `branch_code`, pola §28.15) lewat `insight-esb-policy.sh` / `insight-access.sql`
 (`ESB_POLICY_VIEWS`, `ESB_POLICY_EXPECTED` naik sesuai jumlah view). `metabase_reader`, text2sql, forecast: **tidak**
 diberi akses di G69. `raw_doc` OMS tidak pernah di-grant ke pembaca mana pun.
+
+### 33.5a Cadangan pembayaran OMS (`init/27-esb-payment-oms-fallback.sql`, 26 Nov 2026)
+
+`/report/sales-payment-summary` ESB Core bisa HTTP 500 permanen untuk hari tertentu (PB 17/18/22/25 Nov 2026: timeout
+server ESB ±33 dtk, `branchID` diabaikan sehingga tidak bisa dipecah). View `efn_dwh.v_esb_payment_daily_fb` =
+`v_esb_payment_daily` (Core, `source='core'`) + untuk (brand, hari) **tanpa** baris Core dan **sebelum** hari berjalan
+WIB: Σ `fact_esb_oms_bill_payment` per cabang × tipe × metode dari struk `is_final = 1` ber-checkpoint (`source='oms'`).
+Core menang otomatis begitu berhasil ditarik. `mdr` baris OMS = **estimasi** (tarif Σmdr/Σamount Core per brand × PT × metode,
+60 hari terakhir; 0 bila tak ada), `net = amount − mdr`. Uji 21 Nov PB: tipe/metode/jumlah/nominal OMS = Core persis;
+OMS tidak memuat baris `OTHER COST` (FOC/WASTE).
+Pembaca: hanya `efn_insight_definer` (wrapper `efn_insight.v_esb_payment_daily` + kolom `source`, dan
+`v_esb_store_payment_daily` tanpa mdr/net). `efn_dwh.v_esb_payment_daily` (Metabase, `mig_rw`) tetap Core murni.
+Definer mendapat `SELECT` pada `fact_esb_oms_bill_payment` (tipe/metode/jumlah saja; kartu/rekening dibuang sebelum
+mart, §33.6); tabel ini tidak pernah dibungkus view `efn_insight`. Insight `/payments` menampilkan catatan hari OMS.
+
+#### 33.5b Cadangan penjualan dari OMS (30 Nov 2026, `init/28-esb-sales-oms-fallback.sql`; ADR-040 Proposed)
+
+Pemicu: akun ESB Im Donut (`imd`) mendapat HTTP 403 di `/report/sales-menu-cogs(-detail)`, sehingga entitas `sales`
+Core tidak pernah masuk dan halaman penjualan Insight IMD kosong, padahal OMS IMD berjalan.
+
+- Aturan: untuk (brand, hari) **tanpa** baris di `agg_esb_sales_branch_daily` (Core), Insight memakai baris OMS (struk
+  `is_final = 1`, baris `is_cancelled = 0`, irisan `oms_sales` terakhir). Hari berjalan (WIB) tidak memakai cadangan.
+  Begitu Core masuk dan `refresh-aggregates` berjalan, baris OMS untuk hari itu hilang sendiri (Core menang).
+- Pemetaan: `gross` = Σ `price × qty`; `discount` = `discount_total` struk, dialokasikan proporsional ke baris;
+  `trx_count` = struk unik; `net` = `gross − discount`. Diuji pada PB 19–28 Nov 2026: transaksi, gross, dan diskon
+  sama dengan Core (selisih pembulatan ≤ Rp 0,11/hari). `qty` OMS sedikit lebih kecil karena baris FOC/WASTE Core
+  tidak ada di OMS.
+- **HPP tidak tersedia di OMS:** `cogs` baris cadangan = `NULL` (bukan 0), sehingga margin dan HPP% brand-hari
+  cadangan tampil kosong, bukan 100 %.
+- Kategori menu diambil dari `dim_esb_menu`. Bila kode menu OMS tidak ada di master, dipakai kategori yang dibawa
+  struk OMS.
+- View: `efn_dwh.v_esb_oms_sales_line_fb` (grain baris), `v_esb_sales_daily_fb`, `v_esb_sales_branch_daily_fb`
+  (kolom = tabel agregat + `source` = `core` | `oms`), dan `v_esb_menu_mix_fb`. Wrapper `efn_insight.v_esb_sales_daily`,
+  `v_esb_sales_branch_daily`, `v_esb_store_sales_daily`, `v_esb_store_menu_daily`, dan `v_esb_menu_mix` membaca view
+  ini dengan kolom yang tidak berubah. Tabel `agg_esb_*` dan view `efn_dwh.v_esb_sales_*` (text2sql, forecast,
+  migrasi, Metabase, margin bahan G67) tetap bersumber Core murni.
 
 ### 33.6 PDP / PCI
 Dibuang **sebelum** `efn_esb.raw_doc` dan mart, di semua tingkat sarang (`salesPayments[]`, `salesMenus[]`,
@@ -7872,6 +7920,7 @@ Dibuang **sebelum** `efn_esb.raw_doc` dan mart, di semua tingkat sarang (`salesP
 
 - Kedua bagian **tersembunyi rapi** (tanpa error, tanpa kartu kosong) bila view kosong atau OMS belum aktif untuk PT
   itu. Akses dan filter mengikuti persona/cakupan cabang yang sudah ada (§28.15); tidak ada peran/token baru.
+- **G70:** halaman baru `/anomalies` ("Anomali Penjualan", flag `INSIGHT_G70_ENABLED`) membaca view anomali OMS — §34.6.
 
 ### 33.8 Test wajib
 1. **Allowlist**: hanya 5 kombinasi `POST` + path §33.2 yang lolos; GET/PUT/DELETE pada path yang sama, `push/*`,
@@ -7891,6 +7940,9 @@ Dibuang **sebelum** `efn_esb.raw_doc` dan mart, di semua tingkat sarang (`salesP
 7. **Log/secret**: header `Authorization` dan password tidak muncul di log/exception (uji tangkap log).
 8. **Akses ClickHouse**: `efn_insight` hanya melihat `company_code` (dan cabang) dalam cakupannya; tanpa akses `raw_doc`.
 
+Test wajib G70 (kolom baru, `oms-reparse`, aturan anomali, row policy view anomali, brand `ok`) ada di §34.9; test 1–8 di
+atas tetap hijau tanpa perubahan perilaku.
+
 ### 33.9 Pertanyaan terbuka
 - **Q-OMS1** (IT klien / PIC ESB) Token statis `core-api.esb.co.id` untuk material usage & member: diberikan, untuk
   siapa, dengan hak apa? **Di luar G69**; member tetap tidak ditarik tanpa DPO (Q-ESB19).
@@ -7898,3 +7950,206 @@ Dibuang **sebelum** `efn_esb.raw_doc` dan mart, di semua tingkat sarang (`salesP
   ±5.800–9.800 panggilan/hari untuk PB ±21 toko, 2 req/dtk; ADR-040 §6c.6). Bila ditolak: harian saja (±370
   panggilan/hari) atau interval lebih jarang. Sampai dijawab, production `ESB_OMS_ENABLED=false`.
 - **Q-OMS3** (DPO/Finance) Retensi data struk: usul raw 36 bulan, mart 10 tahun (sama G41, L-109).
+
+## 34. G70 — Insight Anomali Penjualan (ESB OMS) + brand Oriental Kopi (`ok` / PT `OK`)
+
+> **Ringkasan manajemen.** Oriental Kopi masuk gudang data ESB sebagai brand keenam (PT sementara berkode `OK`). Insight
+> mendapat halaman **Anomali Penjualan** untuk semua brand yang data struk OMS-nya ditarik (PB, Im Donut, Oriental Kopi):
+> struk yang tercatat di tanggal lain, service charge pada barang retail, selisih ringkasan cabang, selisih pembayaran
+> gabungan, dan lubang nomor struk. Setiap temuan adalah **indikasi untuk diperiksa**, bukan vonis. Biaya ±10–15
+> hari-engineer, Rp0 lisensi; flag mati default; deploy efn-prod hanya dengan persetujuan eksplisit pemilik proyek.
+
+Status: **kontrak G70, 4 Des 2026, belum dibangun.** Dasar: ADR-040 §6d dan ADR-041 §3.8 (amandemen, Proposed);
+keputusan pemilik proyek K-G70-1..4 (kontrak lead `docs/agent-reports/g70-contract.md`). Pemilik: `services/esb-extract`
++ `infra/clickhouse` (data-AI engineer), kode PT `OK` di Odoo (odoo-functional → odoo-engineer), lapisan non-Odoo
+(lead/BFF), `services/insight-web` (frontend), compose/secret (devsecops), QA. Repo publik: fixture dan contoh
+**sintetis saja** — tidak ada angka penjualan, nama cabang, nomor struk nyata, atau username ESB di kode, test, dokumen,
+maupun PR. Penanda **[B]** = belum terverifikasi dari sumber primer (spec vendor); **[T-n]** = butir yang ditandai
+architect untuk keputusan efn-lead (laporan `docs/agent-reports/efn-architect.md` §G70); sampai diputuskan, engineer
+mengikuti bunyi butir ini.
+
+### 34.1 Brand `ok` dan kode PT `OK`
+| Lapisan | Kontrak |
+|---|---|
+| esb-extract | `KNOWN_BRANDS` + `ok`; `DEFAULT_COMPANY` `ok → OK`; `ALLOWED_COMPANY_CODES` + `OK`; tanpa CK default. Env §25.2 (`ESB_USER_OK`, `ESB_PASSWORD_OK_FILE`, `ESB_COMPANY_OK`); compose, `.env.example` (nilai kosong), `scripts/secrets.list` (`esb_core_password_ok` `host:disabled`). Login Core + OMS Basic terverifikasi 4 Des 2026 (§25.1). |
+| Odoo | `res.company` placeholder "PT Oriental Kopi (placeholder)" di `efn_setup_company` (data XML + migrasi + pajak minimal, pola IMD/CUP §27.1), xmlid `efn_setup_company.company_ok`, `efn_brand_code = 'OK'`, `business_type` fnb, root, tanpa NPWP. Selection `efn_core`, `efn_insight` (`ESB_CODES`, `ESB_BRANDS`, `BRAND_COMPANY_CODES`, `_BRS_RE`), `ESB_BRAND_SELECTION` di `efn_insight_esb_branch` + `efn_esb_identity`, `efn_legacy_history`. |
+| Lain | ETL entities + `08-g20-entities.sql` (11 entitas, 110 pasangan berarah), allowlist `22-g53`, api-gateway loyalty/metrics (`COMPANY_CODES`), insight-web `lib/claims.ts`, Postgres CHECK `company_code` lewat migrasi baru (pola §27.1 `18-platform-g43.sql`, daftar WAJIB `scripts/deploy.sh`), `deploy-validate`, pemetaan migrasi. Semua dikunci `scripts/migration/tests/test_company_codes_layers.py`. |
+| Token Insight | `MAX_CODES_V2` 7 → **12** di Odoo dan insight-web (ADR-041 §3.8); format v1/v2/v3 tidak berubah. |
+| Regex brand | Semua regex daftar brand ESB ikut `ok`: row policy `brs` di `infra/clickhouse/access/insight-esb-policy.sh` (+ test `test_insight_fnb_access.py`), insight-web `lib/filters.ts` (`BRANCH_RE`, `PRODUCT_RE`), `lib/fnb-store.ts` (`STORE_BRANCH_RE`), `lib/g68-vm.ts` (`SUPPLIER_RE`), Odoo `_BRS_RE`. |
+| Tanpa | Kanal online, QR meja, reservasi, faktur §13.5, semantic layer text2sql, akses Metabase. |
+
+### 34.2 esb-extract: env, kategori retail, `oms-reparse`
+| Env | Default | Arti |
+|---|---|---|
+| `ESB_OMS_RETAIL_CATEGORIES` | `ok:MERCHANDISE\|PACKAGING` | Format `brand:KAT\|KAT,brand:KAT`. Brand ∈ `KNOWN_BRANDS` (lain → tidak start); nama kategori cocok `^[A-Z0-9 &/._-]{1,64}$` (lain → tidak start); brand ganda → tidak start; brand tanpa entri = tanpa kategori retail. Pembanding di view = `upper(trim(menu_category_name))` **[T-6]**. |
+
+- **Dimensi** `efn_dwh.dim_esb_oms_retail_category (brand LowCardinality(String), menu_category_name String,
+  _version DateTime64(3,'UTC'), _loaded_at DEFAULT now64(3))`, `ReplacingMergeTree(_version)`, `ORDER BY (brand,
+  menu_category_name)`, `storage_policy='encrypted'`. Ditulis runner OMS **tiap siklus master** (sekali/hari, bersama
+  `dim_esb_oms_visit_purpose`) untuk setiap brand di `ESB_OMS_BRANDS`, satu `_version` per siklus. View hanya membaca
+  baris dengan `_version = max(_version)` per brand (kategori yang dihapus dari env tidak lagi berlaku). Brand OMS tanpa
+  kategori menulis satu baris penanda `menu_category_name = ''` agar versi terbaru tetap ada **[T-6]**.
+- **Transform** (`oms_transform.py`) mengisi kolom §34.3: `esb_sales_date` = `parse_day(salesDate)` (NULL bila
+  kosong/tak terbaca); baris `salesMenus[]`: `other_tax_pct` = `otherTax`, `other_tax_value` = `otherTaxValue` (NULL
+  bila kunci tidak ada/kosong — termasuk `extras[]`/`packages[]` yang hanya membawa persen), `other_tax_on_vat` =
+  `otherTaxOnVat` (0/1; lain → 0), `vat_pct` = `vat`. Parse ketat §33.2 (angka rusak = slice gagal). `line_no` dan kunci
+  urut §33.4 **tidak** berubah.
+- **`python -m efn_esb oms-reparse --brand B --from YYYY-MM-DD --to YYYY-MM-DD`**: tanpa login, tanpa panggilan ESB.
+  Per (hari, cabang): baca `efn_esb.raw_doc FINAL` (`endpoint='oms_sales_head'`, `doc_key='<hari>|<branchCode>'`) →
+  transform ulang → tulis `fact_esb_oms_bill`/`_bill_line`/`_bill_payment` dengan `_version` baru → **tulis checkpoint
+  `oms_sales` baru** (`status='done'`, `finished_at` = `_version` itu) **terakhir**. Tanpa checkpoint baru, view §33.5
+  menyembunyikan slice (filter `_version IN extract_checkpoint`). Hari ≥ hari ini WIB ditolak (exit 2). Raw tidak ada →
+  slice dilewati, dicatat (`raw_missing`) dan dicetak untuk `oms-backfill --force`. Mematuhi `ESB_ENABLED`/
+  `ESB_OMS_ENABLED` (false → idle, exit 0); boleh di luar `ESB_BACKFILL_WINDOW`; tidak dijalankan bersamaan dengan
+  `oms-backfill` brand yang sama. Cakupan = TTL `raw_doc` 36 bulan.
+- **Backfill `ok`**: `oms-backfill --brand ok --from 2026-11-26` (OMS biasa) + backfill Core standar §25; brand lama
+  (`pb`, `imd`) memakai `oms-reparse` untuk rentang OMS yang sudah ada. Halaman anomali tidak boleh diaktifkan untuk
+  brand yang rentangnya belum di-reparse (kolom baru kosong → `retail_sc` tidak terdeteksi; `date_shift` NULL).
+
+### 34.3 ClickHouse DDL (`infra/clickhouse/init/29-g70-esb-oms-anomaly.sql`, admin, idempoten)
+Nomor 27/28 dicadangkan PR lain. Hanya `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`, dan
+`CREATE OR REPLACE VIEW`. DDL menang untuk detail kolom.
+
+| Tabel | Kolom baru | Nilai baris lama (sebelum reparse) |
+|---|---|---|
+| `fact_esb_oms_bill` | `esb_sales_date Nullable(Date)` — `salesDate` ESB (tanggal bisnis ESB) | NULL |
+| `fact_esb_oms_bill_line` | `other_tax_pct Decimal(9,4)` (% SC), `other_tax_value Nullable(Decimal(18,2))` (SC rupiah), `other_tax_on_vat UInt8`, `vat_pct Decimal(9,4)` (% PB1) | 0 / NULL / 0 / 0 |
+| `dim_esb_oms_retail_category` | tabel baru §34.2 | — |
+
+Writer `esb_writer`: `SELECT, INSERT` pada tabel baru (tanpa DDL, pola SEC-AG-01). Kolom baru tidak memuat data pribadi.
+
+### 34.4 View anomali (`efn_dwh`, `FINAL` di subquery, hanya versi slice ber-checkpoint §33.4)
+Konstanta (didokumentasikan di header DDL; berubah = rilis view):
+- `BUSINESS_DAY_CUTOFF` = **4 jam**: `business_date = toDate(sales_ts_in - INTERVAL 4 HOUR, 'Asia/Jakarta')`
+  (struk masuk 00:00–03:59 WIB milik hari sebelumnya). Q-OMS5.
+- `PPN_EFFECTIVE` = **0,11**; `HIDDEN_TAX_MIN` = **Rp0,5**.
+- **Struk final** = `is_final = 1`; **baris batal** = `is_cancelled = 1` (penanda `statusName` §33.5; `Print
+  Cancelled` termasuk karena memuat `cancel`).
+- **Hari selesai**: semua view anomali hanya memuat hari `< toDate(now(), 'Asia/Jakarta')` (hari berjalan ditarik ulang
+  tiap interval → selisih sementara) **[T-4]**.
+- Semua view memuat `brand, company_code, branch_id, branch_code, branch_name` (nama dari `dim_esb_branch`, fallback
+  `branch_code`, pola `v_esb_oms_bill`). Uang `Decimal(18,2)`.
+
+| View | Grain | Kolom | Baris muncul bila |
+|---|---|---|---|
+| `v_esb_oms_anom_date_shift` | struk final | identitas + `sales_date` (hari slice), `sales_num, bill_num, esb_sales_date, business_date, sales_ts_in, sales_ts_out, visit_purpose_name, grand_total, payment_total` | `esb_sales_date IS NOT NULL AND sales_ts_in IS NOT NULL AND esb_sales_date != business_date` |
+| `v_esb_oms_anom_retail_sc` | baris menu | identitas + `sales_date, sales_num, bill_num, sales_ts_in, visit_purpose_name, line_no, line_kind, menu_code, menu_name, menu_category_name, menu_category_detail_name, qty, price, total, vat_value, other_tax_pct, other_tax_on_vat, vat_pct, sc_value, sc_estimated UInt8, hidden_tax, tax_on_sc, over_total` | struk final AND baris tidak batal AND `upper(trim(menu_category_name))` ∈ kategori retail versi terbaru brand AND `sc_value > 0` |
+| `v_esb_oms_anom_summary_gap` | cabang-hari | identitas + `sales_date, bills_oms, bills_summary, diff_bills Int64, grand_total_oms, grand_total_summary, diff_grand_total` | dari `v_esb_oms_recon_daily`: `abs(diff_bills) ≥ 1 OR abs(diff_grand_total) ≥ 1000`, hanya cabang-hari yang slice `oms_sales`-nya ber-checkpoint **[T-3]** |
+| `v_esb_oms_anom_payment_gap` | grup pembayaran | identitas + `sales_date, group_sales_num, parent_found UInt8, bills UInt32, grand_total_sum, payment_total_sum, gap` | `abs(gap) > 100` |
+| `v_esb_oms_anom_bill_seq_gap` | cabang × hari nomor (info) | identitas + `sales_date, seq_date String (8 digit), min_seq, max_seq UInt32, bills_seen UInt32, missing_count UInt32, missing_seqs String` (≤ 50 nomor pertama, dipisah koma), `nonstandard_bills UInt32` | `missing_count > 0` |
+| `v_esb_oms_anomaly_daily` | cabang-hari × kind | `brand, company_code, branch_id, branch_code, branch_name, day Date, kind, severity, items UInt64, amount Decimal(18,2)` | gabungan 5 view di atas |
+
+Rumus rinci:
+1. **`retail_sc`**: `sc_value = coalesce(other_tax_value, round(price * qty * other_tax_pct / 100, 2))`, `sc_estimated
+   = (other_tax_value IS NULL)`. `hidden_tax = total − price × qty − coalesce(other_tax_value, 0) − vat_value`
+   (pajak tanpa kolom, mis. PPN merchandise; `total` = harga × qty kotor + SC + PB1 + pajak lain, **sebelum** diskon
+   struk). `tax_on_sc = round(sc_value × 0.11, 2)` bila `hidden_tax > 0.5`, selain itu `round(sc_value × vat_pct / 100,
+   2)`; `over_total = sc_value + tax_on_sc` (perkiraan kelebihan tagih ke pelanggan). **[T-1]** (`other_tax_on_vat`),
+   **[T-2]** (`discount_value ≠ 0` dan baris tanpa nilai), [B] arti `otherTax*`.
+2. **`summary_gap`**: `diff_bills = bills_oms − bills_summary`, `diff_grand_total = grand_total_oms −
+   grand_total_summary` (OMS struk final vs `sales-branch-summary`). Kolom `core_payment_amount`/`diff_core_pct` **tidak**
+   dibawa (data pembanding Core = kelas PT; view ini kelas BR).
+3. **`payment_gap`**: struk final dikelompokkan per `(brand, branch_code, sales_date, group_sales_num)` dengan
+   `group_sales_num = if(parent_link_sales_num != '', parent_link_sales_num, sales_num)` (struk tunggal = grup satu
+   struk). `gap = Σ grand_total − Σ payment_total`. `parent_found = 0` bila tidak ada struk final dengan `sales_num =
+   group_sales_num` di slice itu (anak tanpa induk tetap dievaluasi). [B] `paymentTotal` = jumlah yang diterapkan, bukan
+   uang diterima (kembalian) — wajib dicek pada data efn-reports sebelum flag dinyalakan **[T-5]**.
+4. **`bill_seq_gap`** (severity **info**): semua struk slice (final **dan** non-final — struk void tetap memegang nomor).
+   Pola standar: `startsWith(bill_num, branch_code)` dan sisa `match('^[0-9]{12,}$')` → `seq_date` = 8 digit pertama
+   sisa, `seq` = digit setelahnya (UInt32). Per `(cabang, sales_date, seq_date)`: `missing_count = max_seq − min_seq + 1 −
+   uniqExact(seq)`; nomor sebelum `min_seq` tidak dinilai. `nonstandard_bills` = struk slice yang tidak cocok pola
+   (informasi, tidak menimbulkan baris sendiri). Lubang juga terjadi di hari normal (kemungkinan void) → bukan
+   peringatan. [B] pola `billNum` untuk brand selain `ok`.
+5. **`anomaly_daily`**:
+
+| kind | severity | day | items | amount |
+|---|---|---|---|---|
+| `date_shift` | `warn` | `business_date` | jumlah struk | Σ `grand_total` |
+| `retail_sc` | `warn` | `sales_date` | jumlah baris | Σ `over_total` |
+| `summary_gap` | `warn` | `sales_date` | `abs(diff_bills)` | `abs(diff_grand_total)` |
+| `payment_gap` | `warn` | `sales_date` | jumlah grup | Σ `abs(gap)` |
+| `bill_seq_gap` | `info` | `sales_date` | Σ `missing_count` | 0 |
+
+   Filter tanggal halaman = kolom `day`. Catatan: `date_shift` memakai tanggal bisnis jam masuk, sehingga baris bisa
+   jatuh di luar rentang slice yang ditarik (disengaja: menunjukkan hari tempat struk seharusnya tercatat).
+
+### 34.5 Akses ClickHouse
+- Wrapper `efn_insight.<view>` (`DEFINER = efn_insight_definer SQL SECURITY DEFINER`, kolom = keluaran view `efn_dwh`,
+  urutan sama) untuk 6 view §34.4; `GRANT SELECT` ke `efn_insight_definer` atas 6 view `efn_dwh`, view pembantu yang
+  dirujuk, `dim_esb_oms_retail_category`, dan tabel dasar (penutupan rujukan diuji `test_insight_access.py`).
+- **Row policy kelas BR** (`efn_insight_scope`, sig3; `brs` kosong → PT penuh, terisi → hanya `"<brand>:<branch_id>"`)
+  untuk keenam view. `ESB_POLICY_VIEWS` + 6 baris; **`ESB_POLICY_EXPECTED` 32 → 38** (21 PT + 17 BR) di
+  `clickhouse-init.sh` dan semua test yang mengunci angka itu (`test_insight_access.py`, `test_g68_ddl.py`,
+  `test_margin.py`, `test_oms.py`) dalam satu PR. Regex `SQL_efn_brs` memuat `ok` (§34.1).
+- `metabase_reader`, text2sql, forecast: **tidak** diberi akses. `raw_doc` tidak di-grant ke pembaca mana pun.
+
+### 34.6 insight-web `/anomalies`
+| Butir | Kontrak |
+|---|---|
+| Rute / nav | `/anomalies` "Anomali Penjualan", grup nav F&B; pola G68 (`lib/config.ts`, `proxy.ts`, `lib/page-filters.ts`, nav) |
+| Flag | `INSIGHT_G70_ENABLED`, hanya string persis `"true"`; default false → halaman "Segera" (tanpa query) |
+| Akses (urutan) | flag → sesi `eis3` (lebih lama → "buka ulang dari Odoo") → `codes ∩ ESB_CODES ≠ ∅` → boleh. `brs = []` (eksekutif, Finance/pengguna PT) = semua cabang PT dalam cakupan; `brs ≠ []` (persona Toko) = hanya cabangnya, ditegakkan row policy BR (lapis kedua) **[T-7]** |
+| Isi | Filter rentang tanggal (`day`), PT, cabang (filter global §26.9). Kartu ringkasan per `kind` (Σ `items`, Σ `amount`) dari `v_esb_oms_anomaly_daily`; tabel per cabang-hari; drill-down per kind ke view detail §34.4; `bill_seq_gap` diberi label "Info". Penjelasan singkat Bahasa Indonesia per kind (arti + tindak lanjut), label "indikasi untuk diperiksa". Tersembunyi rapi bila view kosong / brand tanpa OMS. |
+| Ekspor CSV | Satu per view detail (`date_shift`, `retail_sc`, `summary_gap`, `payment_gap`, `bill_seq_gap`) + ringkasan, lewat `lib/table-defs.ts` + `app/api/export/[name]/route.ts`; kolom = kolom view; sasaran akses dan row policy sama dengan halaman; batas baris mengikuti ekspor yang ada |
+| Brand | `lib/brands.ts`: `ok` label "Oriental Kopi", warna baru `c8` kontras AA (palet c1..c7 penuh) |
+| Query | Konstanta bernama di `lib/queries.ts`, parameter bertipe, tanpa interpolasi string; alias SELECT tidak boleh sama dengan kolom yang difilter di WHERE (ClickHouse: alias menang) → tanggal string memakai akhiran `_str` |
+| Persona (SEC-G70-02) | Gerbang = flag + `eis3` + kode ESB, **tanpa cek persona**: setiap persona ber-kode ESB (termasuk marketing) melihat detail struk sesuai cakupan PT/cabang; tidak ada kebocoran lintas PT/cabang (row policy). Diterima untuk staging; pembatasan persona = keputusan pemilik proyek sebelum flag production (Q-OMS6) |
+| Beban (SEC-G70-01) | View dihitung atas histori OMS sebelum filter tanggal; ukur `system.query_log` di efn-prod sebelum flag production, pertimbangkan `max_memory_usage` profil `insight_reader` atau tabel agregat |
+
+Di luar lingkup G70 (gagal tertutup, sengaja): `services/prodplan` (`ESB_BRANDS` + CHECK `23-prodplan-g66.sql`) dan
+`scripts/migration/esb_to_odoo.py` tidak mengenal `ok`/`OK` (prodplan bukan kebutuhan OK; saldo OK diblokir, Q-OMS4).
+
+### 34.7 PDP / PCI
+Tidak ada data pribadi baru. Struk dan baris berasal dari payload yang sudah melalui `strip_oms` (§33.6): tanpa
+member (hanya `has_member`), tanpa kartu/rekening/kode voucher, tanpa teks bebas, tanpa pelaku kasir, tanpa
+`tableName`. Kolom baru = persen/nilai pajak dan tanggal. `sales_num`/`bill_num` = ID dokumen (bukan data pribadi).
+View anomali tidak menunjuk orang (kasir tidak disimpan); tindak lanjut ke individu terjadi di luar sistem ini.
+Entri `docs/compliance/PDP_DATA_INVENTORY.md` §2.8.16 diperluas ke brand `ok` (tugas lead/architect, bukan kode).
+
+### 34.8 Retensi
+Sama §33.6: `raw_doc` 36 bulan (TTL), mart OMS 10 tahun — usulan, menunggu Q-OMS3/DPO, kini mencakup `ok`. View
+anomali tanpa penyimpanan sendiri; `dim_esb_oms_retail_category` tanpa TTL (kecil, tanpa data pribadi). Ekspor CSV
+tidak disimpan server.
+
+### 34.9 Test wajib
+1. **Transform**: fixture sintetis dengan `salesDate ≠ tanggal salesDateIn`, baris ber-`otherTax*`, extras tanpa nilai
+   → kolom §34.3 benar (NULL untuk extras), `line_no` identik dengan sebelum G70 (snapshot test).
+2. **Konfigurasi**: `ESB_OMS_RETAIL_CATEGORIES` sah/tidak sah (brand tak dikenal, kategori di luar regex, brand ganda)
+   → tidak start; default `ok:MERCHANDISE|PACKAGING`.
+3. **`oms-reparse`**: dari `raw_doc` sintetis tanpa transport HTTP (transport palsu tidak pernah dipanggil, tanpa
+   login); menulis mart + checkpoint baru, view menampilkan versi baru tanpa dobel; hari ini ditolak; raw hilang →
+   `raw_missing`.
+4. **Aturan anomali** (harness ClickHouse, data sintetis): satu kasus positif dan satu negatif per kind, termasuk tepi
+   ambang (`diff_grand_total` 999 vs 1000, `gap` 100 vs 101, `hidden_tax` 0,5 vs 0,51, struk 03:59 vs 04:00 WIB),
+   baris `Print Cancelled` dikecualikan, anak pembayaran tanpa induk, `bill_num` non-standar, hari ini tidak muncul.
+5. **Row policy**: sesi `brs` satu cabang hanya melihat cabang itu di keenam view; sesi tanpa kode PT tidak melihat apa
+   pun; `ESB_POLICY_EXPECTED=38`; brand `ok` lolos regex `brs`.
+6. **Kode PT**: `test_company_codes_layers.py` hijau dengan `OK`; token 8 kode diterima Odoo + insight-web, 13 ditolak
+   kedua sisi (ADR-041 §3.8); vektor v1 lama tetap lolos.
+7. **insight-web**: flag mati → "Segera" tanpa query; sesi `eis2` → buka ulang; sesi tanpa kode ESB → ditolak; ekspor
+   CSV per view memakai cakupan sesi.
+8. **Tanpa data klien**: tidak ada angka/nama/nomor struk nyata di fixture (review manual + grep pola nomor struk).
+
+### 34.10 Keputusan (L-279..L-285)
+| ID | Keputusan |
+|---|---|
+| L-279 | Brand `ok` / PT placeholder `OK` jalur normal Core + OMS; login Core terverifikasi 4 Des 2026; mode OMS-saja tidak dibangun. |
+| L-280 | Kolom pajak/SC per baris + `esb_sales_date` lewat ALTER idempoten; histori diisi `oms-reparse` dari `raw_doc` (mart + checkpoint baru). |
+| L-281 | Kategori retail = konfigurasi env per brand → dimensi versi; tidak hard-code di view. |
+| L-282 | Anomali = view turunan kelas BR; tanpa tabel anomali tersimpan; tanpa akses Metabase/text2sql. |
+| L-283 | Ambang: summary ≥ 1 struk atau ≥ Rp1.000; pembayaran > Rp100; pajak tersembunyi > Rp0,5; batas hari bisnis 04:00 WIB; PPN efektif 11 %. |
+| L-284 | `bill_seq_gap` = info; hari berjalan dikecualikan dari semua view anomali. |
+| L-285 | `MAX_CODES_V2` = 12 (ADR-041 §3.8). |
+
+### 34.11 Estimasi
+Data-AI (transform, env, reparse, DDL, 6 view, policy, test) ±4–6 hari; kode PT `OK` lintas lapisan ±2–3 hari; token
+±0,5–1 hari; insight-web ±3–4 hari; QA ±1–2 hari. Total ±10–15 hari-engineer, Rp0 lisensi.
+
+### 34.12 Pertanyaan klien (default sudah diterapkan)
+- **Q-OMS4** (Finance/Legal) Nama legal, NPWP, status pajak PT Oriental Kopi. Default: placeholder, PB1 + SC untuk F&B,
+  PPN untuk kemasan/merchandise.
+- **Q-OMS5** (Operasional) Batas hari bisnis per brand. Default 04:00 WIB untuk semua brand.
+- **Q-OMS6** (pemilik proyek/Finance) Siapa penindak lanjut anomali; kepala toko melihat anomali cabangnya. Default:
+  eksekutif/Finance semua cabang PT, kepala toko cabangnya (K-G70-3).
+- **Q-OMS7** (IT klien) Perbaikan konfigurasi SC barang retail di ESB. Default: Insight hanya menandai, tidak mengubah ESB.
+- Q-ESB1, Q-OMS2, Q-OMS3 kini mencakup `ok`.

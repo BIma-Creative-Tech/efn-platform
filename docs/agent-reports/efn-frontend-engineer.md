@@ -1,5 +1,45 @@
 # Laporan efn-frontend-engineer
 
+## G70 — insight-web `/anomalies` + brand `ok` (4 Des 2026; kontrak `docs/agent-reports/g70-contract.md` bagian B-insight-web dan C)
+
+**STATUS VERIFIKASI: BELUM DIJALANKAN.** Sesi agent ini tidak punya tool shell (hanya baca/tulis/cari file), jadi `npm ci`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` TIDAK dijalankan. Semua kode ditinjau manual terhadap tipe dan test yang ada; efn-lead wajib menjalankan perintah verifikasi di container sebelum commit.
+
+Halaman dan gerbang
+- `/anomalies` ("Anomali Penjualan"): `app/(app)/anomalies/page.tsx`. Kartu per jenis (items + nilai, penjelasan, tindak lanjut, tautan rincian), tabel per cabang-hari, rincian per jenis (param `kind`), ekspor CSV per tabel. `bill_seq_gap` = pil "Info" (bukan peringatan) dan tidak dipilih otomatis sebagai rincian bawaan.
+- Flag `INSIGHT_G70_ENABLED` (`lib/config.ts` `g70Enabled`, string persis "true"). Mati -> proxy rewrite ke `/g70-belum-aktif` (`app/g70-belum-aktif/page.tsx`, publik), menu tersembunyi, ekspor `anom-*` 403.
+- Gerbang `lib/g70-access.ts` (proxy lapis 1), `lib/g70-page.ts` (lapis 2: potong filter `branch` ke `brs` sesi), row policy BR (lapis 3). Beda dari G68: sesi ber-cabang (kepala toko) boleh. Sesi ber-cabang tidak punya FilterBar global (layout minimal), jadi halaman memuat formulir tanggal sendiri.
+- Nav: `navGroups(..., g68Enabled, g70Enabled)`; item disisipkan setelah item G68 dan sebelum Forecast; sesi ber-cabang mendapat "Toko" + "Anomali Penjualan".
+- Query katalog (`lib/queries.ts`): `anom_summary`, `anom_branch_day`, `anom_date_shift`, `anom_retail_sc`, `anom_summary_gap`, `anom_payment_gap`, `anom_bill_seq_gap`. Hanya membaca `efn_insight.v_esb_oms_anom*`; parameter `from,to,pt,branch`.
+- Ekspor: enam tabel `anom-*` di `lib/table-defs.ts` + `lib/loaders.ts`; `app/api/export/[name]/route.ts` mengizinkan sesi ber-cabang hanya untuk `anom-*`, mensyaratkan flag + eis3, dan memotong filter cabang ke `brs`.
+- Logika murni + teks Indonesia: `lib/anomaly-vm.ts`.
+
+Brand `ok` / claims
+- `lib/claims.ts`: `ESB_CODES` + `OK`, `ESB_BRANDS` + `ok`, `BRS_ITEM_RE` + `ok`; v2 codes batas 7 -> 12 (`MAX_CODES_V2`); v1 dipatok eksplisit 6 (`MAX_CODES_V1`, sebelumnya `ESB_CODES.length` yang kini jadi 7).
+- Regex cabang/produk/pemasok juga menerima `ok`: `lib/filters.ts`, `lib/fnb-store.ts`, `lib/g68-vm.ts`.
+- `lib/brands.ts`: "Oriental Kopi", warna baru `c8` (`app/globals.css`: light `#7a4fb0`, dark `#b79cf0`; kontras terhitung manual ~5,9:1 dan ~6,2:1 terhadap permukaan, test `config-contrast` diperluas ke c8), penanda baru `emptyCircle` (`lib/brands.ts`, `chart-legend.ts`, `echart-option.ts`; `readTheme` membaca c1..c8). Nama PT placeholder: label UI "Oriental Kopi" tanpa nama PT.
+
+Test baru/diubah: `tests/g70-routing.test.ts`, `tests/g70-logic.test.ts`, `tests/export-route.test.ts` (blok G70), `tests/eit2-token.test.ts` (OK, batas 12, v1 tetap 6), `tests/eit3-token.test.ts` (brs `ok`), `tests/config-contrast.test.ts` (c8). Data sintetis saja.
+
+### Temuan untuk efn-lead
+1. Kolom view detail BELUM terverifikasi terhadap DDL (`29-g70-esb-oms-anomaly.sql` belum ada saat saya menulis). Kontrak A.5 hanya merinci kolom `date_shift` dan `retail_sc`. Asumsi saya, harus dicocokkan atau dikabari agar query diubah:
+   - `v_esb_oms_anomaly_daily`: brand, company_code, branch_id, branch_name, day, kind, severity, items, amount (sesuai kontrak).
+   - `v_esb_oms_anom_retail_sc`: kolom `esb_sales_date` (saya memfilter rentang dengan ini agar sama dengan `day` ringkasan), `sc_estimated`, `line_no`, dan semua kolom yang disebut kontrak. Bila view tidak memuat `esb_sales_date`, ganti ke `business_date`.
+   - `v_esb_oms_anom_summary_gap`: `sales_date`, `bills_oms`, `bills_summary`, `grand_total_oms`, `grand_total_summary` (nama diambil dari `v_esb_oms_recon_daily`, 26-g69).
+   - `v_esb_oms_anom_payment_gap`: `sales_date`, `parent_sales_num`, `bills_n`, `grand_total`, `payment_total` (TEBAKAN; kontrak tidak menyebut kolom).
+   - `bill_seq_gap` rincian saya baca dari `v_esb_oms_anomaly_daily` (kind = 'bill_seq_gap', `items` = jumlah nomor hilang) agar tidak bergantung pada kolom view detail yang belum ada.
+   Satu query yang salah nama kolom hanya membuat satu kartu galat (bukan halaman putih).
+2. Kontrak minta v1 `> 6` "tidak berubah", tetapi kode memakai `ESB_CODES.length` (jadi 7 setelah OK). Saya patok `MAX_CODES_V1 = 6`. Pastikan sisi Odoo `insight_token.py` v1 juga tetap 6 (parity).
+3. Penanda seri: c8 memakai simbol baru `emptyCircle` (lingkaran kosong) agar tidak bergantung pada warna saja; bila efn-uiux-designer ingin warna/bentuk lain, ubah `--c8` dan `MARKERS`.
+4. Konfigurasi di luar wewenang saya yang perlu `INSIGHT_G70_ENABLED`: `infra/compose/docker-compose.yml` (~1852), `scripts/deploy.sh` (~418), `scripts/lib/deploy-validate.sh` (baris 26, 80, 410) mengikuti pola `INSIGHT_G68_ENABLED`. Belum ditambahkan.
+5. Batas token: payload eit2/eit3 maksimum 3000 karakter base64url (`SSO_TOKEN_RE_V2/V3`); menaikkan `codes` ke 12 menambah paling banyak ~6 kode x ~7 karakter JSON, jadi masih jauh di bawah batas; ukuran cookie tetap perlu dipastikan efn-architect (instruksi kontrak).
+6. Kartu rincian `retail_sc` menyebut "Lebih tagih" = kolom `over_total` (SC + pajak atas SC, kontrak A.5); wording tindak lanjut (koreksi ke outlet) adalah usulan saya, mohon ditinjau Finance.
+7. Kepala toko yang `fnbEnabled=false`: navGroups mengembalikan menu kosong (perilaku lama), jadi item Anomali tidak tampil walau URL langsung berfungsi (proxy tidak mensyaratkan flag F&B untuk /anomalies).
+
+### Perintah verifikasi yang harus dijalankan (belum dijalankan)
+`cd services/insight-web && MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/app -w /app node:22-alpine sh -c "npm ci || npm install; npm test && npm run lint && npm run typecheck && npm run build"`
+
+Risiko kompilasi yang paling mungkin bila gagal: tipe `Record<EsbCode,...>` di tempat lain (sudah dicari: hanya `lib/brands.ts`), tes yang menghitung jumlah tabel/seri/kode secara literal, dan aturan lint `no-unused-vars`.
+
 ## Update 25 Nov 2026 — insight-web `/margin-bahan` (G67, docs/04 §31)
 
 - Halaman `services/insight-web/app/(app)/margin-bahan/page.tsx`; logika murni `lib/margin-bahan.ts`; tiga query katalog `mb_group_monthly`, `mb_price_monthly`, `mb_menu_monthly` di `lib/queries.ts` (hanya parameter `pt`, view wrapper `efn_insight.v_esb_*_monthly`).
