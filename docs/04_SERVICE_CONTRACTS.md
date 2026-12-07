@@ -7363,6 +7363,7 @@ ALTER TABLE prodplan.pack_rule
   ADD COLUMN IF NOT EXISTS repack_override text CHECK (repack_override IN ('repack','whole')),
   ADD COLUMN IF NOT EXISTS attr_source text NOT NULL DEFAULT 'manual'
     CHECK (attr_source IN ('manual','esb','inferred','assumption','import'));
+ALTER TABLE prodplan.pack_rule ADD COLUMN IF NOT EXISTS product_name varchar(200);  -- nama tampilan (impor CSV), deskriptif
 -- plan_demand.source: CHECK inline lama dicari lewat definisi (pola 24-*: LIKE '%suggestion%') lalu diganti
 --   plan_demand_source_check_v2 CHECK (source IN ('pr','manual','suggestion','forecast'))
 ALTER TABLE prodplan.plan_demand ADD COLUMN IF NOT EXISTS forecast_lines jsonb;  -- [{requester_branch_id, forecast_date, qty_in, qty}]
@@ -7454,8 +7455,9 @@ hapus semua baris `forecast` rencana lalu sisipkan satu baris per produk (`qty =
 #### 30.18.8 CLI `python -m efn_prodplan import-attributes --brand pb [--force] [--dry-run] <csv|->`
 
 CSV UTF-8, pemisah koma, desimal titik, ≤ 1 MiB, ≤ 5000 baris; header **persis berurutan**: `product_code, base_uom,
-pack_qty, opened_shelf_life_hours, closed_shelf_life_days, temperature, daily_use_per_store, attr_source`. Header beda →
-exit 2. `-` = stdin (runbook: `docker compose exec -T prodplan python -m efn_prodplan import-attributes --brand pb - <
+pack_qty, opened_shelf_life_hours, closed_shelf_life_days, temperature, daily_use_per_store, attr_source`, boleh ditambah satu
+kolom terakhir `product_name` (nama tampilan ≤ 200 karakter; kosong = tidak diubah; ditulis juga pada baris yang dilewati
+`manual`/`uom_conflict` tanpa mengubah atribut). Header lain → exit 2. `-` = stdin (runbook: `docker compose exec -T prodplan python -m efn_prodplan import-attributes --brand pb - <
 file.csv`; kontainer `read_only`). `attr_source` ∈ {`esb`,`inferred`,`assumption`} atau kosong → `import`; `manual`
 ditolak. Validasi baris = domain §30.18.4 dan §30.6 (`pack_qty > 0` wajib, `opened_shelf_life_hours` 1..720); baris
 tidak sah dilewati (dihitung per alasan), tidak membatalkan impor. Upsert per (`esb_brand`, `product_code`) dalam satu

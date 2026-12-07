@@ -40,6 +40,9 @@ ALTER TABLE prodplan.pack_rule
   ADD COLUMN IF NOT EXISTS repack_override text CHECK (repack_override IN ('repack','whole')),
   ADD COLUMN IF NOT EXISTS attr_source text NOT NULL DEFAULT 'manual'
     CHECK (attr_source IN ('manual','esb','inferred','assumption','import'));
+-- Nama tampilan bahan (dari ESB lewat CSV impor; deskriptif, bukan data pribadi). Ditambahkan setelah deploy G72:
+-- jalankan ulang berkas ini (idempoten) pada volume lama.
+ALTER TABLE prodplan.pack_rule ADD COLUMN IF NOT EXISTS product_name varchar(200);
 
 -- ── plan_demand: source 'forecast' ─────────────────────────────────────────────────────────────────────────────────
 -- CHECK inline lama (source IN ('pr','manual','suggestion')) dibuat otomatis oleh PostgreSQL dengan nama yang tidak

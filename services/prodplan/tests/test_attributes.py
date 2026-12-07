@@ -148,6 +148,35 @@ def test_uom_conflict_without_force():
     assert apply_rows(tx, "pb", "PB", _rows("A-1,GR,10,,,,,"), force=True, dry_run=False)["updated"] == 1
 
 
+def test_optional_product_name_column():
+    head = HEAD + ",product_name"
+    data = f"{head}\nA-1,GR,10,,,,,,Tepung Uji\nB-1,GR,5,,,,,,\nC-1,GR,5,,,,,\n".encode()
+    rows, read, rejected = parse_csv(data)
+    assert read == 3 and rejected == {"column_count": 1}
+    assert [r.product_name for r in rows] == ["Tepung Uji", None]
+    assert parse_row(["A-1", "GR", "10", "", "", "", "", "", "x" * 201], 9) == (None, "product_name")
+    assert parse_csv(csv_bytes("A-1,GR,10,,,,,"))[0][0].product_name is None  # header lama tetap sah
+
+
+def test_product_name_written_even_when_attributes_skipped():
+    tx = FakeTx(
+        {
+            "A-1": {"id": 1, "base_uom": "GR", "attr_source": "manual"},
+            "B-1": {"id": 2, "base_uom": "KG", "attr_source": "esb"},
+            "C-1": {"id": 3, "base_uom": "GR", "attr_source": "esb"},
+        }
+    )
+    rows = parse_csv(
+        f"{HEAD},product_name\nA-1,GR,10,,,,,,Nama A\nB-1,GR,10,,,,,,Nama B\nC-1,GR,10,,,,,,Nama C\n".encode()
+    )[0]
+    out = apply_rows(tx, "pb", "PB", rows, force=False, dry_run=False)
+    assert out == {"inserted": 0, "updated": 1, "skipped_manual": 1, "rejected": {"uom_conflict": 1}}
+    name_a, name_b, full_c = tx.execs
+    assert name_a[0].startswith("UPDATE prodplan.pack_rule SET product_name = %s WHERE id = %s")
+    assert name_a[1] == ("Nama A", 1, "Nama A") and name_b[1] == ("Nama B", 2, "Nama B")
+    assert "row_version" not in name_a[0] and "COALESCE(%s, product_name)" in full_c[0] and "Nama C" in full_c[1]
+
+
 def test_dry_run_counts_without_writes():
     tx = FakeTx({"B-1": {"id": 2, "base_uom": "GR", "attr_source": "esb"}})
     out = apply_rows(tx, "pb", "PB", _rows("A-1,GR,10,,,,,", "B-1,GR,5,,,,,"), force=False, dry_run=True)
