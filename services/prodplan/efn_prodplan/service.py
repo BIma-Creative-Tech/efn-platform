@@ -641,8 +641,8 @@ class Service:
             rows = tx.all(
                 "SELECT id, company_code, esb_brand, product_code, product_detail_id, base_uom, pack_qty,"
                 " opened_shelf_life_hours, notes, active, created_by_name, created_at, updated_at, row_version,"
-                " closed_shelf_life_days, temperature, daily_use_per_store, repack_override, attr_source"
-                " FROM prodplan.pack_rule WHERE esb_brand = %s ORDER BY product_code",
+                " closed_shelf_life_days, temperature, daily_use_per_store, repack_override, attr_source,"
+                " product_name FROM prodplan.pack_rule WHERE esb_brand = %s ORDER BY product_code",
                 (brand,),
             )
         items = []

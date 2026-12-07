@@ -3,7 +3,9 @@
 ADR-051 §9 (amandemen A3, Proposed). Atribut bahan dari CSV analisis lokal (data klien: TIDAK di repo, dihapus setelah
 impor) -> `prodplan.pack_rule`. Parser MURNI (`parse_csv`) dipisah dari tulis PG (`apply_rows`).
 
-- Header persis berurutan `HEADER`; beda -> `CsvFormatError` (exit 2). ≤ 1 MiB, ≤ 5000 baris data.
+- Header persis berurutan `HEADER`, boleh ditambah satu kolom terakhir `product_name` (nama tampilan, ≤ 200 karakter);
+  beda -> `CsvFormatError` (exit 2). ≤ 1 MiB, ≤ 5000 baris data.
+- `product_name` hanya deskriptif: diisi juga pada baris yang dilewati (`manual`/`uom_conflict`) tanpa mengubah atribut.
 - Baris tidak sah dilewati dan dihitung per alasan (tanpa kode/nilai); impor tidak batal.
 - Baris DB `attr_source='manual'` tidak ditimpa tanpa `--force`; `base_uom` beda -> `uom_conflict` tanpa `--force`;
   `repack_override` tidak pernah disentuh. Pelaku `*_by_sub = 0`, nama `cli:import-attributes`.
@@ -31,6 +33,8 @@ HEADER = (
     "daily_use_per_store",
     "attr_source",
 )
+NAME_COLUMN = "product_name"  # kolom opsional terakhir (§30.18.8)
+MAX_NAME = 200
 MAX_BYTES = 1024 * 1024
 MAX_ROWS = 5000
 CLI_SUB = 0
@@ -55,6 +59,7 @@ class AttrRow:
     temperature: str | None
     daily_use_per_store: Decimal | None
     attr_source: str
+    product_name: str | None = None
 
 
 def _opt_int(text: str, low: int, high: int) -> int | None:
@@ -78,11 +83,14 @@ def _dec(text: str) -> Decimal:
     return q4(value)
 
 
-def parse_row(cells: Sequence[str]) -> tuple[AttrRow | None, str | None]:
-    """Satu baris data -> (AttrRow, None) atau (None, alasan). Murni."""
-    if len(cells) != len(HEADER):
+def parse_row(cells: Sequence[str], width: int = len(HEADER)) -> tuple[AttrRow | None, str | None]:
+    """Satu baris data -> (AttrRow, None) atau (None, alasan). `width` = jumlah kolom header. Murni."""
+    if len(cells) != width:
         return None, "column_count"
-    code, uom, pack, opened, closed, temp, daily, source = (c.strip() for c in cells)
+    code, uom, pack, opened, closed, temp, daily, source = (c.strip() for c in cells[: len(HEADER)])
+    name = cells[len(HEADER)].strip() if width > len(HEADER) else ""
+    if len(name) > MAX_NAME:
+        return None, "product_name"
     if not _CODE_RE.fullmatch(code):
         return None, "product_code"
     if not 1 <= len(uom) <= 20:
@@ -116,7 +124,7 @@ def parse_row(cells: Sequence[str]) -> tuple[AttrRow | None, str | None]:
     if source and source not in IMPORT_SOURCES:
         return None, "attr_source"
     return (
-        AttrRow(code, uom, pack_qty, opened_h, closed_d, temp or None, daily_use, source or "import"),
+        AttrRow(code, uom, pack_qty, opened_h, closed_d, temp or None, daily_use, source or "import", name or None),
         None,
     )
 
@@ -134,7 +142,8 @@ def parse_csv(data: bytes) -> tuple[list[AttrRow], int, Counter[str]]:
         header = next(reader)
     except (StopIteration, csv.Error):
         raise CsvFormatError("header tidak ada") from None
-    if tuple(h.strip() for h in header) != HEADER:
+    names = tuple(h.strip() for h in header)
+    if names not in (HEADER, (*HEADER, NAME_COLUMN)):
         raise CsvFormatError("header tidak sesuai kontrak")
     rows: list[AttrRow] = []
     rejected: Counter[str] = Counter()
@@ -147,7 +156,7 @@ def parse_csv(data: bytes) -> tuple[list[AttrRow], int, Counter[str]]:
             read += 1
             if read > MAX_ROWS:
                 raise CsvFormatError("lebih dari 5000 baris data")
-            row, reason = parse_row(cells)
+            row, reason = parse_row(cells, len(names))
             if row is None:
                 rejected[reason or "invalid"] += 1
                 continue
@@ -181,6 +190,7 @@ def apply_rows(
             row.temperature,
             row.daily_use_per_store,
             row.attr_source,
+            row.product_name,
         )
         if current is None:
             counts["inserted"] += 1
@@ -188,22 +198,34 @@ def apply_rows(
                 tx.exec(
                     "INSERT INTO prodplan.pack_rule (company_code, esb_brand, product_code, base_uom, pack_qty,"
                     " opened_shelf_life_hours, closed_shelf_life_days, temperature, daily_use_per_store, attr_source,"
-                    " active, created_by_sub, created_by_name, updated_by_sub)"
-                    " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true,%s,%s,%s)",
+                    " product_name, active, created_by_sub, created_by_name, updated_by_sub)"
+                    " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true,%s,%s,%s)",
                     (company_code, brand, row.product_code, *values, CLI_SUB, CLI_NAME, CLI_SUB),
                 )
             continue
+        skip = None
         if current.get("attr_source") == "manual" and not force:
-            counts["skipped_manual"] += 1
-            continue
-        if str(current.get("base_uom") or "").strip().upper() != row.base_uom.strip().upper() and not force:
-            rejected["uom_conflict"] += 1
+            skip = "manual"
+        elif str(current.get("base_uom") or "").strip().upper() != row.base_uom.strip().upper() and not force:
+            skip = "uom_conflict"
+        if skip is not None:
+            if skip == "manual":
+                counts["skipped_manual"] += 1
+            else:
+                rejected["uom_conflict"] += 1
+            if row.product_name and not dry_run:  # nama deskriptif saja; atribut & row_version tidak berubah
+                tx.exec(
+                    "UPDATE prodplan.pack_rule SET product_name = %s"
+                    " WHERE id = %s AND product_name IS DISTINCT FROM %s",
+                    (row.product_name, current["id"], row.product_name),
+                )
             continue
         counts["updated"] += 1
         if not dry_run:
             tx.exec(
                 "UPDATE prodplan.pack_rule SET base_uom = %s, pack_qty = %s, opened_shelf_life_hours = %s,"
                 " closed_shelf_life_days = %s, temperature = %s, daily_use_per_store = %s, attr_source = %s,"
+                " product_name = COALESCE(%s, product_name),"
                 " updated_by_sub = %s, updated_at = now(), row_version = row_version + 1 WHERE id = %s",
                 (*values, CLI_SUB, current["id"]),
             )

@@ -121,7 +121,14 @@ def _assert_schema(conn) -> None:
             " WHERE table_schema='prodplan' AND table_name='pack_rule'"
         )
     }
-    assert {"closed_shelf_life_days", "temperature", "daily_use_per_store", "repack_override", "attr_source"} <= cols
+    assert {
+        "closed_shelf_life_days",
+        "temperature",
+        "daily_use_per_store",
+        "repack_override",
+        "attr_source",
+        "product_name",
+    } <= cols
     cons = {r[0] for r in conn.execute("SELECT conname FROM pg_constraint WHERE connamespace='prodplan'::regnamespace")}
     assert {"plan_demand_source_check_v2", "plan_demand_forecast_lines_v1", "actor_kind_identity_v1"} <= cons
     old = conn.execute(
