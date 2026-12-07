@@ -126,6 +126,10 @@ export default async function WastePage({ searchParams }: { searchParams: G68Sea
     <>
       <PageHeader title="Waste & Pemakaian Internal" question="Berapa nilai barang yang terbuang atau dipakai internal di tiap outlet, dan seberapa besar dibanding penjualan?" />
       <FilterNotice adjusted={adjusted || cls.adjusted} />
+      <p className="notice">
+        Nilai waste = jurnal item ESB purpose WASTE dan DISPOSAL EXPIRED / DAMAGE (sama dengan akun laba rugi ESB &ldquo;COGS Waste Production&rdquo;). Akun laba rugi
+        &ldquo;COGS Waste&rdquo; di toko belum termasuk karena sumber transaksinya belum diketahui (Q-ESB37).
+      </p>
 
       <G68Form
         path="/waste"

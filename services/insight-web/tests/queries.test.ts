@@ -9,7 +9,7 @@ const PLACEHOLDER = /\{(\w+):([A-Za-z0-9()]+)\}/g;
 describe('katalog query', () => {
   it('memuat query kanonik docs/04 §26.8', () => {
     for (const n of [
-      'exec_kpi', 'exec_trend_daily', 'exec_branch_rank', 'flow_summary', 'flow_by_branch', 'flow_by_product', 'flow_outliers',
+      'exec_kpi', 'exec_trend_daily', 'exec_branch_rank', 'flow_match_summary', 'flow_match_trend', 'flow_by_branch', 'flow_by_product', 'flow_outliers',
       'sales_by_weekday', 'sales_by_category', 'sales_channel_split', 'sales_top_menu', 'menu_mix_by_branch',
       'pay_by_method', 'pay_trend', 'dist_ck_delivery', 'dist_transfer',
       'dq_freshness', 'dq_last_run', 'dq_alias_unmapped', 'dq_non_ea', 'dq_store_no_sales',
@@ -61,6 +61,49 @@ describe('katalog query', () => {
     // Pembayaran: branch_id 0 (branchCode tak dikenal) tetap tampil; transfer ke non-toko digabung, bukan dibuang.
     expect(QUERIES.pay_by_branch.sql).toContain('branch_id = 0 OR');
     expect(QUERIES.dist_transfer.sql).toContain("'Non-toko (HO/gudang/damage)'");
+  });
+
+  it('/flow per produk (G73, L-292): dasar perbandingan, klasifikasi, dan tanpa total campuran', () => {
+    const base = 'if({basis:UInt8} = 1, ck_prod + store_prod, in_ck + in_other + store_prod + st_in - st_out)';
+    for (const n of ['flow_match_summary', 'flow_match_trend', 'flow_by_product', 'flow_product_daily'] as const) {
+      expect(QUERIES[n].params, n).toContain('basis');
+      expect(QUERIES[n].sql, n).toContain('has({pt:Array(String)}, company_code)');
+    }
+    for (const n of ['flow_match_summary', 'flow_match_trend', 'flow_by_product'] as const) {
+      expect(QUERIES[n].sql, n).toContain(base);
+    }
+    // flow_product_daily: alias ck_prod/store_prod menimpa kolom -> base dari alias agregat (uji ClickHouse 7 Des 2026)
+    expect(QUERIES.flow_product_daily.sql).toContain(
+      'if({basis:UInt8} = 1, ck_prod + store_prod, received + store_prod + toFloat64(sum(st_in - st_out))) AS base',
+    );
+    // query lama (total semua item dicampur) sudah dihapus
+    expect(names as string[]).not.toContain('flow_summary');
+    expect(names as string[]).not.toContain('flow_daily_trend');
+    // tren: hanya produk yang dibandingkan pada seluruh rentang (dasar > 0 DAN terjual > 0), per (brand, product_code)
+    const trend = QUERIES.flow_match_trend.sql;
+    expect(trend).toContain('(brand, product_code) IN (');
+    expect(trend).toMatch(/GROUP BY brand, product_code\s+HAVING sum\(.*\) > 0 AND sum\(sold\) > 0/);
+    expect(QUERIES.flow_match_trend.params).toContain('weekly');
+    // ringkasan: tiga kelompok, subquery per produk, selisih terjual > dasar
+    const sum = QUERIES.flow_match_summary.sql;
+    for (const c of ['matched', 'non_production', 'unsold']) expect(sum).toContain(`'${c}'`);
+    for (const c of ['matched_n', 'nonprod_n', 'unsold_n', 'base_cur', 'sold_cur', 'base_prev', 'sold_prev', 'nonprod_sold', 'unsold_base', 'over_n', 'over_qty']) {
+      expect(sum).toContain(`AS ${c}`);
+    }
+    expect(sum).toMatch(/FROM \(\s+SELECT brand, product_code,/);
+    expect(sum).toMatch(/GROUP BY brand, product_code/);
+    // tabel per produk: kategori + rasio NULL bila dasar <= 0
+    const byProd = QUERIES.flow_by_product.sql;
+    expect(byProd).toContain('AS category');
+    expect(byProd).toContain('if(base <= 0, NULL');
+    // cabang x produk: kategori berdasar pasokan (bukan basis); sell-through cabang hanya pasangan dengan pasokan > 0
+    expect(QUERIES.flow_outliers.sql).toContain('AS category');
+    expect(QUERIES.flow_outliers.params).not.toContain('basis');
+    expect(QUERIES.flow_by_branch.sql).toContain('sold_no_supply');
+    expect(QUERIES.flow_by_branch.sql).toContain('supply_bp > 0');
+    // harian per produk: base + produksi toko
+    expect(QUERIES.flow_product_daily.sql).toContain('AS store_prod');
+    expect(QUERIES.flow_product_daily.sql).toContain('AS base');
   });
 
   it('KPI transaksi memakai v_esb_sales_branch_daily (Q-INS2)', () => {

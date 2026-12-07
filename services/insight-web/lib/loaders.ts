@@ -9,7 +9,7 @@ import type { ParamBag } from './ch-params';
 import { chQuery, ChError, type ChPool } from './clickhouse';
 import type { CoverageRow } from './coverage';
 import type { Filters } from './filters';
-import { ckSendDayNote, ckSendPeriodNote, groupCkLines, ITEM_GROUP_LABEL, joinNotes, kindLabel, NON_STORE_NOTE, type CkLine } from './flow-notes';
+import { ckSendDayNote, ITEM_GROUP_LABEL, joinNotes, kindLabel, NON_STORE_NOTE } from './flow-notes';
 import { log, newRef } from './log';
 import type { QueryName } from './queries';
 import type { Session } from './session';
@@ -39,8 +39,15 @@ export function bagFor(ctx: Ctx): ParamBag {
     branch: f.branch,
     cat: f.cat,
     product: f.product,
+    basis: flowBasis(f.branch),
   };
 }
+
+/**
+ * G73 (L-292): dasar perbandingan /flow. Filter Cabang kosong (mode brand) = 1: produksi CK + toko. Ada cabang terpilih = 0: pasokan
+ * (produksi CK tidak terjadi di toko). Parameter ini hanya dibaca query yang mendeklarasikan `basis`.
+ */
+export const flowBasis = (branch: readonly string[]): 0 | 1 => (branch.length > 0 ? 0 : 1);
 
 export function run<T>(name: QueryName, ctx: Ctx, extra: ParamBag = {}): Promise<T[]> {
   return chQuery<T>(name, ctx.session, { ...bagFor(ctx), ...extra }, ctx.pool);
@@ -125,14 +132,60 @@ export async function loadCoverage(ctx: Ctx): Promise<CoverageRow[] | null> {
   }
 }
 
-/** Produksi dan kiriman FIN per CK asal x produk; null bila gagal (kolom Keterangan memakai angka tingkat agregat saja). */
-async function ckLines(ctx: Ctx): Promise<Map<string, CkLine[]> | null> {
-  try {
-    const rows = await run<{ brand: string; product_code: string; ck_label: string; prod_qty: number; out_qty: number }>('mov_ck_product', ctx);
-    return groupCkLines(rows);
-  } catch {
-    return null;
+/** Kelompok perbandingan /flow (kolom `category` query flow_by_product / flow_outliers) -> teks tampilan tabel/CSV. */
+export const FLOW_GROUP_LABEL: Record<string, string> = {
+  matched: 'Dibandingkan',
+  non_production: 'Non-produksi',
+  unsold: 'Tanpa penjualan',
+  none: 'Lainnya',
+};
+
+export interface FlowProductRows {
+  matched: Row[];
+  nonprod: Row[];
+  unsold: Row[];
+}
+
+/** Satu query `flow_by_product` dipecah menjadi tiga kelompok baris tabel (G73, L-292). Dipakai halaman dan ekspor CSV. */
+export async function loadFlowProducts(ctx: Ctx): Promise<FlowProductRows> {
+  const rows = await run<{
+    brand: string;
+    product_code: string;
+    product_label: string;
+    unmapped: number;
+    ck_prod_qty: number;
+    store_prod_qty: number;
+    base: number;
+    sold_qty: number;
+    diff: number;
+    ratio_pct: number | null;
+    category: string;
+  }>('flow_by_product', ctx);
+  const cats = await categoryMap(ctx);
+  const out: FlowProductRows = { matched: [], nonprod: [], unsold: [] };
+  for (const r of rows) {
+    const key = `${r.brand}:${r.product_code}`;
+    const common = { product_key: key, product_label: productLabel(r.product_label, r.unmapped), category: cats.get(key) ?? NO_CATEGORY };
+    const base = num(r.base);
+    const sold = num(r.sold_qty);
+    if (r.category === 'matched') {
+      out.matched.push({
+        ...common,
+        ck_prod_qty: num(r.ck_prod_qty),
+        store_prod_qty: num(r.store_prod_qty),
+        base,
+        sold_qty: sold,
+        diff: num(r.diff),
+        ratio_pct: numOrNull(r.ratio_pct),
+        flag: sold > base ? 'Terjual melebihi produksi (stok awal atau beda hari)' : '',
+      });
+    } else if (r.category === 'non_production') {
+      out.nonprod.push({ ...common, sold_qty: sold, flag: num(r.unmapped) === 1 ? 'Belum dipetakan ke kode produk' : '' });
+    } else if (r.category === 'unsold') {
+      out.unsold.push({ ...common, ck_prod_qty: num(r.ck_prod_qty), store_prod_qty: num(r.store_prod_qty), base });
+    }
   }
+  return out;
 }
 
 /** Nama query katalog yang dipakai tiap tabel (untuk log audit ekspor, SEC-194). */
@@ -140,6 +193,8 @@ export const TABLE_QUERIES: Record<TableName, QueryName> = {
   'branch-rank': 'exec_branch_rank',
   'flow-outliers': 'flow_outliers',
   'flow-products': 'flow_by_product',
+  'flow-products-nonprod': 'flow_by_product',
+  'flow-products-unsold': 'flow_by_product',
   'top-menu': 'sales_top_menu',
   'menu-mix-branch': 'menu_mix_by_branch',
   'pay-methods': 'pay_by_method',
@@ -199,6 +254,7 @@ export const TABLE_LOADERS: Record<TableName, Loader> = {
         supply: number;
         st_out_qty: number;
         sell_through_pct: number | null;
+        category: string;
       }
     >('flow_outliers', ctx);
     const [cats, cks] = await Promise.all([categoryMap(ctx), ckBranchKeys(ctx)]);
@@ -212,6 +268,7 @@ export const TABLE_LOADERS: Record<TableName, Loader> = {
         product_key: productKey,
         product_label: productLabel(r.product_label, r.unmapped),
         category: cats.get(productKey) ?? NO_CATEGORY,
+        flow_group: FLOW_GROUP_LABEL[r.category] ?? FLOW_GROUP_LABEL.none,
         received: num(r.received),
         store_prod_qty: num(r.store_prod_qty),
         sold_qty: num(r.sold_qty),
@@ -229,48 +286,10 @@ export const TABLE_LOADERS: Record<TableName, Loader> = {
     });
   },
 
-  'flow-products': async (ctx) => {
-    const rows = await run<{
-      brand: string;
-      product_code: string;
-      product_label: string;
-      unmapped: number;
-      ck_prod_qty: number;
-      ck_out_qty: number;
-      received: number;
-      store_prod_qty: number;
-      sold_qty: number;
-      supply: number;
-      st_out_qty: number;
-      sell_through_pct: number | null;
-    }>('flow_by_product', ctx);
-    const [cats, lines] = await Promise.all([categoryMap(ctx), ckLines(ctx)]);
-    return rows.map((r) => {
-      const pct = numOrNull(r.sell_through_pct);
-      const status = sellThroughStatus(pct);
-      const key = `${r.brand}:${r.product_code}`;
-      const prod = num(r.ck_prod_qty);
-      const out = num(r.ck_out_qty);
-      // Rincian per CK (mov_ck_product) bila ada; bila gagal dimuat, pakai agregat produk (tanpa penyebutan CK lain).
-      const sendNote = ckSendPeriodNote(lines?.get(key) ?? [{ ck: 'CK', prod, out }], ctx.filters.from);
-      return {
-        product_key: key,
-        product_label: productLabel(r.product_label, r.unmapped),
-        category: cats.get(key) ?? NO_CATEGORY,
-        ck_prod_qty: prod,
-        ck_out_qty: out,
-        received: num(r.received),
-        store_prod_qty: num(r.store_prod_qty),
-        sold_qty: num(r.sold_qty),
-        sell_through_pct: pct,
-        status,
-        reason: joinNotes(
-          sellThroughReason({ status, pct, sold: num(r.sold_qty), supply: num(r.supply), stOut: num(r.st_out_qty) }),
-          sendNote,
-        ),
-      };
-    });
-  },
+  // G73 (L-292): tiga kelompok dari satu query flow_by_product.
+  'flow-products': async (ctx) => (await loadFlowProducts(ctx)).matched,
+  'flow-products-nonprod': async (ctx) => (await loadFlowProducts(ctx)).nonprod,
+  'flow-products-unsold': async (ctx) => (await loadFlowProducts(ctx)).unsold,
 
   'top-menu': async (ctx) => {
     const rows = await run<{

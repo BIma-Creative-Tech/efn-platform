@@ -1,5 +1,27 @@
 # Laporan efn-frontend-engineer
 
+## G73 — /flow per produk + catatan /waste (7 Des 2026; L-292, L-293, Q-ESB37)
+
+**STATUS VERIFIKASI: BELUM DIJALANKAN** (tanpa shell): lint, typecheck, Vitest, dan SQL terhadap ClickHouse wajib dijalankan lead.
+
+- Keputusan pemilik: bandingkan hanya produk yang sama (kode produk ESB); tanpa total campuran. Param baru `basis` (UInt8) di `ParamName`/`PARAM_TYPES`; `bagFor` (`lib/loaders.ts`) mengisinya lewat `flowBasis(branch)`: filter Cabang kosong = 1 (produksi CK + toko), ada cabang = 0 (pasokan).
+- `lib/queries.ts`: baru `flow_match_summary`, `flow_match_trend`; ditulis ulang `flow_by_branch` (pasangan cabang x produk berpasokan > 0, + `sold_no_supply`), `flow_by_product` (+ `base`, `diff`, `ratio_pct`, `category`), `flow_outliers` (+ `category`), `flow_product_daily` (+ `store_prod`, `base`, param `basis`); dihapus `flow_summary`, `flow_daily_trend`. Konstanta bantu `BASE` dan `CLASS_OF`.
+- `lib/loaders.ts`: `loadFlowProducts` (satu query dipecah matched/nonprod/unsold), `FLOW_GROUP_LABEL`, `flowBasis`; `TABLE_QUERIES`/`TABLE_LOADERS` untuk `flow-products` (dibandingkan), `flow-products-nonprod`, `flow-products-unsold`; `flow-outliers` + kolom `flow_group`. Dihapus fungsi `ckLines` dan impor yang yatim (kolom Keterangan per produk dengan catatan kiriman CK tidak ada lagi di tabel produk).
+- `lib/table-defs.ts`: tiga tabel produk + kolom Kelompok di `flow-outliers`.
+- `app/(app)/flow/page.tsx`: ditulis ulang sesuai spesifikasi (pemberitahuan singkat, 7 KPI, grafik "Alur barang" dihapus, tren memakai `flow_match_trend`, sell-through per cabang + catatan penjualan tanpa pasokan, tiga tabel produk, tabel cabang x produk dengan filter Kelompok). SellThroughSection dan CkMovementCard tidak diubah.
+- `app/(app)/waste/page.tsx`: catatan cakupan waste (Q-ESB37), tanpa angka klien.
+- Tes: `tests/queries.test.ts` (daftar nama diperbarui + kasus G73: param/ekspresi `basis`, filter PT, subquery matched-only di tren, kolom ringkasan, kategori).
+- Docs: `docs/04_SERVICE_CONTRACTS.md` (§26.8 baris 2, subbagian "Revisi /flow per produk (G73)" + L-292, L-293, Q-ESB37), `docs/design/insight-web-queries.md` §3.2, `services/insight-web/README.md`.
+
+Dependensi endpoint BFF: tidak ada (insight-web membaca ClickHouse langsung lewat katalog query; tanpa perubahan view/DDL).
+
+Belum diverifikasi / catatan
+- SQL baru belum dijalankan di ClickHouse 24.8 (alias bertingkat `diff`/`category`/`base`, `multiIf` di HAVING, subquery `IN` bertuple, subquery ber-LIMIT).
+- Tidak ada Vitest untuk loader `loadFlowProducts` / halaman (tanpa mock ClickHouse).
+- Dugaan "item non-produksi = barang beli/titipan" belum dikonfirmasi Ops PB.
+- `mov_ck_product` sekarang tidak dipakai loader mana pun (yatim setelah `ckLines` dihapus); masih ada di katalog dan tes. Hapus bila disetujui.
+- `Terjual / produksi` memakai ambang sell-through 70%/85% (Q-INS1) apa adanya, sesuai instruksi.
+
 ## G70 — insight-web `/anomalies` + brand `ok` (4 Des 2026; kontrak `docs/agent-reports/g70-contract.md` bagian B-insight-web dan C)
 
 **STATUS VERIFIKASI: BELUM DIJALANKAN.** Sesi agent ini tidak punya tool shell (hanya baca/tulis/cari file), jadi `npm ci`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` TIDAK dijalankan. Semua kode ditinjau manual terhadap tipe dan test yang ada; efn-lead wajib menjalankan perintah verifikasi di container sebelum commit.

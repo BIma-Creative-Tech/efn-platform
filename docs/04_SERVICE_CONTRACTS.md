@@ -2934,6 +2934,22 @@ production/delivery/transfer/payment/fin_sold punya rentang berbeda) agar UI men
 perbandingan ke irisannya. Keduanya ikut grant definer per objek, row policy `efn_insight_scope` (loop
 `clickhouse-init.sh`), dan pagar fail-closed di atas; tabel dasar tidak bertambah.
 
+**Revisi /flow per produk (G73, 7 Des 2026).** Halaman `/flow` membingungkan karena indikator dan grafik menjumlah semua produk FIN, sedangkan produksi hanya tercatat di CK:
+data PB 30 hari menunjukkan "terjual > produksi" padahal pada produk yang sama selisihnya kecil (stok awal dan beda hari). Keputusan pemilik proyek: bandingkan **produk
+yang sama** (kode produk ESB); tidak ada total yang ditarik dari semua item bercampur. Tanpa perubahan view/DDL (`v_esb_flow_daily`).
+
+- **L-292.** (a) Dasar per produk, parameter `basis` (UInt8) diisi server dari filter Cabang: kosong (mode brand) = 1, dasar = `ck_prod + store_prod` ("Produksi (CK + toko)");
+  ada cabang terpilih (mode cabang) = 0, dasar = pasokan (`in_ck + in_other + store_prod + st_in - st_out`), karena produksi CK tidak terjadi di toko. (b) Klasifikasi per
+  (brand, `product_code`) atas periode terpilih: `matched` = dasar > 0 dan terjual > 0; `non_production` = dasar <= 0 dan terjual > 0; `unsold` = dasar > 0 dan terjual <= 0.
+  Periode lalu memakai aturan yang sama atas data periode lalu (untuk delta). (c) Indikator dan grafik tren hanya memuat produk `matched`; grafik "Alur barang" dihapus.
+  (d) Item non-produksi (kemungkinan barang jadi beli atau titipan, mis. item kiosk) dan produk tanpa penjualan ditampilkan di tabel terpisah, tidak ikut perbandingan.
+  (e) Sell-through per cabang hanya atas pasangan cabang x produk dengan pasokan > 0; penjualan tanpa pasokan dilaporkan terpisah (`sold_no_supply`).
+- Query: `flow_match_summary` (satu baris: `matched_n`, `nonprod_n`, `unsold_n`, `base_cur/prev`, `sold_cur/prev`, `nonprod_sold`, `unsold_base`, `over_n`, `over_qty`),
+  `flow_match_trend` (harian/mingguan, hanya produk `matched` sepanjang rentang), `flow_by_product` (+ `base`, `diff`, `ratio_pct`, `category`), `flow_by_branch`, `flow_outliers`
+  (+ `category` pada tingkat cabang x produk, dasar pasokan), `flow_product_daily` (+ `store_prod`, `base`). `flow_summary` dan `flow_daily_trend` dihapus. Ekspor CSV:
+  `flow-products` (dibandingkan), `flow-products-nonprod`, `flow-products-unsold`, `flow-outliers` (+ kolom Kelompok).
+- Belum diverifikasi terhadap ClickHouse (menunggu lead): SQL query baru, dan dugaan bahwa item non-produksi memang barang beli/titipan (konfirmasi Ops PB).
+
 - **Row policy** (dibuat `clickhouse-init.sh` per view di atas; kunci dari `/run/secrets/insight_scope_key` — string hex
   apa adanya setelah strip, `[0-9a-fA-F]` ≥ 64 karakter (kontrak kerja menyebut ≥ 32; dipilih yang lebih ketat agar sama
   dengan §26.10), divalidasi sebelum disisipkan ke DDL):
@@ -2961,7 +2977,7 @@ Semua query = **konstanta bernama** di `lib/queries` (katalog), parameter hanya 
 | # | Halaman (path) | Query katalog | View |
 |---|---|---|---|
 | 1 | Ringkasan eksekutif (`/`) | `exec_kpi` (net, trx, rata-rata/trx, HPP % = cogs/net, vs periode lalu panjang sama), `exec_trend_daily`, `exec_branch_rank` (top/bottom) | sales_daily |
-| 2 | Produksi vs penjualan (`/flow`) | `flow_summary`, `flow_by_branch`, `flow_by_product`, `flow_outliers` (sell-through ekstrem; turunan §25.6) | flow_daily |
+| 2 | Produksi vs penjualan (`/flow`) | `flow_match_summary`, `flow_match_trend`, `flow_by_branch`, `flow_by_product`, `flow_outliers` (sell-through ekstrem; turunan §25.6); revisi per produk G73 (L-292) | flow_daily |
 | 3 | Penjualan & menu mix (`/sales`) | `sales_by_weekday`, `sales_by_category`, `sales_channel_split` (takeaway vs dine-in), `sales_top_menu`, `menu_mix_by_branch` | sales_daily, menu_mix |
 | 4 | Pembayaran (`/payments`) | `pay_by_method`, `pay_mdr`, `pay_trend` | payment_daily |
 | 5 | Distribusi & stok (`/distribution`) | `dist_ck_delivery` (ck_out/in_ck/in_other), `dist_transfer` (st_out/st_in) — hanya produk FIN (batas §25.6) | flow_daily |
@@ -2975,7 +2991,7 @@ Rekonsiliasi nama (diverifikasi terhadap `lib/queries.ts`, 36 query, dijalankan 
 ada sebagai query terpisah (satu `pay_by_method` melayani bauran metode dan tabel MDR); `sales_menu_daily` (sparkline/drawer
 di katalog data-engineer) **belum dibuat**; `dq_status_board` tidak dipakai (papan status dihitung dari jumlah baris tabel
 temuan). Query tambahan di luar tabel: `exec_pt_share`, `exec_sell_through`, `exec_attention` (dicadangkan),
-`flow_daily_trend`, `flow_product_daily`, `sales_kpi`, `sales_weekday_heatmap`, `pay_kpi`, `pay_by_branch`, `dist_kpi`,
+`flow_product_daily`, `sales_kpi`, `sales_weekday_heatmap`, `pay_kpi`, `pay_by_branch`, `dist_kpi`,
 `dist_transfer_top_products`, `dist_ck_gap_by_product`. SQL dan nama view menurut `docs/design/insight-web-queries.md`.
 
 ### 26.9 Filter global (URL search params, divalidasi server; nilai tidak valid → default, bukan error)
@@ -7981,6 +7997,7 @@ L-270..L-278 saat merge #165 (25 Nov 2026; L-26x lama = L-27x baru, selisih +10)
 | L-273 | Fill rate = rasio baris dibatasi 1, join `reference_num = transfer_num` + produk + satuan, kohort tanggal permintaan, matang 7 hari; fill rate qty hanya per produk-satuan. |
 | L-274 | Refresh P&L harian = tahun yang memuat `ESB_PL_REFRESH_MONTHS` (default 2) bulan terakhir; perubahan di luar itu lewat `--force` bulanan. |
 | L-275 | Klasifikasi purpose jurnal item = konstanta view (PR untuk mengubah). Revisi user 7 Des 2026 (Q-ESB30): waste = `WASTE` + `DISPOSAL EXPIRED / DAMAGE`; `PRODUCTION SUPPLIES` = **internal_use** (semula 25 Nov: waste). Alasan: audit 7 Des — `PRODUCTION SUPPLIES` toko PB Jun–Nov 2026 seluruhnya perlengkapan berkode SUP (terbesar minyak goreng) sehingga waste toko menggelembung; ESB API vs ClickHouse sampel 26 Nov identik per cabang. |
+| L-293 | Waste Insight = jurnal item purpose `WASTE` dan `DISPOSAL EXPIRED / DAMAGE` (sama dengan akun P&L ESB "COGS Waste Production"). Akun P&L "COGS Waste" toko **tidak tercakup**: sumber transaksinya tidak ditemukan di stock-movement maupun POS (`salesType` hanya Sales & Void). Menunggu Q-ESB37; `/waste` menampilkan catatan ini. |
 | L-276 | `company_code` GTR = PT outlet peminta; delivery_ref = PT asal (sama G41). |
 | L-277 | Lima view baru kelas PT; tanpa akses Metabase/text2sql/forecast/mig; `/pnl` hanya persona exec. |
 | L-278 | `product_code` jurnal item di-resolve saat query lewat `dim_esb_product_id` (dipelajari dari GTR/master); tak terpetakan → `ID:<product_id>`. |
@@ -7995,6 +8012,7 @@ L-270..L-278 saat merge #165 (25 Nov 2026; L-26x lama = L-27x baru, selisih +10)
 | **Q-ESB34** (Finance) | Konvensi tanda beban di laporan ESB dan apakah `hpp` jurnal item = HPP rata-rata saat jurnal dibuat | Diverifikasi engineer; ditampilkan apa adanya |
 | **Q-ESB35** (Pemilik/HR) | Siapa selain persona Eksekutif boleh melihat Laba Rugi (mis. area manager, Finance PT)? Perlu persona baru `finance`? | Exec saja (persona baru ±2–3 hari: Odoo grup + token + gating) |
 | **Q-ESB36** (Ops) | Kepala toko boleh melihat waste & fill rate **cabangnya sendiri** (qty, tanpa nilai Rupiah)? | Tidak (kelas PT); "ya" = 2 view kelas BR ±1–1,5 hari |
+| **Q-ESB37** (Finance PB) | Transaksi ESB apa yang membentuk akun P&L "COGS Waste" toko (bukan "COGS Waste Production")? Bukan jurnal item purpose WASTE/DISPOSAL, bukan stock-movement, bukan POS (`salesType` hanya Sales & Void) | Tidak termasuk waste Insight; `/waste` memberi catatan (L-293) |
 | Q-ESB7 (ada) | Izin beban: tambahan ±61 rb GET backfill + ±210 GET/hari | Tetap menunggu; production `ESB_ENABLED` sesuai L-115 |
 
 ### 32.13 Risiko & belum terverifikasi

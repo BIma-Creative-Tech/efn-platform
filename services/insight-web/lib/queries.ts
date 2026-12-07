@@ -26,6 +26,8 @@ export type ParamName =
   | 'product_key'
   | 'weekly'
   | 'by_branch'
+  // G73 (§26.8, L-292): dasar perbandingan /flow. 1 = produksi (CK + toko) [mode brand], 0 = pasokan [mode cabang]
+  | 'basis'
   // G52 (§28.15.9)
   | 'yoy_from'
   | 'yoy_to'
@@ -56,6 +58,7 @@ export const PARAM_TYPES: Record<ParamName, ChType> = {
   product_key: 'String',
   weekly: 'UInt8',
   by_branch: 'UInt8',
+  basis: 'UInt8',
   yoy_from: 'Date',
   yoy_to: 'Date',
   m_from: 'Date',
@@ -84,6 +87,11 @@ const SALES_RANGE = 'sales_date BETWEEN {from:Date} AND {to:Date}';
 const SALES_RANGE_PREV = 'sales_date BETWEEN {prev_from:Date} AND {to:Date}';
 
 const SUPPLY = 'in_ck + in_other + store_prod + st_in - st_out';
+/** G73 (L-292): dasar perbandingan per produk. basis=1 (mode brand) produksi CK + toko; basis=0 (mode cabang) pasokan. */
+const BASE = `if({basis:UInt8} = 1, ck_prod + store_prod, ${SUPPLY})`;
+/** Klasifikasi produk dari dasar (b) dan terjual (s): dibandingkan / non-produksi / diproduksi (dipasok) tanpa penjualan. */
+const CLASS_OF = (b: string, s: string): string =>
+  `multiIf(${b} > 0 AND ${s} > 0, 'matched', ${b} <= 0 AND ${s} > 0, 'non_production', ${b} > 0 AND ${s} <= 0, 'unsold', 'none')`;
 
 // G52 (§28.15.9): periode sekarang vs tahun lalu (sejajar kalender), dan hari acuan halaman Toko.
 const CUR = 'sales_date BETWEEN {from:Date} AND {to:Date}';
@@ -267,77 +275,110 @@ LIMIT 50`,
   },
 
   // ---------- Produksi vs penjualan (/flow) ----------
-  flow_summary: {
-    params: ['from', 'to', 'prev_from', 'prev_to', 'pt', 'branch', 'product'],
+  // G73 (L-292): perbandingan HANYA pada produk (kode produk ESB) yang sama; tidak ada total campuran semua item.
+  flow_match_summary: {
+    // Subquery per produk (brand, product_code) untuk periode sekarang dan lalu; klasifikasi per periode (aturan sama).
+    params: ['from', 'to', 'prev_from', 'prev_to', 'pt', 'branch', 'product', 'basis'],
     sql: `SELECT
-    toFloat64(sumIf(ck_prod, day >= {from:Date}))  AS ck_prod_cur,  toFloat64(sumIf(ck_prod, day <= {prev_to:Date}))  AS ck_prod_prev,
-    toFloat64(sumIf(ck_out, day >= {from:Date}))   AS ck_out_cur,   toFloat64(sumIf(ck_out, day <= {prev_to:Date}))   AS ck_out_prev,
-    toFloat64(sumIf(in_ck + in_other, day >= {from:Date}))  AS received_cur,
-    toFloat64(sumIf(in_ck + in_other, day <= {prev_to:Date})) AS received_prev,
-    toFloat64(sumIf(store_prod, day >= {from:Date})) AS store_prod_cur,
-    toFloat64(sumIf(st_in, day >= {from:Date}))      AS st_in_cur,
-    toFloat64(sumIf(st_out, day >= {from:Date}))     AS st_out_cur,
-    toFloat64(sumIf(sold, day >= {from:Date}))     AS sold_cur,     toFloat64(sumIf(sold, day <= {prev_to:Date}))     AS sold_prev,
-    toFloat64(sumIf(${SUPPLY}, day >= {from:Date}))  AS supply_cur,
-    toFloat64(sumIf(${SUPPLY}, day <= {prev_to:Date})) AS supply_prev
-FROM efn_insight.v_esb_flow_daily
-WHERE ${DAY_RANGE_PREV}
-  AND ${PT}
-  AND ${BR}
-  AND ${PR}`,
+    countIf(${CLASS_OF('b_cur', 's_cur')} = 'matched')        AS matched_n,
+    countIf(${CLASS_OF('b_cur', 's_cur')} = 'non_production') AS nonprod_n,
+    countIf(${CLASS_OF('b_cur', 's_cur')} = 'unsold')         AS unsold_n,
+    toFloat64(sumIf(b_cur, ${CLASS_OF('b_cur', 's_cur')} = 'matched'))   AS base_cur,
+    toFloat64(sumIf(s_cur, ${CLASS_OF('b_cur', 's_cur')} = 'matched'))   AS sold_cur,
+    toFloat64(sumIf(b_prev, ${CLASS_OF('b_prev', 's_prev')} = 'matched')) AS base_prev,
+    toFloat64(sumIf(s_prev, ${CLASS_OF('b_prev', 's_prev')} = 'matched')) AS sold_prev,
+    toFloat64(sumIf(s_cur, ${CLASS_OF('b_cur', 's_cur')} = 'non_production')) AS nonprod_sold,
+    toFloat64(sumIf(b_cur, ${CLASS_OF('b_cur', 's_cur')} = 'unsold'))         AS unsold_base,
+    countIf(${CLASS_OF('b_cur', 's_cur')} = 'matched' AND s_cur > b_cur)      AS over_n,
+    toFloat64(sumIf(s_cur - b_cur, ${CLASS_OF('b_cur', 's_cur')} = 'matched' AND s_cur > b_cur)) AS over_qty
+FROM (
+    SELECT brand, product_code,
+           toFloat64(sumIf(${BASE}, day >= {from:Date}))      AS b_cur,
+           toFloat64(sumIf(sold, day >= {from:Date}))         AS s_cur,
+           toFloat64(sumIf(${BASE}, day <= {prev_to:Date}))   AS b_prev,
+           toFloat64(sumIf(sold, day <= {prev_to:Date}))      AS s_prev
+    FROM efn_insight.v_esb_flow_daily
+    WHERE ${DAY_RANGE_PREV}
+      AND ${PT}
+      AND ${BR}
+      AND ${PR}
+    GROUP BY brand, product_code
+    LIMIT 5000
+)
+LIMIT 1`,
   },
-  flow_by_branch: {
-    params: ['from', 'to', 'pt', 'branch', 'product'],
-    sql: `SELECT brand, company_code, branch_id, any(branch_name) AS branch_label,
-       toFloat64(sum(${SUPPLY})) AS supply,
-       toFloat64(sum(sold)) AS sold_qty,
-       if(sum(${SUPPLY}) <= 0, NULL,
-          sum(sold) / sum(${SUPPLY}) * 100) AS sell_through_pct
-FROM efn_insight.v_esb_flow_daily
-WHERE ${DAY_RANGE}
-  AND ${PT}
-  AND ${BR}
-  AND ${PR}
-  AND ${SALES_BRANCH}
-GROUP BY brand, company_code, branch_id
-HAVING supply != 0 OR sold_qty != 0
-ORDER BY sell_through_pct ASC NULLS LAST
-LIMIT 500`,
-  },
-  flow_daily_trend: {
-    // (tambahan)
-    params: ['from', 'to', 'pt', 'branch', 'product', 'weekly'],
+  flow_match_trend: {
+    // Hanya produk yang dibandingkan (dasar > 0 DAN terjual > 0 pada seluruh [from, to]); harian atau mingguan (weekly=1).
+    params: ['from', 'to', 'pt', 'branch', 'product', 'basis', 'weekly'],
     sql: `SELECT if({weekly:UInt8} = 1, toMonday(day), day) AS period,
-       toFloat64(sum(ck_prod)) AS ck_prod, toFloat64(sum(store_prod)) AS store_prod,
-       toFloat64(sum(ck_out)) AS ck_out, toFloat64(sum(sold)) AS sold
+       toFloat64(sum(${BASE})) AS base, toFloat64(sum(sold)) AS sold
 FROM efn_insight.v_esb_flow_daily
 WHERE ${DAY_RANGE}
   AND ${PT}
   AND ${BR}
   AND ${PR}
+  AND (brand, product_code) IN (
+    SELECT brand, product_code
+    FROM efn_insight.v_esb_flow_daily
+    WHERE ${DAY_RANGE}
+      AND ${PT}
+      AND ${BR}
+      AND ${PR}
+    GROUP BY brand, product_code
+    HAVING sum(${BASE}) > 0 AND sum(sold) > 0
+  )
 GROUP BY period
 ORDER BY period
 LIMIT 1000`,
   },
-  flow_by_product: {
+  flow_by_branch: {
+    // Sell-through per cabang hanya atas pasangan (cabang, produk) yang dipasok (pasokan > 0); penjualan tanpa pasokan dipisah (sold_no_supply).
     params: ['from', 'to', 'pt', 'branch', 'product'],
+    sql: `SELECT brand, company_code, branch_id, any(bname) AS branch_label,
+       toFloat64(sumIf(supply_bp, supply_bp > 0)) AS supply,
+       toFloat64(sumIf(sold_bp, supply_bp > 0)) AS sold_qty,
+       toFloat64(sumIf(sold_bp, supply_bp <= 0)) AS sold_no_supply,
+       if(sumIf(supply_bp, supply_bp > 0) <= 0, NULL,
+          sumIf(sold_bp, supply_bp > 0) / sumIf(supply_bp, supply_bp > 0) * 100) AS sell_through_pct
+FROM (
+    SELECT brand, company_code, branch_id, product_code, any(branch_name) AS bname,
+           sum(${SUPPLY}) AS supply_bp, sum(sold) AS sold_bp
+    FROM efn_insight.v_esb_flow_daily
+    WHERE ${DAY_RANGE}
+      AND ${PT}
+      AND ${BR}
+      AND ${PR}
+      AND ${SALES_BRANCH}
+    GROUP BY brand, company_code, branch_id, product_code
+    LIMIT 200000
+)
+GROUP BY brand, company_code, branch_id
+HAVING supply != 0 OR sold_qty != 0 OR sold_no_supply != 0
+ORDER BY sell_through_pct ASC NULLS LAST
+LIMIT 500`,
+  },
+  flow_by_product: {
+    // Satu baris per produk; `category` = matched | non_production | unsold (baris tanpa dasar dan tanpa penjualan dibuang).
+    params: ['from', 'to', 'pt', 'branch', 'product', 'basis'],
     sql: `SELECT brand, product_code, any(product_name) AS product_label, startsWith(product_code, 'NAME:') AS unmapped,
-       toFloat64(sum(ck_prod)) AS ck_prod_qty, toFloat64(sum(ck_out)) AS ck_out_qty,
-       toFloat64(sum(in_ck + in_other)) AS received, toFloat64(sum(store_prod)) AS store_prod_qty,
-       toFloat64(sum(sold)) AS sold_qty,
-       toFloat64(sum(${SUPPLY})) AS supply, toFloat64(sum(st_out)) AS st_out_qty,
-       if(sum(${SUPPLY}) <= 0, NULL,
-          sum(sold) / sum(${SUPPLY}) * 100) AS sell_through_pct
+       toFloat64(sum(ck_prod)) AS ck_prod_qty, toFloat64(sum(store_prod)) AS store_prod_qty,
+       toFloat64(sum(in_ck + in_other)) AS received, toFloat64(sum(${SUPPLY})) AS supply,
+       toFloat64(sum(${BASE})) AS base, toFloat64(sum(sold)) AS sold_qty,
+       sold_qty - base AS diff,
+       if(base <= 0, NULL, sold_qty / base * 100) AS ratio_pct,
+       ${CLASS_OF('base', 'sold_qty')} AS category
 FROM efn_insight.v_esb_flow_daily
 WHERE ${DAY_RANGE}
   AND ${PT}
   AND ${BR}
   AND ${PR}
 GROUP BY brand, product_code
+HAVING category != 'none'
 ORDER BY sold_qty DESC
-LIMIT 500`,
+LIMIT 2000`,
   },
   flow_outliers: {
+    // `category` pada tingkat cabang x produk, dasar = pasokan (produksi CK tidak terjadi di toko).
     params: ['from', 'to', 'pt', 'branch', 'product'],
     sql: `SELECT brand, company_code, branch_id, any(branch_name) AS branch_label, product_code,
        any(product_name) AS product_label, startsWith(product_code, 'NAME:') AS unmapped,
@@ -346,7 +387,8 @@ LIMIT 500`,
        toFloat64(sum(sold)) AS sold_qty,
        toFloat64(sum(${SUPPLY})) AS supply, toFloat64(sum(st_out)) AS st_out_qty,
        if(sum(${SUPPLY}) <= 0, NULL,
-          sum(sold) / sum(${SUPPLY}) * 100) AS sell_through_pct
+          sum(sold) / sum(${SUPPLY}) * 100) AS sell_through_pct,
+       ${CLASS_OF('supply', 'sold_qty')} AS category
 FROM efn_insight.v_esb_flow_daily
 WHERE ${DAY_RANGE}
   AND ${PT}
@@ -359,10 +401,13 @@ ORDER BY sell_through_pct ASC NULLS LAST, sold_qty DESC
 LIMIT 500`,
   },
   flow_product_daily: {
-    // (tambahan)
-    params: ['from', 'to', 'pt', 'branch', 'product_key'],
+    // (tambahan) satu produk: base = produksi (CK + toko) atau pasokan sesuai `basis`. Alias ck_prod/store_prod menimpa
+    // nama kolom, jadi base disusun dari alias agregat (BASE langsung -> agregat bersarang, ILLEGAL_AGGREGATION).
+    params: ['from', 'to', 'pt', 'branch', 'product_key', 'basis'],
     sql: `SELECT day, toFloat64(sum(ck_prod)) AS ck_prod, toFloat64(sum(ck_out)) AS ck_out,
-       toFloat64(sum(in_ck + in_other)) AS received, toFloat64(sum(sold)) AS sold
+       toFloat64(sum(in_ck + in_other)) AS received, toFloat64(sum(store_prod)) AS store_prod,
+       if({basis:UInt8} = 1, ck_prod + store_prod, received + store_prod + toFloat64(sum(st_in - st_out))) AS base,
+       toFloat64(sum(sold)) AS sold
 FROM efn_insight.v_esb_flow_daily
 WHERE ${DAY_RANGE}
   AND ${PT}
