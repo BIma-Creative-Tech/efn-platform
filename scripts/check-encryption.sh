@@ -66,8 +66,13 @@
 #   - (G66) secret prodplan di luar service §30.2 (pg_password_prodplan -> postgres+prodplan; prodplan_assert_key ->
 #           insight-web+prodplan; tls_prodplan_* -> prodplan-tls; tls_insight_web_pp_* -> insight-web-pp-tls;
 #           A1: odoo_api_key_esb_provisioner + tls_prodplan_odoo_* -> prodplan) atau set secret per service tidak persis;
-#           A1 §30.17.10: secret esb_prodplan_password_* / env PRODPLAN_ESB_USER_* / PRODPLAN_ESB_PASSWORD_* /
-#           PRODPLAN_SOURCE_LOCATIONS masih ada; A1 §30.17.11: network prodplan-rpc selain persis {odoo-rpc-gateway,
+#           A1 §30.17.10: secret esb_prodplan_password_* / env PRODPLAN_ESB_USER_* / PRODPLAN_ESB_PASSWORD_* masih ada;
+#           G72 A3 §30.18.1: PRODPLAN_AUTH_MODE prodplan bukan esb|insight atau beda dengan insight-web;
+#           prodplan_esb_read_password_pb di luar prodplan / bukan secret file / tidak di-mount; env PRODPLAN_ESB_READ_*
+#           selain USER_PB / PASSWORD_PB_FILE=/run/secrets/prodplan_esb_read_password_pb; mode esb dengan
+#           PRODPLAN_SOURCE_LOCATIONS / PRODPLAN_ESB_READ_* berisi nilai; mode insight dengan PRODPLAN_WRITE_ENABLED /
+#           PRODPLAN_ODOO_PROVISION_ENABLED bukan false atau PRODPLAN_BRANDS selain pb (render prod-prodplan-insight =
+#           overlay prodplan dengan PRODPLAN_AUTH_MODE=insight); A1 §30.17.11: network prodplan-rpc selain persis {odoo-rpc-gateway,
 #           prodplan}, PRODPLAN_ODOO_RPC_URL bukan https://odoo-rpc-gateway:8443, PRODPLAN_ODOO_PROVISION_ENABLED bukan
 #           "false" tanpa overlay prodplan-odoo / bukan default false di render prod-prodplan-odoo, render production dengan
 #           ESB staging + provisioning true, prodplan tanpa ulimits core=0 (§30.17.4), ACL haproxy CN prodplan-odoo
@@ -107,6 +112,8 @@ err() { echo "::error::check-encryption: $*"; fail=1; }
 # K25-06: identitas stack paksaan untuk render berikutnya (kosong = dari env shell / infra/compose/.env / default).
 CC_STACK=""
 CC_BASE=""
+# G72 A3: env tambahan paksaan untuk render berikutnya (VAR=nilai; menang atas env shell dan infra/compose/.env).
+CC_ENV=()
 
 # Nilai efektif EFN_STACK / EFN_SUBNET_BASE seperti yang dilihat compose: paksaan render > env shell > .env > default.
 stack_setting() {
@@ -167,6 +174,7 @@ check_compose() {
   local -a envp=()
   [[ -n "$CC_STACK" ]] && envp+=("EFN_STACK=${CC_STACK}")
   [[ -n "$CC_BASE" ]] && envp+=("EFN_SUBNET_BASE=${CC_BASE}")
+  (( ${#CC_ENV[@]} )) && envp+=("${CC_ENV[@]}")
   command -v docker > /dev/null || { echo "docker (compose) dibutuhkan" >&2; exit 2; }
   json="$(cd "$COMPOSE_DIR" && env "${envp[@]}" docker compose "$@" "${PROFILES[@]}" config --format json)"
 
@@ -774,7 +782,8 @@ check_compose() {
   for gsec in "pg_password_prodplan:postgres,prodplan" "prodplan_assert_key:insight-web,prodplan" \
               "tls_prodplan_crt:prodplan-tls" "tls_prodplan_key:prodplan-tls" \
               "tls_insight_web_pp_crt:insight-web-pp-tls" "tls_insight_web_pp_key:insight-web-pp-tls" \
-              "odoo_api_key_esb_provisioner:prodplan" "tls_prodplan_odoo_crt:prodplan" "tls_prodplan_odoo_key:prodplan"; do
+              "odoo_api_key_esb_provisioner:prodplan" "tls_prodplan_odoo_crt:prodplan" "tls_prodplan_odoo_key:prodplan" \
+              "prodplan_esb_read_password_pb:prodplan"; do
     gok="${gsec#*:}"
     jq -e --arg s "${gsec%%:*}" --arg ok "$gok" '
         [.services | to_entries[] | select([.value.secrets[]? | (.source // .)] | index($s) != null) | .key]
@@ -786,15 +795,21 @@ check_compose() {
          | map(select(startswith("esb_prodplan_password_"))) | length == 0' <<< "$json" > /dev/null \
     || err "[$label] secret esb_prodplan_password_* masih ada (dihapus: login ESB per pengguna, docs/04 §30.17.10)"
   # Set secret prodplan persis: dasar (overlay prodplan) ATAU dasar + jalur provisioning (overlay prodplan-odoo);
-  # jalur provisioning (API key + sertifikat klien) <=> network prodplan-rpc.
+  # jalur provisioning (API key + sertifikat klien) <=> network prodplan-rpc. G72 A3: dasar memuat
+  # prodplan_esb_read_password_pb (selalu di-mount; isi `disabled` di mode esb).
   jq -e '(.services.prodplan // null) as $w | $w == null
          or ((([$w.secrets[]? | (.source // .)] | sort) as $s
-              | $s == ["efn_ca_crt", "pg_password_prodplan", "prodplan_assert_key"]
+              | $s == ["efn_ca_crt", "pg_password_prodplan", "prodplan_assert_key", "prodplan_esb_read_password_pb"]
                 or $s == ["efn_ca_crt", "odoo_api_key_esb_provisioner", "pg_password_prodplan", "prodplan_assert_key",
-                          "tls_prodplan_odoo_crt", "tls_prodplan_odoo_key"])
+                          "prodplan_esb_read_password_pb", "tls_prodplan_odoo_crt", "tls_prodplan_odoo_key"])
              and ((([$w.secrets[]? | (.source // .)] | index("odoo_api_key_esb_provisioner")) != null)
                   == (($w.networks // {}) | has("prodplan-rpc"))))' <<< "$json" > /dev/null \
-    || err "[$label] prodplan: secret wajib persis pg_password_prodplan, prodplan_assert_key, efn_ca_crt (+ odoo_api_key_esb_provisioner, tls_prodplan_odoo_crt/_key HANYA bersama network prodplan-rpc, overlay prodplan-odoo) (docs/04 §30.2/§30.17.11)"
+    || err "[$label] prodplan: secret wajib persis pg_password_prodplan, prodplan_assert_key, prodplan_esb_read_password_pb, efn_ca_crt (+ odoo_api_key_esb_provisioner, tls_prodplan_odoo_crt/_key HANYA bersama network prodplan-rpc, overlay prodplan-odoo) (docs/04 §30.2/§30.17.11/§30.18.1)"
+  # G72 A3 (§30.18.1): password akun service baca = secret FILE (bukan `environment:` -> tidak bocor ke env proses)
+  jq -e '(.secrets // {})["prodplan_esb_read_password_pb"] as $x | $x == null
+         or ((($x.file // "") | test("[/\\\\]prodplan_esb_read_password_pb\\.txt$")) and ($x | has("environment") | not))' \
+      <<< "$json" > /dev/null \
+    || err "[$label] secret prodplan_esb_read_password_pb wajib file secrets/prodplan_esb_read_password_pb.txt (bukan environment, docs/04 §30.18.1)"
   for spec in "prodplan-tls:efn_ca_crt,tls_prodplan_crt,tls_prodplan_key" \
               "insight-web-pp-tls:efn_ca_crt,tls_insight_web_pp_crt,tls_insight_web_pp_key"; do
     jq -e --arg svc "${spec%%:*}" --arg want "${spec#*:}" '(.services[$svc] // null) as $w | $w == null
@@ -811,11 +826,46 @@ check_compose() {
             and ((.services[$svc].environment // {})[$e] == ("/run/secrets/" + $s)))' <<< "$json" > /dev/null \
       || err "[$label] ${svc}: secret ${s} tidak di-mount atau ${e} != /run/secrets/${s} (docs/04 §30.3)"
   done
-  # A1 §30.17.10/§30.17.13: env akun service lama dan PRODPLAN_SOURCE_LOCATIONS dihapus (nilai apa pun, termasuk kosong)
+  # A1 §30.17.10/§30.17.13: env akun service lama dihapus (nilai apa pun, termasuk kosong). PRODPLAN_SOURCE_LOCATIONS
+  # hidup lagi HANYA untuk mode insight (G72 A3, aturan di bawah).
   jq -e '(.services.prodplan.environment // {}) | keys
-         | map(select(test("^PRODPLAN_ESB_(USER|PASSWORD)_") or . == "PRODPLAN_SOURCE_LOCATIONS")) | length == 0' \
+         | map(select(test("^PRODPLAN_ESB_(USER|PASSWORD)_"))) | length == 0' \
       <<< "$json" > /dev/null \
-    || err "[$label] prodplan: env PRODPLAN_ESB_USER_* / PRODPLAN_ESB_PASSWORD_* / PRODPLAN_SOURCE_LOCATIONS dihapus (docs/04 §30.17.10/§30.17.13)"
+    || err "[$label] prodplan: env PRODPLAN_ESB_USER_* / PRODPLAN_ESB_PASSWORD_* dihapus (docs/04 §30.17.10/§30.17.13)"
+  # G72 A3 (§30.18.1, ADR-051 §9): mode pratinjau. Mode prodplan = esb|insight persis; insight-web (overlay prodplan)
+  # wajib nilai SAMA (kosong = esb di kedua aplikasi). Env PRODPLAN_ESB_READ_* hanya USER_PB + PASSWORD_PB_FILE (lingkup
+  # PB); *_FILE (bila di-set) = secret ter-mount.
+  jq -e '(.services.prodplan // null) as $w | $w == null
+         or ((((($w.environment // {}).PRODPLAN_AUTH_MODE // "esb") | tostring) as $m | $m == "esb" or $m == "insight")
+             and ((($w.environment // {}) | keys | map(select(startswith("PRODPLAN_ESB_READ_")))
+                  - ["PRODPLAN_ESB_READ_USER_PB", "PRODPLAN_ESB_READ_PASSWORD_PB_FILE"]) | length == 0)
+             and (((($w.environment // {}).PRODPLAN_ESB_READ_PASSWORD_PB_FILE // null) as $f
+                  | $f == null or $f == "/run/secrets/prodplan_esb_read_password_pb")))' <<< "$json" > /dev/null \
+    || err "[$label] prodplan: PRODPLAN_AUTH_MODE wajib esb|insight; env PRODPLAN_ESB_READ_* hanya USER_PB + PASSWORD_PB_FILE=/run/secrets/prodplan_esb_read_password_pb (docs/04 §30.18.1)"
+  jq -e '(.services.prodplan // null) as $w | (.services["insight-web"] // null) as $i
+         | $w == null or $i == null or ((($i.environment // {}) | has("PRODPLAN_URL")) | not)
+         or (((($w.environment // {}).PRODPLAN_AUTH_MODE // "") | tostring | if . == "" then "esb" else . end)
+             == ((($i.environment // {}).PRODPLAN_AUTH_MODE // "") | tostring | if . == "" then "esb" else . end))' \
+      <<< "$json" > /dev/null \
+    || err "[$label] PRODPLAN_AUTH_MODE prodplan != insight-web (wajib satu nilai untuk keduanya, docs/04 §30.18.1)"
+  #      mode esb: env khusus pratinjau wajib kosong (kode hanya memperingatkan; gerbang menolak agar tidak lupa dibersihkan)
+  jq -e '(.services.prodplan // null) as $w | $w == null
+         or ((($w.environment // {}).PRODPLAN_AUTH_MODE // "esb" | tostring) as $m | ($m == "" or $m == "esb") | not)
+         or ((($w.environment // {}) | to_entries
+              | map(select((.key == "PRODPLAN_SOURCE_LOCATIONS" or (.key | startswith("PRODPLAN_ESB_READ_USER_")))
+                           and (((.value // "") | tostring | gsub("\\s"; "")) != ""))) | length) == 0)' \
+      <<< "$json" > /dev/null \
+    || err "[$label] prodplan: mode esb dengan PRODPLAN_SOURCE_LOCATIONS / PRODPLAN_ESB_READ_USER_* berisi nilai (khusus PRODPLAN_AUTH_MODE=insight, docs/04 §30.18.1)"
+  #      mode insight: tanpa tulis/provisioning, brand pb saja, secret akun baca ter-mount (cermin cek start exit 2)
+  jq -e '(.services.prodplan // null) as $w | $w == null
+         or ((($w.environment // {}).PRODPLAN_AUTH_MODE // "" | tostring) != "insight")
+         or (((($w.environment // {}).PRODPLAN_WRITE_ENABLED // "") | tostring) == "false"
+             and ((($w.environment // {}).PRODPLAN_ODOO_PROVISION_ENABLED // "") | tostring) == "false"
+             and ((($w.environment // {}).PRODPLAN_BRANDS // "pb") | tostring | ascii_downcase
+                  | split(",") | map(gsub("\\s"; "")) | map(select(. != "")) | unique) == ["pb"]
+             and (([$w.secrets[]? | (.source // .)] | index("prodplan_esb_read_password_pb")) != null))' \
+      <<< "$json" > /dev/null \
+    || err "[$label] prodplan: PRODPLAN_AUTH_MODE=insight wajib PRODPLAN_WRITE_ENABLED=false, PRODPLAN_ODOO_PROVISION_ENABLED=false, PRODPLAN_BRANDS=pb, secret prodplan_esb_read_password_pb ter-mount (docs/04 §30.18.1)"
   # A1 §30.17.11/§30.17.13: jalur provisioning -> Odoo. URL tetap (TLS ke filter L7, bukan Odoo langsung); flag boolean;
   # tanpa overlay prodplan-odoo (tanpa network prodplan-rpc) flag wajib "false"; dengan overlay env *_FILE = secret
   # ter-mount + CA internal.
@@ -1065,7 +1115,21 @@ check_compose() {
   # 11) G66 (docs/04 §30.3/§30.15): kill switch prodplan default MATI di render prod + overlay (aktivasi lewat .env/config)
   #     A1 (§30.17.11/§30.17.15): render prod-prodplan-odoo / prod-stack juga PRODPLAN_ODOO_PROVISION_ENABLED=false
   #     (env akun service lama sudah ditolak di 6b7 untuk semua render, menggantikan cek SEC-180 PRODPLAN_ESB_USER_*).
-  if [[ "$label" == prod-prodplan || "$label" == prod-prodplan-odoo || "$label" == prod-stack ]]; then
+  #     G72 A3 (§30.18.1): render prod-prodplan / prod-prodplan-odoo = mode default esb di prodplan + insight-web; render
+  #     prod-prodplan-insight (PRODPLAN_AUTH_MODE=insight dipaksa) wajib benar-benar ter-render sebagai insight di keduanya
+  #     (aturan mode insight di 6b7 lalu berlaku penuh).
+  if [[ "$label" == prod-prodplan || "$label" == prod-prodplan-odoo ]]; then
+    jq -e '(.services.prodplan.environment.PRODPLAN_AUTH_MODE // "") == "esb"
+           and (.services["insight-web"].environment.PRODPLAN_AUTH_MODE // "") == "esb"' <<< "$json" > /dev/null \
+      || err "[$label] PRODPLAN_AUTH_MODE harus diteruskan dengan default esb di prodplan + insight-web (docs/04 §30.18.1)"
+  fi
+  if [[ "$label" == prod-prodplan-insight ]]; then
+    jq -e '(.services.prodplan.environment.PRODPLAN_AUTH_MODE // "") == "insight"
+           and (.services["insight-web"].environment.PRODPLAN_AUTH_MODE // "") == "insight"' <<< "$json" > /dev/null \
+      || err "[$label] PRODPLAN_AUTH_MODE=insight tidak sampai ke prodplan + insight-web (overlay tidak meneruskan variabel, docs/04 §30.18.1)"
+  fi
+  if [[ "$label" == prod-prodplan || "$label" == prod-prodplan-odoo || "$label" == prod-prodplan-insight \
+        || "$label" == prod-stack ]]; then
     jq -e '.services.prodplan != null and .services["prodplan-tls"] != null and .services["insight-web-pp-tls"] != null' \
         <<< "$json" > /dev/null \
       || err "[$label] prodplan/prodplan-tls/insight-web-pp-tls tidak ter-render (overlay docker-compose.prodplan.yml / profil data)"
@@ -1358,11 +1422,12 @@ check_esb_users() {
   for f in "$COMPOSE_DIR"/docker-compose*.yml "$COMPOSE_DIR/.env.example"; do
     [[ -f "$f" ]] && files+=("$f")
   done
-  # G66: PRODPLAN_ESB_USER_<BRAND> (prodplan, docs/04 §30.3) diperlakukan sama.
+  # G66: PRODPLAN_ESB_USER_<BRAND> (prodplan, docs/04 §30.3) diperlakukan sama; G72 A3: PRODPLAN_ESB_READ_USER_<BRAND>
+  # (akun service baca mode pratinjau, §30.18.1) juga.
   for f in "${files[@]}"; do
     while IFS= read -r line; do
-      [[ "$line" =~ ^[0-9]+:[[:space:]]*-?[[:space:]]*((PRODPLAN_)?ESB_USER_[A-Za-z0-9_]+)[:=](.*)$ ]] || continue
-      key="${BASH_REMATCH[1]}"; val="${BASH_REMATCH[3]}"
+      [[ "$line" =~ ^[0-9]+:[[:space:]]*-?[[:space:]]*((PRODPLAN_)?ESB_(READ_)?USER_[A-Za-z0-9_]+)[:=](.*)$ ]] || continue
+      key="${BASH_REMATCH[1]}"; val="${BASH_REMATCH[4]}"
       val="${val%%[[:space:]]#*}"                       # buang komentar akhir baris
       val="${val#"${val%%[![:space:]]*}"}"              # trim kiri
       val="${val%"${val##*[![:space:]]}"}"              # trim kanan
@@ -1374,7 +1439,7 @@ check_esb_users() {
         [[ -z "$val" || "$val" == "$expect" ]] \
           || err "${f#"${ROOT_DIR}"/}: ${key} di-hardcode; wajib ${expect} (SEC-180, username ESB hanya di .env lokal)"
       fi
-    done < <(grep -nE '^[[:space:]]*-?[[:space:]]*(PRODPLAN_)?ESB_USER_[A-Za-z0-9_]+[:=]' "$f" || true)
+    done < <(grep -nE '^[[:space:]]*-?[[:space:]]*(PRODPLAN_)?ESB_(READ_)?USER_[A-Za-z0-9_]+[:=]' "$f" || true)
   done
 
   # Pola disusun dari potongan agar file ini sendiri tidak cocok.
@@ -1436,6 +1501,10 @@ case "$MODE" in
       -f docker-compose.prodplan-odoo.yml
     check_compose prod-prodplan-odoo -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.prodplan.yml \
       -f docker-compose.prodplan-odoo.yml
+    # G72 A3 (docs/04 §30.18.1/§30.18.10): overlay prodplan mode pratinjau (env paksaan menang atas .env lokal).
+    CC_ENV=(PRODPLAN_AUTH_MODE=insight)
+    check_compose prod-prodplan-insight -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.prodplan.yml
+    CC_ENV=()
     # K25-06 (docs/runbooks/multi-env-local.md): stack bernama lain + subnet lain (gladi prod lokal di host yang rentang
     # 172.16-31-nya dipakai project lain) wajib lolos SEMUA aturan di atas + identitas stack. Overlay esb, forecast,
     # segment, wa-unofficial, prodplan, prodplan-odoo (+ mail di dev) ikut agar semua network (oktet 0..26) ter-render.

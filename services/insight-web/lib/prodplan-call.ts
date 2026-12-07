@@ -3,7 +3,7 @@
  * identitas aktor dibuat server dari cookie sesi HttpOnly. Fungsi murni (`parseCallBody`, `jobStep`) dipisah agar bisa diuji.
  */
 import { PP_ERROR_MESSAGES, jobErrorMessage } from './prodplan-errors';
-import { parseBoms, parseJobInfo, type BomItem } from './prodplan-types';
+import { parseBoms, parseJobInfo, parseMoqSuggestions, type BomItem, type MoqSuggestion } from './prodplan-types';
 
 export const POLL_INTERVAL_MS = 2000;
 /** Batas polling job (§30.12): 5 menit. */
@@ -42,11 +42,11 @@ async function readJson(res: Response): Promise<unknown> {
 
 const NETWORK_ERROR: CallResult = { ok: false, status: 0, code: 'unreachable', message: PP_ERROR_MESSAGES.unreachable, fields: [] };
 
-/** `POST /api/prodplan/<aksi>` dengan badan JSON. */
-export async function callAction(action: string, payload: Record<string, unknown>): Promise<CallResult> {
+/** `POST /api/prodplan/<aksi>` (atau `PUT`, mis. order-moq §30.18.7) dengan badan JSON. */
+export async function callAction(action: string, payload: Record<string, unknown>, method: 'POST' | 'PUT' = 'POST'): Promise<CallResult> {
   try {
     const res = await fetch(`/api/prodplan/${encodeURIComponent(action)}`, {
-      method: 'POST',
+      method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       credentials: 'same-origin',
@@ -93,6 +93,19 @@ export async function searchBoms(brand: string, q: string, signal?: AbortSignal)
     const parsed = parseCallBody(res.status, await readJson(res));
     if (!parsed.ok) return { ok: false, message: parsed.message };
     return { ok: true, items: parseBoms(parsed.data) };
+  } catch {
+    return { ok: false, message: PP_ERROR_MESSAGES.unreachable };
+  }
+}
+
+/** `GET /api/prodplan/moq-suggestions?brand=&codes=A,B` (1..50 kode; saran MOQ sinkron, §30.18.7). */
+export async function fetchMoqSuggestions(brand: string, codes: readonly string[]): Promise<{ ok: true; items: MoqSuggestion[] } | { ok: false; message: string }> {
+  try {
+    const qs = new URLSearchParams({ brand, codes: codes.join(',') });
+    const res = await fetch(`/api/prodplan/moq-suggestions?${qs.toString()}`, { credentials: 'same-origin', cache: 'no-store' });
+    const parsed = parseCallBody(res.status, await readJson(res));
+    if (!parsed.ok) return { ok: false, message: parsed.message };
+    return { ok: true, items: parseMoqSuggestions(parsed.data) };
   } catch {
     return { ok: false, message: PP_ERROR_MESSAGES.unreachable };
   }

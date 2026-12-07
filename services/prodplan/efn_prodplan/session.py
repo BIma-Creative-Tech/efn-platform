@@ -453,6 +453,11 @@ class EsbClients:
         session = self._sessions.get(actor.sid_hash)
         return None if session is None else self.for_session(session)
 
+    def for_actor_budget(self, actor: Actor, max_calls: int) -> EsbClient | None:
+        """Idem `for_actor` dengan anggaran panggilan (GET sinkron mahal, SEC-G72-02)."""
+        session = self._sessions.get(actor.sid_hash)
+        return None if session is None else self.for_session(session, max_calls=max_calls)
+
     def for_owner(
         self,
         actor_id: int,

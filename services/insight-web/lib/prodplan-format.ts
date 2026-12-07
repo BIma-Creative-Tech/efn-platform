@@ -78,7 +78,11 @@ export const DEMAND_SOURCE_LABEL: Readonly<Record<DemandSource, string>> = {
   pr: 'Impor PR',
   manual: 'Manual',
   suggestion: 'Usulan batch (diterima)',
+  forecast: 'Forecast pesanan toko',
 };
+
+/** Teks banner mode pratinjau (docs/04 §30.18.2; `meta.preview`). Tampil di semua halaman /produksi*. */
+export const PREVIEW_BANNER_TEXT = 'Mode pratinjau — tidak ada dokumen yang dikirim ke ESB';
 
 export const UNMAPPED_REASON_LABEL: Readonly<Record<string, string>> = {
   no_assembly_bom: 'Tidak punya BOM Assembly',

@@ -10,7 +10,9 @@ import { announce } from '@/lib/client-nav';
 import { useBusy } from '@/lib/loading-store';
 import { callAction } from '@/lib/prodplan-call';
 import { DEMAND_SOURCE_LABEL, fmtPpQty, toNum } from '@/lib/prodplan-format';
+import { DEMAND_FLAG_LABEL, fmtMoq, fmtPackages } from '@/lib/prodplan-moq';
 import type { BomItem, DemandLine } from '@/lib/prodplan-types';
+import { Term } from '@/components/Term';
 import { BomPicker } from './BomPicker';
 
 interface Row {
@@ -24,6 +26,8 @@ interface Row {
   name: string;
   uom: string;
   bomName: string;
+  /** Baris tersimpan di server (untuk MOQ/paket/flag; null = baris baru belum disimpan). */
+  saved: DemandLine | null;
 }
 
 const toRow = (d: DemandLine, key: number): Row => ({
@@ -37,6 +41,7 @@ const toRow = (d: DemandLine, key: number): Row => ({
   name: d.product_name ?? '',
   uom: d.uom_name ?? '',
   bomName: '',
+  saved: d,
 });
 
 export function DemandEditor({
@@ -56,8 +61,17 @@ export function DemandEditor({
   const router = useRouter();
   const uid = useId();
   const nextKey = useRef(lines.length + 1);
-  const editableLines = lines.filter((l) => l.source !== 'suggestion');
-  const fixedLines = lines.filter((l) => l.source === 'suggestion');
+  // Baris `suggestion` dan `forecast` dikelola server (usulan batch / impor forecast), tidak ikut dikirim ulang.
+  const editableLines = lines.filter((l) => l.source === 'pr' || l.source === 'manual');
+  const fixedLines = lines.filter((l) => l.source === 'suggestion' || l.source === 'forecast');
+  const moqByRow = (l: DemandLine): React.ReactNode => (
+    <>
+      <td className="num">{l.moq === null ? '-' : fmtMoq(l.moq)}</td>
+      <td className="num">{fmtPackages(l.packages)}</td>
+      <td>{l.flags.length === 0 ? '-' : l.flags.map((f) => DEMAND_FLAG_LABEL[f] ?? f).join(', ')}</td>
+    </>
+  );
+  const moqCols = 3;
   const [rows, setRows] = useState<Row[]>(() => editableLines.map((l, i) => toRow(l, i + 1)));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -73,7 +87,7 @@ export function DemandEditor({
     setSaved(false);
     nextKey.current += 1;
     const key = nextKey.current;
-    setRows((rs) => [...rs, { key, product_detail_id: '', bom_id: '', qty: '', source: 'manual', pr_nums: [], code: '', name: '', uom: '', bomName: '' }]);
+    setRows((rs) => [...rs, { key, product_detail_id: '', bom_id: '', qty: '', source: 'manual', pr_nums: [], code: '', name: '', uom: '', bomName: '', saved: null }]);
   };
 
   const pick = (key: number, b: BomItem): void =>
@@ -126,13 +140,20 @@ export function DemandEditor({
                 Jumlah
               </th>
               <th scope="col">Sumber</th>
+              <th scope="col" className="num">
+                MOQ <Term id="moq" />
+              </th>
+              <th scope="col" className="num">
+                Paket <Term id="paket-moq" />
+              </th>
+              <th scope="col">Catatan MOQ</th>
               {editable ? <th scope="col">Aksi</th> : null}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && fixedLines.length === 0 ? (
               <tr>
-                <td colSpan={editable ? 4 : 3} className="muted">
+                <td colSpan={(editable ? 4 : 3) + moqCols} className="muted">
                   Belum ada baris permintaan. Impor dari PR atau tambah manual.
                 </td>
               </tr>
@@ -176,6 +197,7 @@ export function DemandEditor({
                     {DEMAND_SOURCE_LABEL[r.source]}
                     {r.pr_nums.length > 0 ? <span className="muted small"> ({r.pr_nums.join(', ')})</span> : null}
                   </td>
+                  {r.saved ? moqByRow(r.saved) : <td className="muted small" colSpan={moqCols}>Tersedia setelah disimpan</td>}
                   {editable ? (
                     <td>
                       <button
@@ -200,8 +222,9 @@ export function DemandEditor({
                   {d.product_code && d.product_name ? <span className="muted small"> ({d.product_code})</span> : null}
                 </th>
                 <td className="num">{`${fmtPpQty(d.qty)}${d.uom_name ? ` ${d.uom_name}` : ''}`}</td>
-                <td>{DEMAND_SOURCE_LABEL.suggestion}</td>
-                {editable ? <td className="muted small">Dikelola lewat usulan batch</td> : null}
+                <td>{DEMAND_SOURCE_LABEL[d.source]}</td>
+                {moqByRow(d)}
+                {editable ? <td className="muted small">{d.source === 'forecast' ? 'Dikelola lewat impor forecast' : 'Dikelola lewat usulan batch'}</td> : null}
               </tr>
             ))}
           </tbody>

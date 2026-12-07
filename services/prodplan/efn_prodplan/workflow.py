@@ -75,7 +75,19 @@ MESSAGES: Mapping[str, str] = {
     "esb_access_missing": "Akun ESB Anda tidak memiliki izin dokumen ini di ESB",
     "resume_requires_original_user": "Hanya pengguna yang memulai posting yang boleh melanjutkan dokumen ini",
     "nothing_to_resume": "Tidak ada posting yang menunggu dilanjutkan",
+    # §30.18.9 (mode pratinjau, amandemen A3)
+    "preview_mode": "Mode pratinjau: tidak ada dokumen yang dikirim ke ESB",
+    "plan_auth_mode_mismatch": "Rencana dibuat di mode login lain; hanya bisa dibaca. Buat rencana baru",
+    "duplicate_line": "Ada baris ganda (produk, toko, tanggal)",
+    "no_valid_lines": "Tidak ada baris yang bisa diimpor",
+    "call_budget_exceeded": "Terlalu banyak data ESB untuk satu permintaan; persempit pilihan lalu coba lagi",
 }
+
+# §30.18.7: CKWH memakai production-order di ESB (Q-PP12) -> pratinjau `simple_manufacturing` hanya ilustrasi.
+PREVIEW_UNVERIFIED_BRANCHES = frozenset({38})
+PREVIEW_DOC_KIND_UNVERIFIED = (
+    "preview_doc_kind_unverified: cabang ini memakai production-order di ESB; pratinjau dokumen hanya ilustrasi"
+)
 
 # Semua kode galat job (`job.error_code`) yang bisa ditulis worker/store — satu tempat (frontend memberi label).
 JOB_ERROR_CODES = frozenset(
@@ -108,6 +120,7 @@ CONTENT_ACTIONS = (
     "job_pr_import",
     "plan_submitted",
     "plan_returned",
+    "demand_forecast_saved",  # §30.18.7: impor forecast mengubah permintaan rencana
 )
 
 # posting_state (ringkasan outbox untuk UI, QA-B).

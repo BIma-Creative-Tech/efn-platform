@@ -7,7 +7,8 @@
 #
 # Amandemen A1 (docs/04 §30.17, ADR-051 §8): login PER PENGGUNA ke ESB. Akun service ESB prodplan DIHAPUS (§30.17.10):
 # tidak ada env PRODPLAN_ESB_USER_<BRAND> / PRODPLAN_ESB_PASSWORD_<BRAND>_FILE dan tidak ada secret
-# esb_prodplan_password_<brand> (check-encryption.sh menolak bila muncul lagi). Token ESB pengguna hanya di memori proses
+# esb_prodplan_password_<brand> (check-encryption.sh menolak bila muncul lagi; akun service KHUSUS BACA mode pratinjau G72
+# = secret lain, prodplan_esb_read_password_pb, lihat daftar secret di bawah). Token ESB pengguna hanya di memori proses
 # (<= 1 jam); restart prodplan = semua pengguna login ulang (L-260). Provisioning JIT ke Odoo = overlay terpisah
 # docker-compose.prodplan-odoo.yml (tanpa overlay itu PRODPLAN_ODOO_PROVISION_ENABLED dipaku "false" di bawah).
 #   - Image prodplan belum masuk rantai rilis bertanda tangan (IMAGE_* di deploy.yml/efn-deploy/deploy.sh, SEC-42):
@@ -35,7 +36,9 @@
 #   prodplan_assert_key       hex32         insight-web (penanda tangan ppa2, §30.17.7) + prodplan (pemverifikasi)
 #   tls_prodplan_*            pki (server)  prodplan-tls saja
 #   tls_insight_web_pp_*      pki (client)  insight-web-pp-tls saja
-# Password ESB: TIDAK ada di disk. Pengguna mengetiknya di /produksi/masuk; hanya di memori request (§30.17.1).
+#   prodplan_esb_read_password_pb host:disabled  prodplan saja (G72 A3, dibaca HANYA di mode insight)
+# Mode esb (default): password ESB TIDAK ada di disk. Pengguna mengetiknya di /produksi/masuk; hanya di memori request
+# (§30.17.1). Mode insight (G72 A3, §30.18): satu akun service ESB khusus baca PB di secret di atas (klien allow_write=False).
 services:
   prodplan:
     image: ${IMAGE_PRODPLAN:-ghcr.io/${EFN_STACK:-efn}/prodplan:dev}
@@ -78,8 +81,20 @@ services:
       PRODPLAN_ESB_ROLE_PLANNER: "${PRODPLAN_ESB_ROLE_PLANNER:-B.4:view+insert;K.5:view;D.16:view;C.1:view}"
       PRODPLAN_ESB_ROLE_WAREHOUSE: "${PRODPLAN_ESB_ROLE_WAREHOUSE:-D.9:view+insert;D.4:view+insert;D.16:view}"
       PRODPLAN_ESB_DOC_ACCESS: "${PRODPLAN_ESB_DOC_ACCESS:-simple_transfer=D.9;goods_transfer_request=D.4;simple_manufacturing=B.4}"
-      # Cabang sumber transfer kini dari /branch/list/user milik pengguna (Q-PP6); PRODPLAN_SOURCE_LOCATIONS dihapus.
+      # Mode esb: cabang sumber transfer dari /branch/list/user milik pengguna (Q-PP6, A1).
       PRODPLAN_CK_BRANCHES: "${PRODPLAN_CK_BRANCHES:-pb:4=7}"
+      # G72 A3 (§30.18.1, ADR-051 §9 Proposed): `esb` (default, login ESB per pengguna) | `insight` (pratinjau: login
+      # Insight, akun service ESB khusus baca, tanpa tulis ke ESB). insight-web memakai interpolasi yang SAMA (di bawah);
+      # check-encryption.sh menolak bila keduanya berbeda, dan mode insight + WRITE/PROVISION true / brand selain pb.
+      PRODPLAN_AUTH_MODE: "${PRODPLAN_AUTH_MODE:-esb}"
+      # Mode insight saja (mode esb: wajib kosong, dicek check-encryption.sh). Username akun service baca dari .env
+      # lokal (SEC-180: bukan rahasia, tidak di repo). Password: secret prodplan_esb_read_password_pb; path file = default
+      # kode /run/secrets/prodplan_esb_read_password_pb (env *_FILE sengaja tidak di-set agar mode esb tidak mencatat
+      # peringatan ignored_preview_env).
+      PRODPLAN_ESB_READ_USER_PB: "${PRODPLAN_ESB_READ_USER_PB:-}"
+      # Format §30.3 `brand:branch=loc|loc;branch=loc` (allowlist lokasi sumber transfer, Q-PPA3-2). Kosong = tanpa usulan
+      # transfer.
+      PRODPLAN_SOURCE_LOCATIONS: "${PRODPLAN_SOURCE_LOCATIONS:-}"
       # §30.17.11: provisioning JIT ke Odoo. Dipaku "false" LITERAL di overlay ini (bukan dari .env): hanya overlay
       # docker-compose.prodplan-odoo.yml (network prodplan-rpc + API key + sertifikat klien) yang boleh menimpanya.
       PRODPLAN_ODOO_PROVISION_ENABLED: "false"
@@ -109,6 +124,8 @@ services:
       - pg_password_prodplan
       - prodplan_assert_key
       - efn_ca_crt
+      # G72 A3: selalu di-mount (isi `disabled` di mode esb, tidak dibaca) agar render sama di kedua mode.
+      - prodplan_esb_read_password_pb
     networks: [prodplan-db, insight-plan, egress-prodplan]
     read_only: true
     tmpfs: [/tmp]
@@ -229,6 +246,8 @@ services:
       # Tetap: loopback ke sidecar insight-web-pp-tls (bukan dari .env; host/port lain -> fitur nonaktif di aplikasi).
       PRODPLAN_URL: http://127.0.0.1:7443
       PRODPLAN_ASSERT_KEY_FILE: /run/secrets/prodplan_assert_key
+      # G72 A3 (§30.18.1): WAJIB sama dengan prodplan (interpolasi identik; dicek check-encryption.sh).
+      PRODPLAN_AUTH_MODE: "${PRODPLAN_AUTH_MODE:-esb}"
     secrets:
       - prodplan_assert_key
     networks: [insight-ingress, insight-data, insight-plan]
@@ -271,3 +290,5 @@ secrets:
   tls_prodplan_key: { file: ../../secrets/tls_prodplan_key.txt }
   tls_insight_web_pp_crt: { file: ../../secrets/tls_insight_web_pp_crt.txt }
   tls_insight_web_pp_key: { file: ../../secrets/tls_insight_web_pp_key.txt }
+  # G72 A3: host:disabled di scripts/secrets.list (gen-secrets.sh / deploy.sh menulis `disabled` bila file belum ada).
+  prodplan_esb_read_password_pb: { file: ../../secrets/prodplan_esb_read_password_pb.txt }

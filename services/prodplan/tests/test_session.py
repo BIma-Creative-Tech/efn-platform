@@ -14,6 +14,7 @@ from efn_prodplan.esb import EsbInvalidCredentials, EsbUnavailable, LoginResult
 from efn_prodplan.logs import JsonFormatter
 from efn_prodplan.provision import OdooProvisioner
 from efn_prodplan.session import (
+    EsbClients,
     LoginGate,
     LoginLimiter,
     LoginService,
@@ -420,3 +421,16 @@ def test_provisioning_enqueued_after_login_without_blocking():
     assert out["sid"]  # login sukses walau Odoo mati (belum ada pengiriman di thread request)
     assert prov.run_once() is True  # thread latar: gagal -> metrik failed, tidak melempar
     assert sent == []
+
+
+def test_budget_client_caps_sync_calls_in_esb_mode():
+    """SEC-G72-02: GET sinkron mahal (moq-suggestions) memakai anggaran panggilan juga di mode esb."""
+    store = SessionStore(clock=lambda: NOW)
+    sess = _session("d" * 43)
+    store.add(sess)
+    clients = EsbClients(base_url="https://stg7.esb.co.id/core-stg", mfg_mode="actual", transport=None, sessions=store)
+    client = clients.for_actor_budget(sess.actor(), 300)
+    assert client is not None and client._max_calls == 300
+    assert clients.for_actor(sess.actor())._max_calls is None
+    store.remove(sess.sid_hash, "test")
+    assert clients.for_actor_budget(sess.actor(), 300) is None

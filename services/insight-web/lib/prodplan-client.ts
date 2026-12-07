@@ -13,8 +13,12 @@ import { cache } from 'react';
 import { log } from './log';
 import { getConfig, getKey } from './runtime';
 import { mapPpError, type PpErrorBody } from './prodplan-errors';
+import { insightViewOf, isInsightCaller, type PpCaller } from './prodplan-insight';
 import { parseSessionView, type SessionView } from './prodplan-session';
-import { ACTOR_HEADER, ActorError, isValidActorPath, signActor, type ActorSession } from './prodplan-token';
+import { ACTOR_HEADER, ActorError, isValidActorPath, signActor, signActorV3, type ActorSession, type InsightActor } from './prodplan-token';
+
+/** Pemanggil: sesi ESB (`{sid}` -> ppa2, mode `esb`) atau aktor Insight (`{actor}` -> ppa3, mode `insight`). */
+export type PpSession = ActorSession | { actor: InsightActor };
 
 export const PP_TIMEOUT_MS = 15_000;
 /** Batas ukuran respons yang dibaca (rencana besar + pratinjau): 8 MB. */
@@ -36,7 +40,7 @@ const localError = (status: number, code: string): PpResult<never> => ({ ok: fal
 
 /** Inti tanpa akses runtime (dapat diuji dengan fetch palsu). `bh` asersi = hash badan yang dikirim. */
 export function ppCall(
-  session: ActorSession,
+  session: PpSession,
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body: Record<string, unknown> | undefined,
@@ -55,7 +59,7 @@ export function ppLogin(body: { username: string; password: string; n: string; c
 }
 
 async function ppSend(
-  session: ActorSession,
+  session: PpSession,
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   bodyStr: string,
@@ -72,7 +76,11 @@ async function ppSend(
   const nowMs = (deps.now ?? Date.now)();
   let actor: string;
   try {
-    actor = signActor({ session, method, path, body: signed, key: deps.key, nowSec: Math.floor(nowMs / 1000) });
+    const nowSec = Math.floor(nowMs / 1000);
+    actor =
+      'actor' in session
+        ? signActorV3({ actor: session.actor, method, path, body: signed, key: deps.key, nowSec })
+        : signActor({ session, method, path, body: signed, key: deps.key, nowSec });
   } catch (e) {
     // sid tidak sah / path-method tidak sah / kunci rusak: fail closed, tanpa menyebut nilai apa pun.
     log('warn', 'prodplan_client', { code: e instanceof ActorError ? e.reason : 'actor_error' });
@@ -135,24 +143,39 @@ async function readLimited(res: Response): Promise<string | null> {
   return Buffer.byteLength(text, 'utf8') > PP_MAX_RESPONSE_BYTES ? null : text;
 }
 
-/** Pemanggil bertenaga runtime: baca konfigurasi + kunci dari file secret. `sid` = cookie `__Host-epp` ('' hanya login/meta). */
+/**
+ * Pemanggil bertenaga runtime: baca konfigurasi + kunci dari file secret. `caller` = `sid` (isi cookie `__Host-epp`; '' hanya
+ * login/meta, mode `esb`) atau aktor Insight (mode `insight`, asersi ppa3).
+ */
 export function ppRequest(
-  sid: string,
+  caller: PpCaller,
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: Record<string, unknown>,
 ): Promise<PpResult<unknown>> {
   const cfg = getConfig();
-  return ppCall({ sid }, method, path, body, { baseUrl: cfg.ppEnabled ? cfg.ppUrl : null, key: getKey('ppassert') });
+  const session: PpSession = isInsightCaller(caller) ? { actor: caller } : { sid: caller };
+  return ppCall(session, method, path, body, { baseUrl: cfg.ppEnabled ? cfg.ppUrl : null, key: getKey('ppassert') });
 }
 
-/** Sesi prodplan (`GET /v1/session`, tanpa panggilan ESB) -> SessionView; dedup per render. */
-export const ppSessionView = cache(async (sid: string): Promise<{ ok: true; view: SessionView } | { ok: false; status: number; error: PpErrorBody }> => {
+type SessionViewResult = { ok: true; view: SessionView } | { ok: false; status: number; error: PpErrorBody };
+
+/** Mode `esb`: `GET /v1/session` (tanpa panggilan ESB), dedup per render. */
+const ppEsbSessionView = cache(async (sid: string): Promise<SessionViewResult> => {
   const res = await ppRequest(sid, 'GET', '/v1/session');
   if (!res.ok) return { ok: false, status: res.status, error: res.error };
   const view = parseSessionView(res.data);
   return view ? { ok: true, view } : { ok: false, status: 502, error: mapPpError(502, { error: { code: 'bad_response' } }) };
 });
+
+/**
+ * Tampilan sesi: mode `esb` dari prodplan; mode `insight` disusun dari klaim aktor (prodplan menolak `/v1/session*`, §30.18.2).
+ * Nama/peran pada aktor insight berasal dari sesi Insight terverifikasi, bukan dari input browser.
+ */
+export async function ppSessionView(caller: PpCaller, exp?: number): Promise<SessionViewResult> {
+  if (isInsightCaller(caller)) return { ok: true, view: insightViewOf({ ...caller, exp }) };
+  return ppEsbSessionView(caller);
+}
 
 /** Pembuat query string aman (nilai kosong dibuang) untuk GET daftar. */
 export function ppQuery(params: Record<string, string | number | undefined>): string {

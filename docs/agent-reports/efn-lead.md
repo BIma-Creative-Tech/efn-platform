@@ -238,3 +238,16 @@ seluruh histori, gerbang tanpa cek persona — dicatat §34.6, diputuskan sebelu
 **Berikutnya:** merge → (dengan persetujuan) deploy efn-prod: build esb-extract + insight-web, Odoo `-u` (renew anon
 volumes), clickhouse-init, secret `esb_core_password_ok`, `ESB_BRANDS`/`ESB_OMS_BRANDS` + `ok`, `oms-backfill ok
 --from 2026-11-26`, `oms-reparse` pb/imd, flag ON di override lokal.
+
+## G72 — MOQ & repackaging PB di Insight, mode pratinjau berlogin Insight (7 Des 2026)
+Keputusan pemilik proyek 7 Des 2026: akses `/produksi*` pakai login Insight (peran PP Odoo), prodplan baca ESB lewat akun
+service GET-only, tanpa POST (pratinjau); forecast pesanan toko = usulan + bisa diimpor jadi demand; atribut bahan
+diimpor dari CSV analisis lokal lalu diedit; PB saja, CK 4 + CKWH 38. Kontrak ADR-051 §9 (A3, Proposed), docs/04 §30.18.
+Dibangun: view CH `v_esb_store_order_forecast` (+ wrapper PT), migrasi PG 30, prodplan mode `insight` (`ppa3`, akun
+service, 403 `preview_mode`, MOQ/atribut/saran repack, impor forecast, CLI `import-attributes`), halaman
+`/produksi/forecast`, kemasan + tab MOQ, overlay compose + gerbang enkripsi, UAT `docs/qa/G72_UAT.md`.
+Verifikasi (container): prodplan ruff+pytest hijau; integrasi migrasi 30 9 lulus; esb-extract pytest hijau; harness CH
+cocok; insight-web lint 0 error, tsc, vitest 1524 lulus, build OK; compose config dev/prod × esb/insight/odoo OK;
+check-encryption OK; shellcheck OK. Security: SEC-G72-01 (High) + 02 diperbaiki; 03..06 terbuka (Low/Info).
+Belum: uji ESB staging/production nyata, browser, akun baca ESB khusus (Q-PPA3-1), lokasi CKWH 38 (Q-PPA3-2),
+Q-PPA3-3..6. Production Order ESB (PO/MD/result) di luar G72.

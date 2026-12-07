@@ -15,7 +15,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!g.ok) return g.response;
   const { id } = await ctx.params;
   if (!UUID_RE.test(id)) return errorResponse(404, 'not_found');
-  const res = await ppRequest(g.sid, 'GET', `/v1/jobs/${id}`);
+  const res = await ppRequest(g.caller, 'GET', `/v1/jobs/${id}`);
   if (!res.ok) return failResponse(res);
   const job = parseJob(res.data);
   if (!job) return errorResponse(502, 'bad_response');

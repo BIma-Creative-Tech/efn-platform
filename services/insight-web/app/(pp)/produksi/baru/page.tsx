@@ -11,8 +11,8 @@ export const metadata: Metadata = { title: 'Buat rencana produksi' };
 
 /** `/produksi/baru`: hanya pp_planner (kepala gudang dialihkan ke daftar). Cabang CK dan lokasi produksi dari `meta`. */
 export default async function NewPlanPage() {
-  const { sid, caps } = await requirePpSession();
-  const metaRes = await loadMeta(sid);
+  const { caller, caps } = await requirePpSession();
+  const metaRes = await loadMeta(caller);
   redirectIfExpired(metaRes);
 
   const options: CkOption[] = metaRes.ok

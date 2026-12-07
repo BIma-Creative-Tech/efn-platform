@@ -7,6 +7,10 @@ Urutan verifikasi persis kontrak: regex -> HMAC (constant-time) -> kunci tepat (
 m/p -> bh -> jti -> tipe klaim. Semua kegagalan = `ActorInvalid` (API membalas 401 `actor_invalid` tanpa detail);
 `reason` hanya untuk metrik `prodplan_actor_rejected_total{reason}`. Aturan `sid` kosong + sesi tak dikenal ditegakkan
 di `api.App` (butuh tabel route + penyimpanan sesi).
+
+§30.18.2 (amandemen A3, mode `insight`): asersi `ppa3.<payload>.<sig>` BERKLAIM identitas dari sesi Insight
+terverifikasi (pola `ppa1` §30.7): tepat 11 kunci berurutan `CLAIM_KEYS_PPA3`, HMAC dengan awalan pesan `ppa3.`. Mode
+`insight` hanya menerima `ppa3` dan mode `esb` hanya `ppa2` (dipisah lewat regex awalan).
 """
 
 import base64
@@ -16,6 +20,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -32,6 +37,13 @@ JTI_TTL_SECONDS = 120
 JTI_CACHE_MAX = 50_000
 PP_ROLES = ("pp_planner", "pp_warehouse")
 _B64_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+# §30.18.2 (ppa3)
+PREFIX_PPA3 = "ppa3"
+HEADER_RE_PPA3 = re.compile(r"^ppa3\.[A-Za-z0-9_-]{16,1800}\.[A-Za-z0-9_-]{43}$")
+CLAIM_KEYS_PPA3 = ("aud", "bh", "codes", "exp", "iat", "jti", "m", "name", "p", "roles", "sub")
+# Kode PT ber-data ESB (sama dengan insight-web `lib/claims.ts` ESB_CODES).
+ESB_CODES = ("BCF", "BCR", "CUP", "IMD", "OK", "PB", "WTZ")
+NAME_MAX = 64
 
 
 class ActorInvalid(Exception):
@@ -77,13 +89,13 @@ def sid_hash(sid: str) -> str:
     return hashlib.sha256(sid.encode("ascii")).hexdigest()
 
 
-def sign(payload_b64: str, key: bytes) -> str:
-    return b64url_encode(hmac.new(key, (PREFIX + "." + payload_b64).encode("ascii"), hashlib.sha256).digest())
+def sign(payload_b64: str, key: bytes, prefix: str = PREFIX) -> str:
+    return b64url_encode(hmac.new(key, (prefix + "." + payload_b64).encode("ascii"), hashlib.sha256).digest())
 
 
-def canonical_payload(claims: Mapping[str, Any]) -> str:
-    """JSON tanpa spasi, tepat 8 kunci berurutan `CLAIM_KEYS`, UTF-8 apa adanya (insight-web: `JSON.stringify`)."""
-    ordered = {k: claims[k] for k in CLAIM_KEYS}
+def canonical_payload(claims: Mapping[str, Any], keys: tuple[str, ...] = CLAIM_KEYS) -> str:
+    """JSON tanpa spasi, tepat kunci berurutan `keys`, UTF-8 apa adanya (insight-web: `JSON.stringify`)."""
+    ordered = {k: claims[k] for k in keys}
     return json.dumps(ordered, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -91,6 +103,22 @@ def make_header(claims: Mapping[str, Any], key: bytes) -> str:
     """Pembuat header (dipakai test; insight-web punya implementasi TypeScript yang byte-exact sama)."""
     payload = b64url_encode(canonical_payload(claims).encode("utf-8"))
     return f"{PREFIX}.{payload}.{sign(payload, key)}"
+
+
+def make_header_ppa3(claims: Mapping[str, Any], key: bytes) -> str:
+    """Pembuat header `ppa3` (test). Payload = `JSON.stringify` 11 kunci berurutan; HMAC atas `"ppa3." + payload`."""
+    payload = b64url_encode(canonical_payload(claims, CLAIM_KEYS_PPA3).encode("utf-8"))
+    return f"{PREFIX_PPA3}.{payload}.{sign(payload, key, PREFIX_PPA3)}"
+
+
+@dataclass(frozen=True)
+class Identity:
+    """Klaim `ppa3` yang lolos verifikasi. `uid` = uid Odoo (BUKAN `prodplan.actor.id`)."""
+
+    uid: int
+    name: str = field(repr=False)
+    roles: frozenset[str] = frozenset()
+    codes: frozenset[str] = frozenset()
 
 
 class JtiCache:
@@ -140,18 +168,51 @@ def verify_assertion(
     now: float | None = None,
 ) -> str:
     """Kembalikan `sid` (string 43 karakter, atau `""`). Semua kegagalan -> `ActorInvalid(reason)`."""
+    claims = _verify_core(
+        header,
+        HEADER_RE,
+        PREFIX,
+        CLAIM_KEYS,
+        method=method,
+        path=path,
+        body=body,
+        key=key,
+        jti_cache=jti_cache,
+        now=now,
+    )
+    sid = claims["sid"]
+    if not isinstance(sid, str) or (sid != "" and not SID_RE.fullmatch(sid)):
+        raise ActorInvalid("claims")
+    return sid
+
+
+def _verify_core(
+    header: str | None,
+    header_re: re.Pattern[str],
+    prefix: str,
+    keys: tuple[str, ...],
+    *,
+    method: str,
+    path: str,
+    body: bytes,
+    key: bytes,
+    jti_cache: JtiCache,
+    now: float | None,
+) -> dict[str, Any]:
+    """Langkah bersama `ppa2`/`ppa3`: regex -> HMAC -> kunci tepat & urut -> aud -> waktu -> m/p -> bh -> jti -> tipe
+    `m`/`p`. Klaim khusus versi divalidasi pemanggil SETELAH jti dicatat (urutan kontrak)."""
     current = time.time() if now is None else now
-    if not header or len(header.encode("utf-8", "replace")) > MAX_HEADER_BYTES or not HEADER_RE.fullmatch(header):
+    if not header or len(header.encode("utf-8", "replace")) > MAX_HEADER_BYTES or not header_re.fullmatch(header):
         raise ActorInvalid("format")
     _, payload_b64, sig_b64 = header.split(".")
-    expected = sign(payload_b64, key)
+    expected = sign(payload_b64, key, prefix)
     if not hmac.compare_digest(expected.encode("ascii"), sig_b64.encode("ascii")):
         raise ActorInvalid("signature")
     try:
         claims = json.loads(b64url_decode(payload_b64).decode("utf-8"), object_pairs_hook=_pairs_hook)
     except (ValueError, UnicodeDecodeError):
         raise ActorInvalid("payload") from None
-    if not isinstance(claims, dict) or claims.pop("__order__", None) != CLAIM_KEYS:
+    if not isinstance(claims, dict) or claims.pop("__order__", None) != keys:
         raise ActorInvalid("keys")
     if claims["aud"] != AUDIENCE:
         raise ActorInvalid("aud")
@@ -169,14 +230,61 @@ def verify_assertion(
         raise ActorInvalid("jti")
     if not jti_cache.use(jti, current):
         raise ActorInvalid("replay")
-    sid, p, m = claims["sid"], claims["p"], claims["m"]
+    p, m = claims["p"], claims["m"]
+    if not isinstance(p, str) or not p.startswith("/v1/") or not isinstance(m, str) or m != m.upper():
+        raise ActorInvalid("claims")
+    return claims
+
+
+def _sorted_subset(value: Any, allowed: tuple[str, ...], low: int, high: int) -> bool:
+    """Daftar string ⊆ `allowed`, unik, urut naik (urutan kode unit sama dengan `Array.prototype.sort` untuk ASCII)."""
+    return (
+        isinstance(value, list)
+        and low <= len(value) <= high
+        and all(isinstance(x, str) for x in value)
+        and value == sorted(set(value))
+        and set(value) <= set(allowed)
+    )
+
+
+def _valid_name(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= NAME_MAX
+        and not any(unicodedata.category(ch) == "Cc" for ch in value)
+    )
+
+
+def verify_identity_assertion(
+    header: str | None,
+    *,
+    method: str,
+    path: str,
+    body: bytes,
+    key: bytes,
+    jti_cache: JtiCache,
+    now: float | None = None,
+) -> Identity:
+    """`ppa3` (§30.18.2). Semua kegagalan -> `ActorInvalid(reason)` (API: 401 `actor_invalid` tanpa detail)."""
+    claims = _verify_core(
+        header,
+        HEADER_RE_PPA3,
+        PREFIX_PPA3,
+        CLAIM_KEYS_PPA3,
+        method=method,
+        path=path,
+        body=body,
+        key=key,
+        jti_cache=jti_cache,
+        now=now,
+    )
+    codes, roles, sub, name = claims["codes"], claims["roles"], claims["sub"], claims["name"]
     if (
-        not isinstance(sid, str)
-        or (sid != "" and not SID_RE.fullmatch(sid))
-        or not isinstance(p, str)
-        or not p.startswith("/v1/")
-        or not isinstance(m, str)
-        or m != m.upper()
+        not _sorted_subset(codes, ESB_CODES, 1, len(ESB_CODES))
+        or not _sorted_subset(roles, PP_ROLES, 1, len(PP_ROLES))
+        or not _is_int(sub)
+        or sub < 1
+        or not _valid_name(name)
     ):
         raise ActorInvalid("claims")
-    return sid
+    return Identity(uid=sub, name=name, roles=frozenset(roles), codes=frozenset(codes))
