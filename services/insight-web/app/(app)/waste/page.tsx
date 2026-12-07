@@ -62,7 +62,7 @@ function fail(r: Result<unknown>, title: string): ReactNode | null {
   return r.ok ? null : <ErrorCard title={title} refId={r.ref} reason={r.reason} />;
 }
 
-/** Waste & Pemakaian Internal (docs/04 §32.8-§32.10): nilai = HPP jurnal item per outlet; kelas purpose = pemetaan sementara (Q-ESB30). */
+/** Waste & Pemakaian Internal (docs/04 §32.8-§32.10): nilai = HPP jurnal item per outlet; kelas purpose = pemetaan Q-ESB30 (revisi 7 Des 2026). */
 export default async function WastePage({ searchParams }: { searchParams: G68SearchParams }) {
   const { ctx, adjusted, raw } = await g68Page('/waste', searchParams);
   const { from, to } = ctx.filters;
@@ -149,7 +149,8 @@ export default async function WastePage({ searchParams }: { searchParams: G68Sea
 
       <p className="muted small">
         Nilai = HPP pada jurnal item (positif = biaya keluar). Kelas dipetakan dari purpose jurnal ESB: purpose &quot;WASTE&quot; dan
-        &quot;PRODUCTION SUPPLIES&quot; dihitung sebagai waste; &quot;OTHER RECEIVABLE&quot; bukan biaya outlet.
+        &quot;DISPOSAL EXPIRED / DAMAGE&quot; dihitung sebagai waste; &quot;PRODUCTION SUPPLIES&quot; (minyak, kertas roti, plastik, gas)
+        termasuk pemakaian internal; &quot;OTHER RECEIVABLE&quot; bukan biaya outlet.
       </p>
 
       {!kpiR.ok ? (
