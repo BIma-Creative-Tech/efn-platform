@@ -42,6 +42,23 @@ class TestEfnExpiryReceipt(EfnExpiryCommon):
         self.put(lot, self.dc, qty)
         picking.action_confirm()
         picking.action_assign()
+        if not picking.move_line_ids:
+            # W-14: reservasi otomatis melewati lot berumur pendek; picker memilih lot itu secara manual -> cek
+            # penerimaan outlet tetap menjadi gerbang akhir.
+            move = picking.move_ids
+            self.env["stock.move.line"].create(
+                {
+                    "move_id": move.id,
+                    "picking_id": picking.id,
+                    "company_id": self.company.id,
+                    "product_id": move.product_id.id,
+                    "product_uom_id": move.product_uom.id,
+                    "lot_id": lot.id,
+                    "quantity": qty,
+                    "location_id": move.location_id.id,
+                    "location_dest_id": move.location_dest_id.id,
+                }
+            )
         picking.move_ids.picked = True
         return picking
 

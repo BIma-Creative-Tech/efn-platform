@@ -15,7 +15,9 @@ export const metadata: Metadata = { title: { default: 'EFN Insight - Supermarket
 export default async function SmLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
   const cfg = getConfig();
-  const roleLabel = personasOf(session.roles).map((p) => PERSONA_LABEL[p]).join(', ') || 'Supermarket';
+  const roleLabel = session.roles.includes('admin')
+    ? 'Admin · akses penuh'
+    : personasOf(session.roles).map((p) => PERSONA_LABEL[p]).join(', ') || 'Supermarket';
   return (
     <Shell
       session={session}

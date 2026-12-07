@@ -135,6 +135,9 @@ CRITICAL_GROUP_XMLIDS = frozenset(
         "base.group_erp_manager",
         "efn_audit.group_auditor_personal",
         "efn_audit.group_manager",
+        # G64 (docs/04 §28.17.3 a/g, ADR-052 §3.3): Insight Admin akses penuh (semua PT + biaya). xmlid tanpa modul
+        # terpasang tidak pernah cocok (get_external_id), jadi aman tanpa depends ke efn_insight.
+        "efn_insight.group_insight_admin",
     }
 )
 # Log model-model ini + log operasi `purge` dikecualikan dari GC retensi.

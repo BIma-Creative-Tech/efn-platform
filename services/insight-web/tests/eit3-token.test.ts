@@ -4,7 +4,7 @@
  */
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { parseBrs, scopeConsistentV3 } from '@/lib/claims';
+import { ADMIN_ENABLED_ENV, ADMIN_ROLE, ROLES_V3, cidsMatchRole, parseBrs, parseRolesV2, parseRolesV3, scopeConsistentV3 } from '@/lib/claims';
 import { parseConfig } from '@/lib/config';
 import { createSessionValue, SESSION_VALUE_RE_V3, verifySessionValue } from '@/lib/session';
 import { SSO_TOKEN_RE_V3, verifyAnySsoToken, verifySsoToken, verifySsoTokenV2, verifySsoTokenV3 } from '@/lib/token';
@@ -19,11 +19,15 @@ import {
   PAYLOAD_E_JSON,
   PAYLOAD_F_JSON,
   PAYLOAD_G_JSON,
+  PAYLOAD_H_JSON,
+  PAYLOAD_I_JSON,
   signV3,
   TOKEN_D,
   TOKEN_E,
   TOKEN_F,
   TOKEN_G,
+  TOKEN_H,
+  TOKEN_I,
 } from './helpers-v3';
 
 const NOW = IAT + 10;
@@ -260,5 +264,223 @@ describe('konfigurasi flag G52', () => {
     for (const v of ['', 'false', '1', 'TRUE', 'True', ' true']) expect(parseConfig({ INSIGHT_FNB_PERSONA_ENABLED: v }).fnbEnabled, v).toBe(false);
     expect(parseConfig({ INSIGHT_SM_ENABLED: 'true' }).fnbEnabled).toBe(false);
     expect(parseConfig({ INSIGHT_FNB_PERSONA_ENABLED: 'true', INSIGHT_SM_ENABLED: 'false' })).toMatchObject({ fnbEnabled: true, smEnabled: false });
+  });
+});
+
+// ---------------------------------------------------------------- Insight Admin (docs/04 §28.17.3, ADR-052 §3.3)
+const ESB6 = ['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'WTZ']; // G70: + OK
+const ALL5 = ['category', 'dc', 'exec', 'marketing', 'store'];
+const adminBase = { codes: [...ESB6, 'SMD'], roles: ['admin', ...ALL5], wids: [0, 20, 21], cats: [] as number[], brs: [] as string[] };
+const adminNoSm = { codes: ESB6, roles: ['admin', 'exec', 'marketing', 'store'], wids: [] as number[], cats: [] as number[], brs: [] as string[] };
+
+describe('konstanta admin (byte-identik dengan Odoo)', () => {
+  it('ADMIN_ROLE, ROLES_V3, nama env', () => {
+    expect(ADMIN_ROLE).toBe('admin');
+    expect([...ROLES_V3]).toEqual(['admin', 'all_brands', 'user']);
+    expect(ADMIN_ENABLED_ENV).toBe('INSIGHT_ADMIN_ENABLED');
+  });
+});
+
+describe('parseRolesV3 / parseRolesV2', () => {
+  it('v3 menerima admin + persona (urut ASCII), tepat satu base role', () => {
+    expect(parseRolesV3(['admin', ...ALL5])).toEqual(['admin', ...ALL5]);
+    expect(parseRolesV3(['admin'])).toEqual(['admin']);
+    expect(parseRolesV3(['all_brands', 'exec'])).toEqual(['all_brands', 'exec']);
+    expect(parseRolesV3(['exec', 'user'])).toEqual(['exec', 'user']);
+  });
+  it('v3 menolak dua base role, tanpa base role, urutan salah, duplikat, role asing, >6 butir', () => {
+    expect(parseRolesV3(['admin', 'all_brands'])).toBeNull();
+    expect(parseRolesV3(['admin', 'user'])).toBeNull();
+    expect(parseRolesV3(['exec'])).toBeNull();
+    expect(parseRolesV3(['exec', 'admin'])).toBeNull();
+    expect(parseRolesV3(['admin', 'admin'])).toBeNull();
+    expect(parseRolesV3(['admin', 'superuser'])).toBeNull();
+    expect(parseRolesV3([])).toBeNull();
+    expect(parseRolesV3(['admin', ...ALL5, 'user'])).toBeNull();
+    expect(parseRolesV3('admin')).toBeNull();
+  });
+  it('validator eit2 (parseRolesV2) TIDAK menerima admin', () => {
+    expect(parseRolesV2(['admin', ...ALL5])).toBeNull();
+    expect(parseRolesV2(['admin'])).toBeNull();
+  });
+  it('urutan ASCII: admin < all_brands < category < dc < exec < marketing < store < user', () => {
+    const order = ['admin', 'all_brands', 'category', 'dc', 'exec', 'marketing', 'store', 'user'];
+    expect([...order].sort()).toEqual(order);
+  });
+});
+
+describe('cidsMatchRole (perluasan admin)', () => {
+  it('admin tanpa persona boleh cids kosong; dengan persona wajib >= 1', () => {
+    expect(cidsMatchRole([], ['admin'])).toBe(true);
+    expect(cidsMatchRole([], ['admin', 'exec'])).toBe(false);
+    expect(cidsMatchRole([1], ['admin', 'exec'])).toBe(true);
+    expect(cidsMatchRole([], ['all_brands'])).toBe(true);
+    expect(cidsMatchRole([], ['user'])).toBe(false);
+  });
+});
+
+describe('scopeConsistentV3: T5\' dan T9', () => {
+  it('bentuk admin penuh sah (dengan dan tanpa SM)', () => {
+    expect(scopeConsistentV3(adminBase)).toBe(true);
+    expect(scopeConsistentV3(adminNoSm)).toBe(true);
+    expect(scopeConsistentV3({ ...adminNoSm, roles: ['admin'] })).toBe(true); // F mati, S mati: P = ∅
+  });
+  it("T5': store + persona lain sah HANYA untuk admin", () => {
+    expect(scopeConsistentV3({ ...adminNoSm, roles: ['admin', 'marketing', 'store'] })).toBe(false); // T9c (bukan T5), tetap ditolak
+    expect(scopeConsistentV3({ codes: ['PB'], roles: ['marketing', 'store', 'user'], wids: [], cats: [], brs: [] })).toBe(false);
+    expect(scopeConsistentV3({ codes: ['PB'], roles: ['marketing', 'store', 'all_brands'], wids: [], cats: [], brs: [] })).toBe(false);
+  });
+  it('T9a: ESB_CODES wajib lengkap, brs dan cats wajib kosong', () => {
+    expect(scopeConsistentV3({ ...adminBase, codes: ['BCF', 'BCR', 'CUP', 'IMD', 'PB', 'SMD'] })).toBe(false); // WTZ hilang
+    expect(scopeConsistentV3({ ...adminNoSm, codes: ['BCF', 'PB'] })).toBe(false);
+    expect(scopeConsistentV3({ ...adminBase, brs: ['pb:7'] })).toBe(false);
+    expect(scopeConsistentV3({ ...adminBase, cats: [4] })).toBe(false);
+    expect(scopeConsistentV3({ ...adminNoSm, brs: ['pb:7'] })).toBe(false);
+  });
+  it('T9b: ada SM => kelima persona wajib (dan 0 di wids lewat T2)', () => {
+    expect(scopeConsistentV3({ ...adminBase, roles: ['admin', 'category', 'dc', 'exec', 'marketing'] })).toBe(false); // store hilang
+    expect(scopeConsistentV3({ ...adminBase, roles: ['admin', 'exec'] })).toBe(false);
+    expect(scopeConsistentV3({ ...adminBase, roles: ['admin'] })).toBe(false); // T1: SM tanpa persona
+    expect(scopeConsistentV3({ ...adminBase, wids: [20, 21] })).toBe(false); // T2: tanpa 0
+    expect(scopeConsistentV3({ ...adminBase, wids: [] })).toBe(false); // T1
+  });
+  it('T9c: tanpa SM => P = ∅ atau {exec, marketing, store} saja', () => {
+    expect(scopeConsistentV3({ ...adminNoSm, roles: ['admin', 'exec'] })).toBe(false);
+    expect(scopeConsistentV3({ ...adminNoSm, roles: ['admin', 'exec', 'marketing'] })).toBe(false);
+    expect(scopeConsistentV3({ ...adminNoSm, roles: ['admin', 'category', 'exec', 'marketing', 'store'] })).toBe(false); // T3 juga
+    expect(scopeConsistentV3({ ...adminNoSm, wids: [0] })).toBe(false); // T1
+  });
+  it('non-admin tidak terpengaruh T9 (all_brands/user tetap sah dengan cakupan parsial)', () => {
+    expect(scopeConsistentV3({ codes: ['PB'], roles: ['exec', 'user'], wids: [], cats: [], brs: [] })).toBe(true);
+    expect(scopeConsistentV3({ codes: ['PB'], roles: ['all_brands', 'exec'], wids: [], cats: [], brs: [] })).toBe(true);
+  });
+});
+
+describe('vektor admin H, I (eit3)', () => {
+  it('H dan I diterima bila INSIGHT_ADMIN_ENABLED (acceptAdmin=true)', () => {
+    const h = verifySsoTokenV3(TOKEN_H, KEY, NOW, never, true);
+    expect(h.ok && h.payload).toMatchObject({
+      v: 3,
+      sub: 40,
+      codes: ['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'SMD', 'WTZ'],
+      cids: [3, 4, 5, 6, 8, 9, 11],
+      roles: ['admin', 'category', 'dc', 'exec', 'marketing', 'store'],
+      wids: [0, 20, 21, 22, 23, 24, 25],
+      brs: [],
+      cats: [],
+    });
+    const i = verifySsoTokenV3(TOKEN_I, KEY, NOW, never, true);
+    expect(i.ok && i.payload).toMatchObject({ sub: 40, roles: ['admin', 'exec', 'marketing', 'store'], wids: [], brs: [] });
+  });
+  it('payload_b64 = base64url(JSON), 14 kunci urut abjad, memenuhi regex penerima', () => {
+    for (const [json, tok] of [[PAYLOAD_H_JSON, TOKEN_H], [PAYLOAD_I_JSON, TOKEN_I]] as const) {
+      expect(tok.split('.')[1]).toBe(b64u(json));
+      expect(SSO_TOKEN_RE_V3.test(tok)).toBe(true);
+      const keys = Object.keys(JSON.parse(json));
+      expect(keys).toHaveLength(14);
+      expect(keys).toEqual([...keys].sort());
+    }
+  });
+  it('kill switch mati (default): token admin ditolak admin_disabled, jti tidak dikonsumsi', () => {
+    expect(verifySsoTokenV3(TOKEN_H, KEY, NOW, never)).toEqual(bad('admin_disabled'));
+    expect(verifySsoTokenV3(TOKEN_H, KEY, NOW, never, false)).toEqual(bad('admin_disabled'));
+    expect(verifyAnySsoToken(TOKEN_H, KEY, NOW, never, true, true)).toEqual(bad('admin_disabled'));
+    expect(verifyAnySsoToken(TOKEN_H, KEY, NOW, never, true, true, true).ok).toBe(true);
+    // token non-admin tidak terpengaruh
+    expect(verifyAnySsoToken(TOKEN_E, KEY, NOW, never, true, true, false).ok).toBe(true);
+  });
+  it('kill switch tidak melonggarkan tanda tangan: HMAC salah tetap bad_sig', () => {
+    expect(verifySsoTokenV3(signV3(PAYLOAD_H_JSON, 'ef'.repeat(32)), KEY, NOW, never, true)).toEqual(bad('bad_sig'));
+  });
+  it('admin "setengah" ditolak bad_claims walau tanda tangan sah', () => {
+    const h = (o: Record<string, unknown>) => verifySsoTokenV3(makeTokenV3(o, PAYLOAD_H_JSON), KEY, NOW, never, true);
+    expect(h({ roles: ['admin', 'exec'] })).toEqual(bad('bad_claims')); // T9b
+    expect(h({ roles: ['admin', 'category', 'dc', 'exec', 'marketing'] })).toEqual(bad('bad_claims')); // T9b
+    expect(h({ codes: ['BCF', 'BCR', 'CUP', 'IMD', 'PB', 'SMD'] })).toEqual(bad('bad_claims')); // T9a
+    expect(h({ brs: ['pb:7'] })).toEqual(bad('bad_claims')); // T9a
+    expect(h({ cats: [4], roles: ['admin', 'category', 'dc', 'exec', 'marketing', 'store'] })).toEqual(bad('bad_claims')); // T9a
+    expect(h({ roles: ['admin', 'all_brands', 'category', 'dc', 'exec', 'marketing'] })).toEqual(bad('bad_claims')); // dua base role (+ store hilang)
+    expect(h({ roles: ['admin', 'user', 'category', 'dc', 'exec', 'marketing', 'store'] })).toEqual(bad('bad_claims')); // panjang 7
+    const i = (o: Record<string, unknown>) => verifySsoTokenV3(makeTokenV3(o, PAYLOAD_I_JSON), KEY, NOW, never, true);
+    expect(i({ roles: ['admin', 'exec'] })).toEqual(bad('bad_claims')); // T9c
+    expect(i({ roles: ['admin', 'dc', 'exec'] })).toEqual(bad('bad_claims')); // T3 + T9c
+  });
+  it('admin tidak bisa lewat verifier eit1/eit2 (L-305)', () => {
+    expect(verifySsoTokenV2(signV3(PAYLOAD_H_JSON, KEY, 'eit2'), KEY, NOW, never)).toEqual(bad('bad_claims'));
+    expect(verifySsoToken(signV3(PAYLOAD_H_JSON, KEY, 'eit1'), KEY, NOW, never)).toEqual(bad('bad_claims'));
+  });
+  it('waktu dan replay tetap berlaku untuk admin', () => {
+    expect(verifySsoTokenV3(TOKEN_H, KEY, IAT + 60, never, true)).toEqual(bad('expired'));
+    expect(verifySsoTokenV3(TOKEN_H, KEY, NOW, () => true, true)).toEqual(bad('replay'));
+  });
+});
+
+describe('sesi eis3 admin', () => {
+  const payloadOf = (t: string) => {
+    const r = verifySsoTokenV3(t, KEY, NOW, never, true);
+    if (!r.ok) throw new Error('token uji');
+    return r.payload;
+  };
+  const mk = (over: Record<string, unknown>) => {
+    const payload = {
+      brs: [],
+      cats: [],
+      cids: [3, 4, 5, 6, 8, 9, 11],
+      codes: ['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'SMD', 'WTZ'],
+      exp: NOW + 100,
+      iat: NOW,
+      name: 'Admin Uji',
+      roles: ['admin', 'category', 'dc', 'exec', 'marketing', 'store'],
+      sub: 40,
+      wids: [0, 20, 21, 22, 23, 24, 25],
+      ...over,
+    };
+    const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sig = createHmac('sha256', Buffer.from(SKEY, 'ascii')).update(`eis3.${b64}`, 'ascii').digest('base64url');
+    return `eis3.${b64}.${sig}`;
+  };
+
+  it('round-trip H dan I; cookie memuat roles admin', () => {
+    for (const t of [TOKEN_H, TOKEN_I]) {
+      const p = payloadOf(t);
+      const v = createSessionValue(p, SKEY, NOW);
+      expect(SESSION_VALUE_RE_V3.test(v)).toBe(true);
+      expect(verifySessionValue(v, SKEY, NOW + 1, true, true, true)).toMatchObject({ v: 3, sub: 40, roles: p.roles, brs: [] });
+    }
+  });
+  it('kill switch mati (default): sesi admin ditolak seketika, termasuk cookie yang masih berlaku', () => {
+    const v = createSessionValue(payloadOf(TOKEN_H), SKEY, NOW);
+    expect(verifySessionValue(v, SKEY, NOW + 1)).toBeNull();
+    expect(verifySessionValue(v, SKEY, NOW + 1, true, true, false)).toBeNull();
+    expect(verifySessionValue(v, SKEY, NOW + 1, true, true, true)).not.toBeNull();
+    // sesi non-admin tidak terpengaruh
+    expect(verifySessionValue(createSessionValue(payloadOf(TOKEN_E), SKEY, NOW), SKEY, NOW + 1)).not.toBeNull();
+  });
+  it('cookie eis3 admin "setengah" (ditandatangani kunci sesi) ditolak walau flag aktif', () => {
+    expect(verifySessionValue(mk({}), SKEY, NOW + 1, true, true, true)).not.toBeNull();
+    expect(verifySessionValue(mk({ roles: ['admin', 'exec'] }), SKEY, NOW + 1, true, true, true)).toBeNull();
+    expect(verifySessionValue(mk({ brs: ['pb:7'] }), SKEY, NOW + 1, true, true, true)).toBeNull();
+    expect(verifySessionValue(mk({ codes: ['BCF', 'SMD'] }), SKEY, NOW + 1, true, true, true)).toBeNull();
+    expect(verifySessionValue(mk({ roles: ['admin', 'all_brands', 'category', 'dc', 'exec', 'marketing', 'store'] }), SKEY, NOW + 1, true, true, true)).toBeNull();
+  });
+  it('eis2 dengan admin ditolak (parseRolesV2) walau flag aktif', () => {
+    const b64 = Buffer.from(
+      JSON.stringify({ cats: [], cids: [3], codes: ['PB'], exp: NOW + 100, iat: NOW, name: 'X', roles: ['admin'], sub: 9, wids: [] }),
+      'utf8',
+    ).toString('base64url');
+    const sig = createHmac('sha256', Buffer.from(SKEY, 'ascii')).update(`eis2.${b64}`, 'ascii').digest('base64url');
+    expect(verifySessionValue(`eis2.${b64}.${sig}`, SKEY, NOW + 1, true, true, true)).toBeNull();
+  });
+});
+
+describe('INSIGHT_ADMIN_ENABLED', () => {
+  it('default false; hanya string persis "true"', () => {
+    expect(parseConfig({}).adminEnabled).toBe(false);
+    expect(parseConfig({ INSIGHT_ADMIN_ENABLED: 'true' }).adminEnabled).toBe(true);
+    for (const v of ['', 'false', '1', 'TRUE', 'True', ' true', 'true ', 'yes']) expect(parseConfig({ INSIGHT_ADMIN_ENABLED: v }).adminEnabled, v).toBe(false);
+  });
+  it('tidak bergantung flag lain', () => {
+    expect(parseConfig({ INSIGHT_SM_ENABLED: 'true', INSIGHT_FNB_PERSONA_ENABLED: 'true' }).adminEnabled).toBe(false);
+    expect(parseConfig({ INSIGHT_ADMIN_ENABLED: 'true' })).toMatchObject({ smEnabled: false, fnbEnabled: false });
   });
 });

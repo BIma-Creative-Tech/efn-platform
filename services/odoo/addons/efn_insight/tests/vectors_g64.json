@@ -1,0 +1,46 @@
+{
+  "contract": "docs/04_SERVICE_CONTRACTS.md §28.17.3 d (G64, v21.4), ADR-052 §3.3. Sintetis, bukan secret.",
+  "note": "Sumber tunggal vektor admin G64 untuk Odoo (tests/test_insight_token_v3.py) DAN insight-web (Vitest). payload_json = literal kontrak (JSON kanonik). payload_b64/sig_b64/sig2_hex/sig3_hex = null sampai efn-lead menyalin nilai dari log test Odoo (prefix EFN_G64_VECTOR) setelah dicocokkan dengan Node; setelah diisi kedua sisi meng-assert byte-exact.",
+  "key_spec": {"unit": "ab", "repeat": 32, "comment": "KEY = unit * repeat = string hex 64 karakter (sama dengan §26.3 / vectors_g52.json)"},
+  "now": 1795000010,
+  "token_vectors": {
+    "H": {
+      "label": "admin, INSIGHT_SM_ENABLED + INSIGHT_FNB_PERSONA_ENABLED aktif",
+      "prefix": "eit3",
+      "payload_json": "{\"aud\":\"insight-web\",\"brs\":[],\"cats\":[],\"cids\":[3,4,5,6,8,9,11],\"codes\":[\"BCF\",\"BCR\",\"CUP\",\"IMD\",\"OK\",\"PB\",\"SMD\",\"WTZ\"],\"exp\":1795000060,\"iat\":1795000000,\"iss\":\"odoo\",\"jti\":\"0123456789abcdef0123456789abcd05\",\"name\":\"Admin Uji\",\"roles\":[\"admin\",\"category\",\"dc\",\"exec\",\"marketing\",\"store\"],\"sub\":40,\"v\":3,\"wids\":[0,20,21,22,23,24,25]}",
+      "payload_b64": "eyJhdWQiOiJpbnNpZ2h0LXdlYiIsImJycyI6W10sImNhdHMiOltdLCJjaWRzIjpbMyw0LDUsNiw4LDksMTFdLCJjb2RlcyI6WyJCQ0YiLCJCQ1IiLCJDVVAiLCJJTUQiLCJPSyIsIlBCIiwiU01EIiwiV1RaIl0sImV4cCI6MTc5NTAwMDA2MCwiaWF0IjoxNzk1MDAwMDAwLCJpc3MiOiJvZG9vIiwianRpIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkMDUiLCJuYW1lIjoiQWRtaW4gVWppIiwicm9sZXMiOlsiYWRtaW4iLCJjYXRlZ29yeSIsImRjIiwiZXhlYyIsIm1hcmtldGluZyIsInN0b3JlIl0sInN1YiI6NDAsInYiOjMsIndpZHMiOlswLDIwLDIxLDIyLDIzLDI0LDI1XX0",
+      "sig_b64": "ge_Y0HOg3autdihHbh3cKmeIQ8idYLD3TeS2pVhdZ-I"
+    },
+    "I": {
+      "label": "admin, SM mati, F&B aktif",
+      "prefix": "eit3",
+      "payload_json": "{\"aud\":\"insight-web\",\"brs\":[],\"cats\":[],\"cids\":[3,4,5,6,8,9],\"codes\":[\"BCF\",\"BCR\",\"CUP\",\"IMD\",\"OK\",\"PB\",\"WTZ\"],\"exp\":1795000060,\"iat\":1795000000,\"iss\":\"odoo\",\"jti\":\"0123456789abcdef0123456789abcd06\",\"name\":\"Admin Uji\",\"roles\":[\"admin\",\"exec\",\"marketing\",\"store\"],\"sub\":40,\"v\":3,\"wids\":[]}",
+      "payload_b64": "eyJhdWQiOiJpbnNpZ2h0LXdlYiIsImJycyI6W10sImNhdHMiOltdLCJjaWRzIjpbMyw0LDUsNiw4LDldLCJjb2RlcyI6WyJCQ0YiLCJCQ1IiLCJDVVAiLCJJTUQiLCJPSyIsIlBCIiwiV1RaIl0sImV4cCI6MTc5NTAwMDA2MCwiaWF0IjoxNzk1MDAwMDAwLCJpc3MiOiJvZG9vIiwianRpIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkMDYiLCJuYW1lIjoiQWRtaW4gVWppIiwicm9sZXMiOlsiYWRtaW4iLCJleGVjIiwibWFya2V0aW5nIiwic3RvcmUiXSwic3ViIjo0MCwidiI6Mywid2lkcyI6W119",
+      "sig_b64": "3ZS3ZVgbZmc3iPaZVT-n9jd-BALRiMZrtU0ni0m3efY"
+    },
+    "J": {
+      "label": "admin, SM dan F&B mati",
+      "prefix": "eit3",
+      "payload_json": "{\"aud\":\"insight-web\",\"brs\":[],\"cats\":[],\"cids\":[3,4,5,6,8,9],\"codes\":[\"BCF\",\"BCR\",\"CUP\",\"IMD\",\"OK\",\"PB\",\"WTZ\"],\"exp\":1795000060,\"iat\":1795000000,\"iss\":\"odoo\",\"jti\":\"0123456789abcdef0123456789abcd07\",\"name\":\"Admin Uji\",\"roles\":[\"admin\"],\"sub\":40,\"v\":3,\"wids\":[]}",
+      "payload_b64": "eyJhdWQiOiJpbnNpZ2h0LXdlYiIsImJycyI6W10sImNhdHMiOltdLCJjaWRzIjpbMyw0LDUsNiw4LDldLCJjb2RlcyI6WyJCQ0YiLCJCQ1IiLCJDVVAiLCJJTUQiLCJPSyIsIlBCIiwiV1RaIl0sImV4cCI6MTc5NTAwMDA2MCwiaWF0IjoxNzk1MDAwMDAwLCJpc3MiOiJvZG9vIiwianRpIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkMDciLCJuYW1lIjoiQWRtaW4gVWppIiwicm9sZXMiOlsiYWRtaW4iXSwic3ViIjo0MCwidiI6Mywid2lkcyI6W119",
+      "sig_b64": "fb0RIqL2PT2ivvB1iy--rus5kfsCUKjnogei8lHZd3s"
+    }
+  },
+  "negative_vectors": {
+    "N15": {"base": "H", "prefix": "eit3", "override": {"codes": ["BCF", "BCR", "CUP", "IMD", "PB", "SMD"]}, "rule": "T9a (ESB_CODES ⊆ codes)", "expect": "bad_claims", "odoo_error": "bad_claims"},
+    "N16": {"base": "H", "prefix": "eit3", "override": {"roles": ["admin", "category", "exec", "marketing", "store"]}, "rule": "T9b (SM ≠ ∅ ⇒ P = PERSONAS)", "expect": "bad_claims", "odoo_error": "bad_claims"},
+    "N17": {"base": "I", "prefix": "eit3", "override": {"brs": ["pb:7"]}, "rule": "T9a / T6", "expect": "bad_claims", "odoo_error": "bad_claims"},
+    "N18": {"base": "H", "prefix": "eit3", "override": {"cats": [4]}, "rule": "T9a (cats = [])", "expect": "bad_claims", "odoo_error": "bad_claims"},
+    "N19": {"base": "J", "prefix": "eit3", "override": {"roles": ["admin", "user"]}, "rule": "dua base role", "expect": "bad_claims", "odoo_error": "bad_roles"},
+    "N20": {"base": "J", "prefix": "eit3", "override": {"roles": ["admin", "category", "exec"]}, "rule": "T3 / T9c (codes = enam ESB, wids = [])", "expect": "bad_claims", "odoo_error": "bad_claims"},
+    "N21": {"base": "H", "prefix": "eit2", "override": {"v": 2}, "rule": "payload H dengan prefix eit2 dan v=2 (domain roles v2 tidak memuat admin; payload 14 kunci)", "expect": "bad_claims", "odoo_error": "bad_claims"},
+    "N22": {"base": "H", "prefix": "eit3", "override": {"roles": ["all_brands", "category", "dc", "exec", "marketing", "store"]}, "rule": "T5 tetap berlaku untuk non-admin", "expect": "bad_claims", "odoo_error": "bad_claims"},
+    "N23": {"base": "H", "prefix": "eit3", "override": {}, "rule": "token H sah tetapi insight-web INSIGHT_ADMIN_ENABLED≠true -> /sso 401 bad_claims; cookie eis3 ber-admin -> sesi tidak sah. Sisi Odoo: flag mati -> admin tidak pernah diterbitkan (tests/test_insight_admin.py)", "expect": "bad_claims (insight-web, flag mati)", "odoo_error": null}
+  },
+  "scope_vectors": {
+    "H_sig2": {"input_after_key": "|3,4,5,6,8,9,11|SMD|0,20,21,22,23,24,25|category,dc,exec,marketing,store|", "sig2_hex": "8dc86df1133e0ace3150fbd5565c416e3efe082e52d9b1fce1ad19a19367d0f7"},
+    "H_sig3": {"input_after_key": "|3,4,5,6,8,9,11|BCF,BCR,CUP,IMD,OK,PB,WTZ|", "sig3_hex": "11d2463f8269e29a29e4ec3e095aa05373649a21566467e72b9e178c3a2a0048"}
+  },
+  "sig2_formula": "lower(hex(SHA256(ASCII(key + '|' + cids + '|' + codes ∩ SM_CODES + '|' + wids + '|' + personas + '|' + cats)))); personas = roles tanpa base role (admin tidak pernah ada di SQL_efn_personas)",
+  "sig3_formula": "lower(hex(SHA256(ASCII(key + '|' + cids + '|' + codes ∩ ESB_CODES + '|' + brs))))"
+}

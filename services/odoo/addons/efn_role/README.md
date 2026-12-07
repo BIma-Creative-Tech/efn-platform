@@ -156,6 +156,10 @@ RPC publik baru (terdaftar `efn_core/tests/test_rpc_surface.py` `RPC_ALLOWLIST`)
   `EFN_ROLE_KEEP_LAST_SUPERADMIN`. Superadmin yang sengaja menetapkan peran ke Superadmin lain tetap berlaku
   "nothing more, nothing less" selama masih ada Superadmin lain.
 
+## G64 (19.0.1.2.4; docs/04 §28.17.3 a, ADR-052 §3.3)
+- `SENSITIVE_GROUP_XMLIDS` + `efn_insight.group_insight_admin` (Insight Admin akses penuh): tidak pernah ikut sinkron
+  jabatan; penetapan manual oleh admin user. Diuji `tests/test_g47.py`.
+
 ## G52 (19.0.1.2.3; docs/04 §28.15.2)
 - Grup persona Insight pindah ke `efn_insight` (xmlid name dan id grup tetap): `SENSITIVE_GROUP_XMLIDS` kini
   `efn_insight.group_insight_exec`, `_category`, `_dc`, `_marketing` + `efn_insight_sm.group_insight_kpi_admin`.

@@ -82,3 +82,26 @@ Q-INS-S1..S15 di dokumen; terutama definisi GMROI, OOS rate, fill rate, basis pa
 
 ## Belum diverifikasi
 Tidak diuji di browser/pembaca layar/ponsel atau dengan pengguna; nama metrik belum dicocokkan dengan kontrak architect; format URL Odoo 19 belum diverifikasi; semua ambang adalah usulan.
+
+---
+
+# G64 — Spesifikasi UX `efn_wms_scan` (23 Nov 2026)
+
+**Hasil:** `docs/design/efn-wms-scan.md` (worktree `efn-platform-wms`, branch `feat/smd-wms`). Hanya dokumen; tanpa kode.
+
+## Isi
+Prinsip (scan-first, satu tugas per layar, online-only), kerangka layar bersama, umpan balik warna+ikon+suara+getar, token `--wms-*` dengan kontras dihitung, katalog pesan galat Bahasa Indonesia, panel penolakan assortment (denied, not_listed, missing_capability, dsd_only, supplier_region; tanpa override), mesin status 6 layar (Home, Receive, Putaway, Wave Pick, Staging, Cycle Count blind), aksesibilitas WCAG 2.2 AA (target 48-64 px), daftar RPC backend, dan bagian penyesuaian setelah referensi Levi's.
+
+## Keputusan desain
+1. Token `--wms-*` mandiri; R-T14 tidak berlaku (alat internal Odoo, bukan Super-App).
+2. Kebijakan (backorder short pick Q-SM53, override lot, over-receipt, blind count) dibaca dari server (`config`), tidak dikeraskan di klien.
+3. Operator tidak punya override assortment dan tidak melihat qty sistem saat cycle count; apply selisih hanya supervisor.
+
+## Diverifikasi
+Hanya rasio kontras 6 pasang token, dihitung manual dengan rumus WCAG (terendah 5,02:1 untuk garis peringatan). Hitung ulang dengan alat sebelum merge.
+
+## Perlu keputusan
+Q-SM58 (screenshot Levi's), Q-SM55 (perangkat), Q-SM57, Q-SM53, batas over-receipt, boleh/tidaknya ganti lot FEFO di bin. Ketidakcocokan kecil: README `efn_wms` menyebut `type` `gs1` pada `efn_scan_resolve`, brief hanya empat tipe; klien harus menangani `gs1`.
+
+## Belum diverifikasi
+Tidak diuji di TalkBack, perangkat Android nyata, wedge/kamera, atau di bawah kondisi gudang; semua RPC di §6 adalah usulan nama/bentuk dan belum ada di `efn_wms`.

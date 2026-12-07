@@ -1638,3 +1638,39 @@ dinyalakan — sama seperti catatan G43.
   - `ruff check services/odoo/addons/efn_setup_company && ruff format --check services/odoo/addons/efn_setup_company`
   - Odoo: `odoo -d <db_baru> -i efn_setup_company --test-enable --test-tags efn --stop-after-init` (CI memakai tag `efn`);
     uji upgrade DB salinan 19.0.1.9.0 → `-u efn_setup_company` sekali sebelum staging.
+
+## 23 Nov 2026 — G64 fit-gap WMS supermarket SMD (`docs/fit-gap/G64_SMD_WMS.md`)
+
+Worktree `efn-platform-wms`, branch `feat/smd-wms`. Dokumen saja, tanpa kode. Dasar: keputusan pemilik proyek 23 Nov
+2026 (DC SMDDC berzona + bin, wave per cut-off per zona, assortment dipakai ulang, aplikasi scan sendiri, tanpa
+OCA/Enterprise).
+
+### Temuan
+- **CE menutup:** auto-locate ke bin (`closest_location` + storage category; urutan bin = `complete_name`), wave per
+  zona (`auto_batch` + `wave_group_by_location`), staging lane per outlet lewat rule rute resupply per outlet (rule
+  B/A route-specific [V], efek runtime [B]), dan cycle count quant.
+- **Jebakan [V]:** `max_weight = 0` menolak semua produk berbobot. Wajib diisi.
+- **Gap:**
+  - W-06: rilis wave saat cut-off + tidak mencampur tanggal kirim (`efn_wms`);
+  - W-07: `efn_pick_sequence` (`stock.location` tidak punya sequence);
+  - W-09/W-10: aplikasi scan `efn_wms_scan` (`stock_barcode` = Enterprise);
+  - W-12: assortment outlet → outlet satu langkah tidak dicek [R];
+  - W-14: filter reservasi DC untuk sisa umur minimum belum dibangun [R].
+- Online SMD (W-13): tanpa kode di fase 1, karena cek `free_qty` outlet sudah menahan produk terlarang.
+
+### Rekomendasi untuk efn-odoo-engineer
+1. Modul baru `efn_wms` (backend: field move cut-off, key wave, cron rilis, `efn_pick_sequence`, RPC scan, grup) dan
+   `efn_wms_scan` (OWL, 5 layar).
+2. `efn_setup_supermarket` 19.0.4.0.0:
+   - pakai `<record>` ber-xmlid (dibuat otomatis saat upgrade);
+   - migrasi hanya untuk konfigurasi pick type DC, rule resupply → lane, dan rule putaway outlet lama tanpa xmlid.
+3. `efn_assortment` W-12, `efn_expiry_monitor` W-14, hook `efn_replenishment._efn_supply_moves_created`.
+4. Seed G48: isi `product.weight`, taruh quant DC di bin (bukan Stock induk), rule per produk untuk impor dingin/beku.
+
+### Pertanyaan klien
+Q-SM48..Q-SM58 (layout DC, kebijakan bin, QC, rilis wave, metode pick, short pick, kandang, perangkat, bin outlet,
+cycle count, screenshot Levi's). Detail dan default ada di fit-gap §11.
+
+### Belum terverifikasi
+Runtime semuanya; `location_dest_from_rule` pada rule B yang diubah; nama metode internal wave/validate batch;
+warisan frekuensi hitung ke bin; daftar modul OCA 19.0.

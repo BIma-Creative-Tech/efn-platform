@@ -78,6 +78,20 @@ keduanya). Bentuk body `/json/2` method provisioning belum terverifikasi (kontra
   bila belum ada. Staging/prod: intermediate wajib terbit ulang; GitHub Env `PG_PASSWORD_PRODPLAN`, `PRODPLAN_ASSERT_KEY`
   sebelum deploy VPS berikutnya.
 
+## G64 kill switch `INSIGHT_ADMIN_ENABLED` + runbook (23 Nov 2026, worktree `efn-platform-wms`, branch `feat/smd-wms`, belum di-commit) — docs/04 §28.17.3, ADR-052 §3.3
+
+- `infra/compose/docker-compose.yml`: `INSIGHT_ADMIN_ENABLED: ${INSIGHT_ADMIN_ENABLED:-false}` di env `odoo` (setelah
+  `INSIGHT_FNB_PERSONA_ENABLED`) dan `insight-web` (sama). Tanpa secret/network/cap baru.
+- `scripts/deploy.sh`: diteruskan ke render production (default `false`) + komentar header env opsional.
+- `scripts/lib/deploy-validate.sh`: masuk `EFN_RELEASE_CONFIG_VARS`, `EFN_GATED_FEATURES` (production `true` hanya dengan
+  `EFN_ALLOW_FEATURE_ON`), dan validasi boolean `^(true|false)$`.
+- `.env.example`: tidak diubah (tidak ada pola flag `INSIGHT_*` di sana).
+- Runbook baru `docs/runbooks/insight-admin.md` + entri indeks `docs/runbooks/README.md`.
+- Tidak dikerjakan (di luar lingkup tugas): `ETL_ENABLE_SM_WMS` (docs/04 §28.17.3 h juga menyebutnya untuk baris
+  26/80/410 + blok `etl`); pemetaan `deploy.yml` `CFG_INSIGHT_ADMIN_ENABLED` (sama dengan flag SM/FNB yang juga belum
+  dipetakan); test `scripts/host/test-efn-deploy.sh` untuk gerbang; alert Loki `roles=admin` (opsional, dinilai berisik).
+- **Belum terverifikasi:** `docker compose config`, shellcheck, dan blok `odoo shell` di runbook (tanpa runtime).
+
 ## G62 infra login-gateway (23 Nov 2026, worktree `efn-platform-odoo`, branch `feat/odoo-completion`, belum di-commit) — ADR-050
 
 - **Compose:** `login-gateway` (profil `core`, image `${IMAGE_LOGIN_GATEWAY:-ghcr.io/${EFN_STACK}/login-gateway:dev}`, target

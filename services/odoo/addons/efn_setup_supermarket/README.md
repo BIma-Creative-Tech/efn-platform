@@ -9,7 +9,9 @@ standar ditambah data untuk modul gap `efn_assortment`, `efn_replenishment`, dan
 - Dasar: fit-gap `docs/fit-gap/G45_SUPERMARKET.md` (S-01..S-16, §5) dan `docs/04_SERVICE_CONTRACTS.md` §28.1, §28.4,
   §28.5, §28.5a, §28.10.
 
-**Versi:** 19.0.3.0.0 (G47: outlet dua langkah + persona Insight demo). ADR-041 §3.4 (**Proposed**) untuk persona.
+**Versi:** 19.0.4.0.0 (G64: zona/bin/putaway DC, wave per zona, lane staging, bin outlet; lihat bagian G64).
+19.0.3.0.0 = G47 (outlet dua langkah + persona Insight demo), ADR-041 §3.4 (**Proposed**) untuk persona.
+Migrasi Python tambahan: `migrations/19.0.4.0.0/post-migrate.py` (G64).
 
 **ADR terkait:**
 - ADR-045: DC satu PT + restriksi assortment (**Proposed**).
@@ -217,6 +219,50 @@ widget hak akses Odoo 19 menghapus grup kedua di privilege yang sama.
   disentuh. Transfer masuk yang sudah terbuka tetap satu langkah;
 - menerapkan ulang `demo/res_users_insight_demo.xml` (`mode="init"`, idempoten).
 
+## G64 (19.0.4.0.0): WMS DC + bin outlet (konfigurasi CE)
+
+Dasar: fit-gap `docs/fit-gap/G64_SMD_WMS.md` §3, §4, §8 (keputusan pemilik proyek 23 Nov 2026). ADR-045 (**Proposed**),
+ADR-031. Risiko: R-O15 (usulan; master bin salah → putaway jatuh ke fallback), R-L07 (meat/fish ke Chiller). Depends
+baru: `stock_picking_batch` (CE). Gap `efn_wms` / `efn_wms_scan` (W-06 cut-off, W-07 urutan pick, W-09 aplikasi scan)
+dibangun terpisah dan **bukan** depends modul ini.
+
+| Butir | Konfigurasi | File |
+|---|---|---|
+| Storage category (data) | DC Dry `same` 500 kg, Chiller `same` 300, Freezer `same` 300, Fresh `mixed` 200, Cage `same` 300, Outlet bin `mixed` 100. **PLACEHOLDER Q-SM49**. `max_weight` wajib > 0: CE menolak setiap produk berberat bila 0 | `data/stock_wms_data.xml` |
+| Zona DC (data) | `DRY`, `CHL`, `FRZ`, `FRS`, `ALC`, `IMP` di bawah `SMDDC/Stock`, barcode `SMDDC-<kode>`, frekuensi hitung (Q-SM10) | `data/stock_wms_data.xml` |
+| Putaway DC (data) | Per kategori SMD: rule bin `closest_location` + storage category zona (seq 5 anak / 10), lalu fallback seq 20 ke zona. Meat/fish → CHL. Root tanpa rule (tetap di Stock = pengecualian) | `data/stock_wms_data.xml` |
+| Wave Pick DC (data) | `auto_batch`, `wave_group_by_location`, `wave_location_ids` = 6 zona, semua `batch_group_by_*` False, `batch_auto_confirm` False, batas 0 (Q-SM52). `create_backorder` default CE (Q-SM53) | `data/stock_wms_data.xml` (`<function>` install) + migrasi |
+| Bin DC (demo) | `ZONA-LORONG-BAY-LEVEL`: Dry 16 (2×4×2), CHL 4, FRZ 4, FRS 4 (`FRS-A-01..04`), ALC 2, IMP 2; barcode `SMDDC-<nama>` (Q-SM48) | `demo/stock_wms_demo.xml` |
+| Lane staging (demo) | `SMDDC/Output/STG-SMD01..05` | `demo/stock_wms_demo.xml` |
+| Rute resupply → lane (demo) | Rule pick DC: tujuan = lane + `location_dest_from_rule = True`; rule ship DC: sumber = lane | `demo/stock_wms_demo.xml` + migrasi |
+| Bin outlet (demo) | `RAK-D-01..02` (Dry), `RAK-C-01` (Chiller), `RAK-F-01` (Freezer; SMD05 tidak). Rule outlet Dry/Chiller/Freezer → `closest_location` + fallback seq 20 ke zona; Fresh tanpa bin (Q-SM56) | `demo/stock_wms_demo.xml`, `demo/stock_location_demo.xml` + migrasi |
+
+Catatan perilaku CE 19 [V source 23 Nov 2026]:
+- Kandidat bin diurutkan `complete_name, id`, jadi nama bin = urutan isi dan urutan jalan pick.
+- Rule kategori persis menang atas rule kategori induk, tanpa melihat sequence.
+- Tanpa `location_dest_from_rule`, tujuan move pick diambil dari picking type (Output), bukan dari rule.
+- CE menulis ulang rule resupply bila DC beralih ke/dari `delivery_steps = ship_only`. Setelah itu lane harus diisi
+  ulang. Perpindahan `pick_ship` ↔ `pick_pack_ship` tidak menyentuhnya.
+
+**Fase 1 tanpa kode:** supervisor mengonfirmasi wave draft per zona pada jam cut-off (menu Inventory → Wave Transfers).
+
+### Upgrade 19.0.3.x → 19.0.4.0.0
+
+Record ber-xmlid baru (category, zona, putaway, bin, lane) dibuat otomatis. `migrations/19.0.4.0.0/post-migrate.py`
+(idempoten, ORM saja):
+- picking type Pick DC: konfigurasi wave hanya bila `auto_batch` masih False;
+- DB demo: rule resupply yang masih bertujuan/bersumber Output → lane; rule putaway outlet lama (seq 10, `no`) →
+  `closest_location` + bin outlet, dan fallback seq 20 dibuat bila belum ada.
+- Stok lama di `SMDDC/Stock` **tidak dipindah**. Buat transfer internal Stock → Stock agar putaway menaruhnya ke bin,
+  atau seed ulang dengan quant di bin.
+
+### Test G64
+
+`tests/test_g64_wms_config.py` (`post_install`, `-at_install`, `efn`). Test putaway membuat bin uji sendiri bila demo
+tidak dimuat. Dua test lama berubah karena perilaku yang memang berubah:
+- `test_demo_putaway_by_category`: Dry/Chiller/Freezer outlet → bin `RAK-*`;
+- `test_demo_resupply_chain_two_steps`: pick → `STG-SMD01`, ship dari `STG-SMD01`, storage outlet → `RAK-D-01`.
+
 ## Checklist operasional (DB nyata, bukan demo)
 
 1. Gudang outlet baru (UI): isi **Resupply From** = DC dan **Incoming Shipments = Receive and Store (2 steps)**
@@ -250,6 +296,10 @@ widget hak akses Odoo 19 menghapus grup kedua di privilege yang sama.
 | **Q-SM29 / Q-SM4** | pemetaan persona (kepala toko per outlet, buyer, markdown manager) dan persona Insight per jabatan |
 | **Q-G47-1** | siapa pengelola definisi KPI Insight (`kpi_admin`) dan SoD terhadap kepala toko/DC |
 | Q-G47-2 | *diputuskan 21 Nov 2026*: outlet penerimaan dua langkah |
+| **Q-SM48** | layout fisik DC (lorong/bay/level per zona, arah jalan); meat/fish di Chiller atau Fresh berpendingin |
+| **Q-SM49** | kebijakan bin (`same` vs `mixed`) dan berat maksimum per bin |
+| **Q-SM52 / Q-SM53** | batas baris per wave; short pick jadi backorder atau dibatalkan |
+| **Q-SM56** | bin backroom outlet: zona mana, berapa bin |
 
 ## Apa yang belum
 
@@ -258,7 +308,12 @@ widget hak akses Odoo 19 menghapus grup kedua di privilege yang sama.
   berubah, install gagal.
 - Kapasitas rak per produk dan syarat capability produk: seed G48.
 - Jadwal supplier (`efn.supplier.schedule`) dan supplierinfo DC: butuh supplier dan produk, jadi masuk seed G48.
-- Zona DC dan langkah QC DC (`three_steps`): Q-SM2.
+- Langkah QC DC (`three_steps`): Q-SM50. Layout bin DC nyata: Q-SM48 (import CSV, runbook menyusul).
+- G64: belum dijalankan. Yang belum terverifikasi runtime: tujuan move pick = lane lewat `location_dest_from_rule`
+  (W-04; fallback hook `efn_wms` bila gagal), wave draft terbentuk saat reservasi dari bin, perilaku `forecast_weight`
+  pada cek kapasitas, `<function>` rute resupply saat install demo, dan migrasi pada DB demo berisi transaksi.
+- G64: rule putaway per produk untuk Impor Premium dingin/beku (W-18) dan `product.weight` diisi seed G48; tanpa berat,
+  cek `max_weight` tidak bermakna.
 - G47: belum dijalankan. Yang belum terverifikasi:
   - rantai dua langkah runtime: receipt mendarat di Input dengan `location_final_id` Stock, push storage dibuat setelah
     receipt, dan putaway di langkah storage;

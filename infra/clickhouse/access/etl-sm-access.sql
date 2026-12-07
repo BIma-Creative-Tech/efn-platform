@@ -18,5 +18,12 @@ GRANT SELECT, INSERT ON efn_dwh.agg_sm_expiry_daily TO etl_writer;
 GRANT SELECT, INSERT ON efn_dwh.fact_campaign_result TO etl_writer;
 GRANT SELECT, INSERT ON efn_dwh.fact_sm_segment_run TO etl_writer;
 GRANT SELECT ON efn_dwh.v_sm_unit_cost TO etl_writer;
+-- G64 (docs/04 §28.17.2, init/21-g64-wms.sql): mart gudang (job sm_wms_dims / sm_wms_picking). SELECT untuk deteksi
+-- perubahan (baris identik tidak ditulis ulang; nisan untuk kunci yang hilang).
+GRANT SELECT, INSERT ON efn_dwh.dim_sm_location TO etl_writer;
+GRANT SELECT, INSERT ON efn_dwh.dim_sm_storage_category TO etl_writer;
+GRANT SELECT, INSERT ON efn_dwh.dim_sm_storage_capacity TO etl_writer;
+GRANT SELECT, INSERT ON efn_dwh.dim_sm_product_weight TO etl_writer;
+GRANT SELECT, INSERT ON efn_dwh.fact_sm_wms_picking TO etl_writer;
 -- Defensif (idempoten): log bias append-only tidak boleh diubah/dihapus lewat kredensial ETL.
 REVOKE ALTER DELETE, ALTER UPDATE, TRUNCATE, DROP TABLE, OPTIMIZE ON efn_dwh.fact_replenishment_bias FROM etl_writer;

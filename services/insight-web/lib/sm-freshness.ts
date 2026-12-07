@@ -22,6 +22,8 @@ export const MARTS = {
   priceHunter: 'price_hunter',
   visitor: 'visitor',
   campaign: 'campaign',
+  wmsPicking: 'wms_picking',
+  bin: 'bin',
 } as const;
 
 export const MART_LABEL: Readonly<Record<string, string>> = {
@@ -37,6 +39,8 @@ export const MART_LABEL: Readonly<Record<string, string>> = {
   price_hunter: 'Harga pasar',
   visitor: 'Perilaku pengunjung',
   campaign: 'Kampanye',
+  wms_picking: 'Gelombang ambil',
+  bin: 'Isi rak',
 };
 
 export interface FreshResult {

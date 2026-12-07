@@ -328,6 +328,45 @@ class TestEfnAssortment(TransactionCase):
         picking.action_confirm()
         self.assertNotEqual(picking.state, "draft")
 
+    def test_w12_outlet_to_outlet_one_step_checked(self):
+        """W-12 (G64): transfer satu langkah outlet -> outlet di PT ber-DC dicek terhadap assortment outlet tujuan;
+        alkohol ke outlet tanpa izin tetap terblokir walau ada override Assortment Manager."""
+        source = self.env["stock.warehouse"].create(
+            {"name": "Outlet sumber uji", "code": "AOS1", "company_id": self.company.id}
+        )
+        self.env["stock.quant"]._update_available_quantity(self.p_alcohol, source.lot_stock_id, 5)
+        bad = self._manual_picking(source.int_type_id, source.lot_stock_id, self.outlet.lot_stock_id, self.p_alcohol)
+        with self.assertRaisesRegex(UserError, "efn_assortment:blocked") as ctx:
+            bad.action_confirm()
+        self.assertIn("alcohol_license", str(ctx.exception))
+        self.assertIn("AOT1", str(ctx.exception))
+        with self.assertRaisesRegex(UserError, "nothing_to_override"):
+            self.env["efn.assortment.override.wizard"].with_user(self.manager).create(
+                {"picking_id": bad.id, "reason": "Persetujuan category manager no. 14/2026"}
+            ).action_confirm()
+        self.assertFalse(self.env["efn.assortment.override"].search([("picking_id", "=", bad.id)]))
+        with self.assertRaisesRegex(UserError, "alcohol_license"):
+            bad.action_confirm()
+        self.assertEqual(bad.state, "draft")
+        # Produk yang lolos assortment tujuan tidak terpengaruh.
+        ok = self._manual_picking(source.int_type_id, source.lot_stock_id, self.outlet.lot_stock_id, self.p_ok)
+        ok.action_confirm()
+        self.assertNotEqual(ok.state, "draft")
+        # Arah outlet -> DC (retur) tidak dinilai.
+        back = self._manual_picking(source.int_type_id, source.lot_stock_id, self.dc.lot_stock_id, self.p_alcohol)
+        back.action_confirm()
+        self.assertNotEqual(back.state, "draft")
+
+    def test_w12_outlet_to_outlet_ignored_without_dc_in_company(self):
+        """PT tanpa gudang DC (F&B/CK) tidak terpengaruh W-12."""
+        self.dc.efn_is_dc = False
+        source = self.env["stock.warehouse"].create(
+            {"name": "Outlet sumber uji 2", "code": "AOS2", "company_id": self.company.id}
+        )
+        picking = self._manual_picking(source.int_type_id, source.lot_stock_id, self.outlet.lot_stock_id, self.p_denied)
+        picking.action_confirm()
+        self.assertNotEqual(picking.state, "draft")
+
     def test_qa1_post_init_hook_marks_smd_dc(self):
         from odoo.addons.efn_assortment import post_init_hook
 

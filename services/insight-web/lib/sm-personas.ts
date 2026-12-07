@@ -67,13 +67,24 @@ export interface SmSessionLike {
  * ada di `roles`. Q-INS-S9 (exec membuka halaman persona lain): default TIDAK.
  */
 export function smRouteDenial(pathname: string, session: SmSessionLike, smEnabled: boolean): SmDenial | null {
-  const persona = personaOfPath(pathname);
-  if (persona === null) return null;
+  const warehouse = isWarehousePath(pathname);
+  const persona = warehouse ? null : personaOfPath(pathname);
+  if (persona === null && !warehouse) return null;
   if (!smEnabled) return 'sm-belum-aktif';
   if (session.v < 2) return 'buka-ulang';
   if (smCodesOf(session.codes).length === 0) return 'tidak-berwenang';
-  return session.roles.includes(persona) ? null : 'tidak-berwenang';
+  // Gudang (docs/04 §28.17.2): persona dc ATAU exec; admin lolos karena membawa semua persona.
+  if (warehouse) return WAREHOUSE_PERSONAS.some((p) => session.roles.includes(p)) ? null : 'tidak-berwenang';
+  return session.roles.includes(persona as Persona) ? null : 'tidak-berwenang';
 }
+
+/**
+ * Halaman Gudang (G64, docs/04 §28.17.2): bukan persona sendiri, dibuka persona dc atau exec. Sengaja TIDAK masuk
+ * PERSONA_ROUTES (Record<Persona, string> menentukan beranda, urutan sidebar, dan chip peran).
+ */
+export const WAREHOUSE_ROUTE = '/warehouse';
+export const WAREHOUSE_PERSONAS: readonly Persona[] = ['dc', 'exec'];
+export const isWarehousePath = (pathname: string): boolean => pathname === WAREHOUSE_ROUTE || pathname.startsWith(`${WAREHOUSE_ROUTE}/`);
 
 export const hasEsbAccess = (s: { codes: readonly string[] }): boolean => esbCodesOf(s.codes).length > 0;
 export const hasSmAccess = (s: { codes: readonly string[]; roles: readonly string[] }): boolean =>
@@ -175,9 +186,15 @@ export function navGroups(
 
   // Menu persona SM hanya untuk sesi yang punya kode SM (G52: sesi F&B berpersona tidak mendapat menu supermarket).
   const have = new Set(smCodesOf(s.codes).length > 0 ? sessionPersonas(s.roles) : []);
-  const smItems: NavItem[] = smEnabled
-    ? SM_ORDER.filter((p) => have.has(p)).map((p) => ({ href: PERSONA_ROUTES[p], label: NAV_LABEL[p].label, icon: NAV_LABEL[p].icon }))
-    : [];
+  const smItems: NavItem[] = [];
+  if (smEnabled) {
+    // "Gudang" (§28.17.2) menempati slot tepat setelah DC; tampil bagi sesi ber-dc atau exec (admin membawa keduanya).
+    const showWarehouse = WAREHOUSE_PERSONAS.some((p) => have.has(p));
+    for (const p of SM_ORDER) {
+      if (have.has(p)) smItems.push({ href: PERSONA_ROUTES[p], label: NAV_LABEL[p].label, icon: NAV_LABEL[p].icon });
+      if (p === 'dc' && showWarehouse) smItems.push({ href: WAREHOUSE_ROUTE, label: 'Gudang', icon: 'warehouse' });
+    }
+  }
   if (smd) smItems.push(...[NAV.sales, NAV.payments, NAV.forecast].map((i): NavItem => ({ ...i, scope: 'smd' })));
   if (smItems.length > 0) groups.push({ id: 'sm', title: 'Supermarket', items: smItems });
   // G66 (§30.12): grup "Produksi" hanya untuk sesi berperan PP dan bila INSIGHT_PRODPLAN_ENABLED aktif.

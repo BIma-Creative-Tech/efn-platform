@@ -4,6 +4,8 @@
 
 > **Pembaruan 25 Nov 2026 (Gelombang 69).** **ADR-040 §6c (amandemen, tetap Proposed):** data struk **ESB OMS** (jam, kanal, pax, promo, pembayaran) untuk Paris Baguette ditarik baca-saja lewat endpoint POST ber-allowlist persis; klien ESB Core tetap GET-only. Member & kartu dibuang. Mati default (`ESB_OMS_ENABLED=false`); production menunggu Q-ESB1 dan izin beban intraday (Q-OMS2). Kontrak `docs/04` §33. Jumlah ADR tidak berubah.
 
+> **Pembaruan 23 Nov 2026 (Gelombang 64, ADR-052).** **ADR-052 (Proposed):** keputusan pemilik proyek 23 Nov 2026 untuk tiga hal. (1) **WMS supermarket SMD**: satu DC `SMDDC` dengan zona + bin, penempatan otomatis lewat storage category, wave per jadwal kirim + zona dengan `stock_picking_batch` CE, restriksi produk lewat `efn_assortment`, dan aplikasi pindai kustom `efn_wms_scan` (UX referensi "Levi's", tanpa menyalin kode). Detail menyusul dari fit-gap `docs/fit-gap/G64_SMD_WMS.md`. (2) **Halaman Gudang di Insight** (`/warehouse`, persona DC, Direksi, admin), agregat per wave × zona × hari **tanpa data per karyawan**. (3) **"Insight Admin — akses penuh"**: semua brand, semua toko/DC SMD, semua halaman, dan data biaya, untuk akun yang ditunjuk manual dan diaudit, dengan saklar darurat `INSIGHT_ADMIN_ENABLED` (default mati). Database analitik tidak berubah untuk admin; biaya ±2,5–4,5 hari-engineer. Kontrak `docs/04` §28.17 (L-292..L-306); pertanyaan klien **Q-INS-A1..Q-INS-A6**; usulan risiko **R-S27**. Total kini **52 ADR**.
+
 > **Pembaruan 18 Nov 2026 (Gelombang 43 fase 2).** **ADR-042 diterima user (Accepted) dengan amendemen:** histori penjualan 24 bulan juga bisa dilihat di Odoo (ringkasan harian per outlet × menu dan rincian per baris struk) sebagai **arsip baca-saja**, bukan transaksi; pilot migrasi = **Paris Baguette**; brand supermarket di luar G43. Database Odoo bertambah ±2–2,7 GB untuk PB (perkiraan, diukur ulang saat uji coba PB). ADR-040 dipersempit mengikuti ADR-042. Total tetap **43 ADR**.
 
 > **Pembaruan 18 Nov 2026 (Gelombang 43, ADR-042).** **ADR-042 (Proposed, butuh persetujuan user sebelum fase 2):** data induk dan saldo awal dipindah dari ESB ke Odoo dengan skrip yang bisa diulang dan diuji tanpa menyimpan; histori 24 bulan **tidak** dijadikan transaksi Odoo (tetap lengkap di gudang data/Insight), Odoo hanya menyimpan ringkasan harian aliran produk untuk forecast stok. Im Donut & Curry Up menjadi PT ke-8/9 (placeholder, Q-ESB5). Pertanyaan baru Q-ESB10..Q-ESB24 (`docs/04` §27.12). Total kini **43 ADR**.
@@ -111,6 +113,8 @@ Sumber: `docs/01_REVIEW_RISK_GAP_ANALYSIS.md` (D-xx, R-xxx, Q-xx). Template: `AD
 | [050](ADR-050-login-gateway.md) | Halaman masuk staf `login-gateway` (Next.js, pola EAL): pilih tujuan ERP/Insight lalu redirect ke formulir Odoo; tidak memegang password, tujuan dari allowlist | Permintaan 23 Nov 2026 | Diputuskan pemilik proyek 23 Nov 2026; rincian Proposed sampai review security G62 | Pemilik proyek; Security | R-S01, R-S15 |
 | [051](ADR-051-production-planning-esb.md) | Production planning CK di atas ESB: service `prodplan` (PostgreSQL sendiri, GET + allowlist POST/DELETE transfer & produksi, outbox + marker), Insight `/produksi` lewat mTLS + asersi `ppa1`; produksi ESB langsung Authorized → gerbang SoD di aplikasi; esb-extract tetap GET-only | Permintaan 24 Nov 2026 (G66) | Proposed — `PRODPLAN_ENABLED=false`, tulis production terkunci kode; **amandemen A1 25 Nov 2026**: Q-PP2 diterima, login per pengguna ESB (token pengguna, akun service dihapus, shadow user Odoo diarsipkan), tulis production menunggu akun ESB perorangan non-admin + PR terpisah | Pemilik proyek; IT klien; Finance; Security; DPO | R-S17, R-S23, R-O15, R-T23, usulan R-S24, R-S25, R-S26, R-O16, R-T24 |
 
+| [052](ADR-052-smd-wms-dan-insight-admin.md) | WMS SMD (DC `SMDDC` zona + bin, putaway storage category, wave per jadwal kirim + zona `stock_picking_batch` CE, restriksi `efn_assortment`, scan app `efn_wms_scan`; detail dari fit-gap G64) + mart gudang Insight agregat wave × zona × hari tanpa data per orang (`ETL_ENABLE_SM_WMS=false`, halaman `/warehouse`, policy SM 35) + grup `efn_insight.group_insight_admin` "Insight Admin — akses penuh" (base role `admin` di `eit3` + persona eksplisit, T5'/T9, tanpa perubahan ClickHouse, sensitif + critical grant, kill switch dua sisi `INSIGHT_ADMIN_ENABLED`) | Permintaan 23 Nov 2026 | Arah diputuskan pemilik proyek 23 Nov 2026; rincian Proposed sampai fit-gap G64 + review security G64; admin production menunggu Q-INS-A1/A2/A5 | Pemilik proyek; Ops DC SMD; Security; Legal/DPO | usulan R-S27, R-S22, R-S18, R-L01, R-T22 |
+
 Catatan pemetaan: D-09 dipetakan ke ADR-001 (sudah ada) sehingga ADR-009 dipakai untuk D-08. D-10 dibahas di ADR-010 dan juga disinggung ADR-001.
 
 ## Urutan tanda tangan yang tersisa (per 10 Okt 2026 — menggantikan versi 6 Okt)
@@ -171,6 +175,23 @@ Sumber: `docs/reviews/SECURITY_REVIEW_2026-10-09-r8.md` §"Rekomendasi go/no-go"
 | K-8 | **Dokumen**: inventaris PDP v5 memuat tiket KDS; keputusan Q-19 (stasiun, target menit, retensi) dan Q-24 (perangkat/printer) dicatat | architect + **Ops F&B** | Inventaris **v5 selesai** (9 Okt). Q-19 / Q-24 **belum** (default PLACEHOLDER) | **Ya — P-13, P-18** |
 
 Kondisi berhenti (NO-GO / kembali ke printer saja): layar menampilkan data pelanggan, perangkat dapat membuka stasiun/PT lain, atau log `EFN_KDS_TICKET_FAILED` berulang → ubah mode stasiun ke `printer` (perilaku CE standar); POS tetap jalan.
+
+## Keputusan pemilik proyek 23 Nov 2026 (Gelombang 64 — WMS SMD, gudang Insight, Insight Admin)
+
+Sumber: permintaan pemilik proyek 23 Nov 2026 lewat efn-lead. Rincian teknis di ADR-052 dan `docs/04` §28.17. Status ADR
+tetap **Proposed** (arah diputuskan; rincian menunggu fit-gap G64 dan review security G64).
+
+| # | Keputusan | Isi | Dampak / konsekuensi | Ditinjau ulang bila | Status ADR |
+|---|---|---|---|---|---|
+| PP-G64-1 | **WMS kuat untuk SMD** | Satu DC `SMDDC` zona + bin (L-292); putaway otomatis via storage category CE (L-293); wave per jadwal kirim + zona dengan `stock_picking_batch` CE (L-294); restriksi produk = `efn_assortment` (L-295); aplikasi pindai kustom `efn_wms_scan`, UX referensi "Levi's" tanpa menyalin kode (L-296) | Modul CE `stock_picking_batch` ikut terpasang di DB SMD; biaya menyusul dari fit-gap | Fit-gap G64 selesai | ADR-052 Proposed |
+| PP-G64-2 | **Dashboard gudang di Insight** | `fact_sm_wms_picking` agregat wave × zona × hari, **tanpa data per orang**; isi bin dari `fact_stock_snapshot`; halaman `/warehouse` untuk DC, Direksi, admin; `ETL_ENABLE_SM_WMS=false` default (L-297..L-299) | Policy SM 33 → 35; produktivitas per picker tidak tersedia (disengaja, UU PDP) | Klien meminta metrik per orang (butuh DPIA) | ADR-052 Proposed |
+| PP-G64-3 | **Insight Admin — akses penuh** | Grup `efn_insight.group_insight_admin`: semua kode F&B, semua PT SMD + semua warehouse + warehouse 0, semua halaman, data biaya; sensitif (manual, tidak sinkron jabatan), critical grant; base role `admin` di token `eit3`; kill switch `INSIGHT_ADMIN_ENABLED` (L-300..L-306) | ±2,5–4,5 hari-engineer; tanpa perubahan ClickHouse; penetapan ke akun pemilik proyek di runtime efn-prod (tanpa username di repo) | Q-INS-A1..A6 dijawab; 2FA efn-prod menyala; persona per PT (Q-INS-F1) | ADR-052 Proposed |
+| PP-G64-4 | **Admin Insight di efn-prod gladi tanpa 2FA (23 Nov 2026)** | Pemilik proyek meminta akses penuh Insight untuk akunnya sendiri dan deploy G64 ke efn-prod; `INSIGHT_ADMIN_ENABLED=true` + `ETL_ENABLE_SM_WMS=true` hanya di efn-prod (gladi lokal). 2FA efn-prod masih mati (SMTP belum ada) sehingga SEC-G64-01 diterima sementara **khusus efn-prod** | Risiko akun admin diambil alih di laptop gladi (R-S27); production tetap OFF lewat `EFN_GATED_FEATURES` | SMTP siap → 2FA efn-prod dinyalakan; production menunggu Q-INS-A1/A2/A5 + SEC-G64-01 ditutup | ADR-052 Proposed |
+
+**Masih terbuka (default diterapkan):** Q-INS-A1 siapa menetapkan admin & maks pemegang (default admin user, maks 2) ·
+Q-INS-A2 admin di production (default OFF) · Q-INS-A3 admin melihat agregat marketing SM (default ya) · Q-INS-A4 review
+bulanan · Q-INS-A5 2FA wajib (default wajib di production setelah 2FA efn-prod menyala) · Q-INS-A6 sesi admin 2 jam.
+Q-SM48..Q-SM60 di fit-gap WMS.
 
 ## Keputusan pemilik proyek 10 Okt 2026 (Gelombang 17 penutup)
 

@@ -22,6 +22,9 @@ cakupan PT penuh di semua versi token, tanpa bergantung flag** (L-241; eit1/eit2
 G66 (docs/04 §30.7, ADR-051 Proposed): grup `group_prodplan_planner`/`group_prodplan_warehouse` -> peran
 `pp_planner`/`pp_warehouse` di `roles` **eit3 saja** (eit1/eit2 tidak pernah memuat PP); dibuang bila T9 tidak
 terpenuhi (`apply_pp_roles`). Tanpa flag Odoo: gerbang `/produksi` = `INSIGHT_PRODPLAN_ENABLED` di insight-web.
+G64 (docs/04 §28.17.3, ADR-052 §3.3 Proposed): bila `INSIGHT_ADMIN_ENABLED` = "true" persis, user ber-grup
+`group_insight_admin`, dan versi token 3 -> `_admin_scope()` (base role `admin`, semua PT ESB + semua PT SM). Selain
+itu grup admin hanya menyumbang `group_insight_user` (implied); `admin` tidak pernah terbit di eit1/eit2.
 """
 
 import logging
@@ -44,12 +47,15 @@ _logger = logging.getLogger(__name__)
 ENABLED_ENV = "INSIGHT_ENABLED"
 SM_ENABLED_ENV = "INSIGHT_SM_ENABLED"
 FNB_ENABLED_ENV = "INSIGHT_FNB_PERSONA_ENABLED"
+# G64 (docs/04 §28.17.3 b/h): kill switch Insight Admin, string persis "true" di Odoo DAN insight-web, default mati.
+ADMIN_ENABLED_ENV = "INSIGHT_ADMIN_ENABLED"
 TOKEN_VERSION_ENV = "EFN_INSIGHT_TOKEN_VERSION"  # noqa: S105 - nama variabel env, bukan secret
 URL_ENV = "EFN_INSIGHT_URL"
 KEY_FILE_ENV = "EFN_INSIGHT_SSO_KEY_FILE"
 DEFAULT_KEY_FILE = "/run/secrets/insight_sso_key"
 GROUP_USER = "efn_insight.group_insight_user"
 GROUP_ALL_BRANDS = "efn_insight.group_insight_all_brands"
+GROUP_ADMIN = "efn_insight.group_insight_admin"
 # Dimuat template sso_post (file statis, route /efn_insight/static/...); tanpa inline script.
 SCRIPT_PATH = "/efn_insight/static/src/js/insight_autosubmit.js"
 
@@ -87,6 +93,11 @@ def _fnb_enabled():
     return os.environ.get(FNB_ENABLED_ENV) == "true"
 
 
+def _admin_enabled():
+    # docs/04 §28.17.3 c/h: string persis "true" (dua sisi); nilai lain/tidak ada = grup admin diabaikan (fail closed).
+    return os.environ.get(ADMIN_ENABLED_ENV) == "true"
+
+
 def _token_version():
     # docs/04 §28.15.4 butir 8: `1|2|3`, default 3; nilai lain -> 3. `1` = rollback eit1 (bagian SM diabaikan),
     # `2` = rollback eit2 (tanpa brs; kepala toko F&B store-only = bagian ESB kosong).
@@ -107,6 +118,12 @@ def _load_config():
     return f"{origin}/sso", origin, key
 
 
+def _all_esb_company_ids(env):
+    """Id semua company AKTIF ber-kode ESB (sudo search; dipakai `all_brands` §26.2 dan admin §28.17.3)."""
+    found = env["res.company"].sudo().search([("efn_brand_code", "in", sorted(insight_token.ESB_CODES))])
+    return sorted(found.ids)
+
+
 def _insight_scope(env, user):
     """(codes, cids, roles) bagian ESB sesuai docs/04 §26.2.
 
@@ -118,8 +135,7 @@ def _insight_scope(env, user):
     """
     companies = env["res.company"].sudo()
     if user.has_group(GROUP_ALL_BRANDS):
-        found = companies.search([("efn_brand_code", "in", sorted(insight_token.ESB_CODES))])
-        return sorted(insight_token.ESB_CODES), sorted(found.ids), ["all_brands"]
+        return sorted(insight_token.ESB_CODES), _all_esb_company_ids(env), ["all_brands"]
     env["res.users"].flush_model(["company_ids"])
     env.cr.execute("SELECT cid FROM res_company_users_rel WHERE user_id = %s", (user.id,))
     ids = sorted({row[0] for row in env.cr.fetchall()})
@@ -188,6 +204,25 @@ def _esb_scope(env, user, held, version, fnb):
     return result
 
 
+def _admin_scope(env, user, fnb, sm_enabled):
+    """docs/04 §28.17.3 c butir 0 (G64). `(esb, sm)` berbentuk sama dengan `_esb_scope` / hook SM.
+
+    Dipanggil HANYA bila syarat `A` (flag + grup + v3) terpenuhi. Persona user, outlet, kategori, dan cabang ESB
+    diabaikan. ESB: enam kode tetap + id semua company ESB aktif, `brs = []`, persona {exec, marketing, store} bila
+    `fnb`. SM (bila `sm_enabled`): hook `admin=True` (semua PT SM aktif, wids 0 + semua warehouse, kelima persona).
+    """
+    esb = {
+        "codes": sorted(insight_token.ESB_CODES),
+        "cids": _all_esb_company_ids(env),
+        "roles": [insight_token.ADMIN_ROLE],
+        "personas": sorted(insight_token.FNB_PERSONAS) if fnb else [],
+        "brs": [],
+        "no_branch": False,
+    }
+    sm = user._efn_insight_sm_scope(personas=None, admin=True) if sm_enabled else empty_sm_scope()
+    return esb, sm
+
+
 def merge_scope(esb, sm):
     """Gabung cakupan ESB `(codes, cids, roles)` + hook SM (docs/04 §28.13.3 butir 3). Fungsi murni (diuji)."""
     codes, cids, roles = esb
@@ -242,6 +277,14 @@ class EfnInsightController(http.Controller):
             return self._info("config", status=503)
         action, origin, key = config
         version = _token_version()
+        if version == 3 and _admin_enabled() and user.has_group(GROUP_ADMIN):
+            # docs/04 §28.17.3 c butir 0: syarat A -> butir 1-4 §28.15.4 dilewati. Selain itu (flag mati, v1/v2,
+            # tanpa grup) alur biasa; `admin` tidak pernah terbit di eit1/eit2 (L-305).
+            esb, sm = _admin_scope(request.env, user, _fnb_enabled(), _sm_enabled())
+            token, payload = self._token_v3(user, esb, sm, key)
+            if token is None:
+                return payload
+            return self._sso_response(user, payload, action, origin, token)
         held = user._efn_insight_personas()
         esb = _esb_scope(request.env, user, held, version, _fnb_enabled())
         if version == 1:
@@ -256,6 +299,10 @@ class EfnInsightController(http.Controller):
                 token, payload = self._token_v3(user, esb, sm, key)
         if token is None:
             return payload  # halaman info
+        return self._sso_response(user, payload, action, origin, token)
+
+    # ------------------------------------------------------------------ helper (bukan route)
+    def _sso_response(self, user, payload, action, origin, token):
         self._audit(user.id, payload)
         response = request.render("efn_insight.sso_post", {"action": action, "token": token})
         self._secure_headers(
@@ -266,7 +313,6 @@ class EfnInsightController(http.Controller):
         )
         return response
 
-    # ------------------------------------------------------------------ helper (bukan route)
     def _token_v1(self, user, esb, key):
         """Jalur rollback eit1 (docs/04 §26.3 persis; bagian SM diabaikan). (token, payload) atau (None, info)."""
         codes, cids, roles = esb["codes"], esb["cids"], esb["roles"]

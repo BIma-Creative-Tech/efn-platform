@@ -32,6 +32,7 @@ export function SmFilterForm({
   categories,
   show,
   adjusted,
+  whNoun = 'outlet',
 }: {
   path: string;
   filters: SmFilters;
@@ -40,6 +41,8 @@ export function SmFilterForm({
   categories: { id: number; name: string }[];
   show: SmFilterShow;
   adjusted: boolean;
+  /** Kata benda untuk filter warehouse ('outlet' bawaan; halaman Gudang memakai 'gudang'). */
+  whNoun?: string;
 }): React.ReactNode {
   const router = useRouter();
   const pathname = usePathname();
@@ -108,8 +111,8 @@ export function SmFilterForm({
           ) : null}
           {showOutlets ? (
             <MultiSelect
-              label="Outlet"
-              summaryNoun="outlet"
+              label={whNoun.charAt(0).toUpperCase() + whNoun.slice(1)}
+              summaryNoun={whNoun}
               options={outlets.map((o) => ({ value: String(o.id), label: o.name }))}
               selected={wh}
               onChange={(v) => {
@@ -142,7 +145,7 @@ export function SmFilterForm({
         </div>
         <p className="muted small fb-summary">
           {show.period ? <>Periode: {fmtRange(filters.from, filters.to)}. </> : null}
-          {showOutlets ? <>{filters.wh.length === 0 ? 'Semua outlet' : `${filters.wh.length} outlet: ${filters.wh.map((id) => nameOf(outlets, String(id))).join(', ')}`}. </> : null}
+          {showOutlets ? <>{filters.wh.length === 0 ? `Semua ${whNoun}` : `${filters.wh.length} ${whNoun}: ${filters.wh.map((id) => nameOf(outlets, String(id))).join(', ')}`}. </> : null}
           {showCategory ? <>{filters.cat.length === 0 ? 'Semua kategori' : `${filters.cat.length} kategori`}{filters.catDefaulted ? ' (bawaan sesi)' : ''}.</> : null}
         </p>
       </div>

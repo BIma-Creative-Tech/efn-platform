@@ -11,9 +11,13 @@
     # INSIGHT_FNB_PERSONA_ENABLED; info no_branch. Upgrade wajib `-u efn_insight,efn_insight_sm` satu perintah.
     # 19.0.3.1.0 (G66, docs/04 §30.7, ADR-051 Proposed): grup group_prodplan_planner/_warehouse -> peran
     # pp_planner/pp_warehouse di roles eit3 (bukan persona) + aturan T9; tanpa format token baru.
+    # 19.0.3.2.0 (G64, docs/04 §28.17.3, ADR-052 §3.3 Proposed): grup group_insight_admin + privilege; base role
+    # `admin` di eit3 (ROLES_V3, T5', T9a-c) hanya bila INSIGHT_ADMIN_ENABLED = "true" persis; hook SM admin=True.
+    # Tanpa migrasi data. Upgrade `-u efn_insight,efn_insight_sm,efn_role,efn_audit`.
+    # 19.0.3.3.0 (efn-prod lokal 4 Des): gabungan G64 (admin) + G70 (OK); keduanya semula 19.0.3.2.0.
     # 19.0.3.2.0 (G70, K-G70-1): kode PT OK + akun ESB `ok` (ESB_CODES/ESB_BRANDS/BRAND_COMPANY_CODES/_BRS_RE,
     # Selection esb_brand); MAX_CODES_V2 7 -> 12 (identik insight-web claims.ts). Tanpa migrasi data.
-    "version": "19.0.3.2.0",
+    "version": "19.0.3.3.0",
     "category": "EFN",
     "author": "Era Food and Nourishment",
     # LGPL-3. Tanpa dependency modul pihak ketiga (ADR-031). `web` ikut lewat efn_core -> base_setup.

@@ -1474,3 +1474,17 @@ Semua view belum dibaca terhadap data nyata (arti `subtotal` vs `discount_total`
 2. `view v_esb_oms_anom_bill_seq_gap` memakai `range(...)` hingga 100000 elemen per grup: beban memori pada cabang-hari dengan gap besar belum diukur.
 3. `anom_summary_gap.diff` dihitung di loader (bills_oms - bills_summary) bukan dari kolom `diff_*` view; konsisten selama definisi sama.
 4. UAT G70 (Given/When/Then) belum ditulis oleh saya; tidak diminta pada pass ini.
+
+# QA G64 — WMS SMD, Insight Gudang, Insight Admin (23 Nov 2026)
+
+Laporan lengkap + UAT: `docs/qa/G64_QA.md`. **Tidak ada yang dijalankan** (tanpa shell); semua dari membaca kode dan kontrak.
+
+**Temuan.** Tidak ada Tinggi. Sedang: S1 `waveOnTime` menghitung wave yang belum selesai sebagai tepat waktu (diperbaiki); S2 `ETL_ENABLE_SM_WMS` tanpa `ETL_ENABLE_SM` mematikan seluruh ETL dan tidak dicerminkan validator deploy, serta `ETL_ENABLE_SM` tidak ada di jalur rilis (validator diperbaiki; jalur rilis dilaporkan). Rendah: R1 kode `admin_disabled` vs kontrak `bad_claims` (hanya log), R2 baris mart wave hantu bila semua picking dikeluarkan dari wave, R3 `efn.wms.reason` global bisa diubah PT mana pun, R4 heading §28.17 masih "belum dibangun", R5 zona bin basi bila induk lokasi dipindah, R6 hanya satu tour scan.
+
+**Perbaikan.** `services/insight-web/lib/sm-wms.ts` (`waveOnTime`), `scripts/lib/deploy-validate.sh` (prasyarat `ETL_ENABLE_SM_WMS`).
+
+**Test ditambah (belum dijalankan).** `services/insight-web/tests/sm-wms.test.ts` (baru); `services/etl/tests/test_sm_wms.py` +2 (batas on_time inklusif, zona wave dengan picking belum selesai); `efn_wms/tests/test_wave.py` +1 (cut-off Asia/Makassar, batas inklusif cron); `efn_expiry_monitor/tests/test_dc_reservation.py` +2 (lot tepat di ambang W-14, ambang menurut zona waktu).
+
+**Kontrak yang cocok.** Kolom ETL ↔ DDL ↔ view `efn_insight` ↔ kueri insight-web; daftar persona Odoo/policy/web; nama flag di compose, `deploy.sh`, `deploy-validate.sh`, `ci.yml`; versi manifest; set `SENSITIVE`/`CRITICAL` grup admin.
+
+**Sisa risiko.** Scan app belum diuji di perangkat; perilaku putaway/kapasitas runtime Odoo 19 nyata; xmlid action batch untuk tautan Insight belum terverifikasi; Insight Admin production tetap terkunci (Q-INS-A2/A5).

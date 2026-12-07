@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kebijakan + alasan aplikasi scan (docs/design/efn-wms-scan.md §6, fit-gap G64 §6/§11). noupdate: ubahan admin
+     tidak ditimpa upgrade. Nilai default = keputusan placeholder sampai klien menjawab:
+     backorder (Q-SM53), ganti lot FEFO tidak boleh (W-14), toleransi terima lebih 0 %, blind count (Q-SM57).
+     Label alasan disesuaikan setelah referensi Levi's (Q-SM58). -->
+<odoo noupdate="1">
+    <record id="param_backorder_default" model="ir.config_parameter">
+        <field name="key">efn_wms.backorder_default</field>
+        <field name="value">backorder</field>
+    </record>
+    <record id="param_lot_change_allowed" model="ir.config_parameter">
+        <field name="key">efn_wms.lot_change_allowed</field>
+        <field name="value">false</field>
+    </record>
+    <record id="param_over_receipt_tolerance_pct" model="ir.config_parameter">
+        <field name="key">efn_wms.over_receipt_tolerance_pct</field>
+        <field name="value">0</field>
+    </record>
+    <record id="param_blind_count" model="ir.config_parameter">
+        <field name="key">efn_wms.blind_count</field>
+        <field name="value">true</field>
+    </record>
+
+    <!-- Putaway: bin berbeda dari saran -->
+    <record id="reason_putaway_full" model="efn.wms.reason">
+        <field name="kind">putaway</field><field name="code">suggested_full</field>
+        <field name="name">Bin saran penuh</field><field name="sequence">10</field>
+    </record>
+    <record id="reason_putaway_damaged" model="efn.wms.reason">
+        <field name="kind">putaway</field><field name="code">rack_damaged</field>
+        <field name="name">Rak rusak</field><field name="sequence">20</field>
+    </record>
+    <record id="reason_putaway_closer" model="efn.wms.reason">
+        <field name="kind">putaway</field><field name="code">closer</field>
+        <field name="name">Lebih dekat</field><field name="sequence">30</field>
+    </record>
+    <record id="reason_putaway_other" model="efn.wms.reason">
+        <field name="kind">putaway</field><field name="code">other</field>
+        <field name="name">Lainnya</field><field name="needs_note" eval="True"/><field name="sequence">90</field>
+    </record>
+
+    <!-- Short pick -->
+    <record id="reason_short_no_stock" model="efn.wms.reason">
+        <field name="kind">short_pick</field><field name="code">no_stock</field>
+        <field name="name">Stok tidak ada</field><field name="sequence">10</field>
+    </record>
+    <record id="reason_short_damaged" model="efn.wms.reason">
+        <field name="kind">short_pick</field><field name="code">damaged</field>
+        <field name="name">Rusak</field><field name="sequence">20</field>
+    </record>
+    <record id="reason_short_expired" model="efn.wms.reason">
+        <field name="kind">short_pick</field><field name="code">expired</field>
+        <field name="name">Kedaluwarsa</field><field name="sequence">30</field>
+    </record>
+    <record id="reason_short_not_found" model="efn.wms.reason">
+        <field name="kind">short_pick</field><field name="code">not_found</field>
+        <field name="name">Tidak ketemu</field><field name="sequence">40</field>
+    </record>
+    <record id="reason_short_other" model="efn.wms.reason">
+        <field name="kind">short_pick</field><field name="code">other</field>
+        <field name="name">Lainnya</field><field name="needs_note" eval="True"/><field name="sequence">90</field>
+    </record>
+
+    <!-- Lewati langkah pick -->
+    <record id="reason_skip_blocked" model="efn.wms.reason">
+        <field name="kind">skip</field><field name="code">blocked</field>
+        <field name="name">Lokasi terhalang</field><field name="sequence">10</field>
+    </record>
+    <record id="reason_skip_later" model="efn.wms.reason">
+        <field name="kind">skip</field><field name="code">later</field>
+        <field name="name">Ambil nanti</field><field name="sequence">20</field>
+    </record>
+    <record id="reason_skip_flagged" model="efn.wms.reason">
+        <field name="kind">skip</field><field name="code">flagged</field>
+        <field name="name">Tandai bermasalah (untuk supervisor)</field><field name="sequence">30</field>
+    </record>
+    <record id="reason_skip_other" model="efn.wms.reason">
+        <field name="kind">skip</field><field name="code">other</field>
+        <field name="name">Lainnya</field><field name="needs_note" eval="True"/><field name="sequence">90</field>
+    </record>
+</odoo>

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from efn_etl import sm, waste
+from efn_etl import sm, sm_wms, waste
 from efn_etl.pos import PRODUCT_COLUMNS
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -200,3 +200,75 @@ def test_etl_grants_cover_g47_tables_without_destructive_rights() -> None:
     for table in CONTRACT:
         assert f"GRANT SELECT, INSERT ON efn_dwh.{table} TO etl_writer;" in ETL_SM_ACCESS, table
     assert not re.search(r"GRANT [^;]*(ALTER|DROP|TRUNCATE|OPTIMIZE|ALL)", strip_comments(ETL_SM_ACCESS))
+
+
+# ---------------------------------------------------------------- G64 gudang (21-g64-wms.sql, docs/04 §28.17.2)
+DDL_G64 = (ROOT / "infra" / "clickhouse" / "init" / "21-g64-wms.sql").read_text(encoding="utf-8")
+
+CONTRACT_G64 = {
+    "dim_sm_location": ("ReplacingMergeTree(write_date)", "location_id", None, None),
+    "dim_sm_storage_category": ("ReplacingMergeTree(write_date)", "storage_category_id", None, None),
+    "dim_sm_storage_capacity": ("ReplacingMergeTree(synced_at)", "capacity_id", None, None),
+    "dim_sm_product_weight": ("ReplacingMergeTree(write_date)", "product_id", None, None),
+    "fact_sm_wms_picking": (
+        "ReplacingMergeTree(computed_at)",
+        "(company_id, warehouse_id, day, wave_id, picking_id, zone_location_id)",
+        "toYYYYMM(day)",
+        "day + INTERVAL 3 YEAR",
+    ),
+}
+JOB_TABLES_G64 = [
+    ("dim_sm_location", sm_wms.LOCATION_COLUMNS),
+    ("dim_sm_storage_category", sm_wms.CATEGORY_COLUMNS),
+    ("dim_sm_storage_capacity", sm_wms.CAPACITY_COLUMNS),
+    ("dim_sm_product_weight", sm_wms.WEIGHT_COLUMNS),
+    ("fact_sm_wms_picking", sm_wms.WMS_PICKING_COLUMNS),
+]
+
+
+def g64_block(table: str) -> str:
+    head = f"CREATE TABLE IF NOT EXISTS efn_dwh.{table}"
+    assert head in DDL_G64, table
+    return DDL_G64.split(head, 1)[1].split(";", 1)[0]
+
+
+def g64_columns(table: str) -> list[str]:
+    body = g64_block(table).split("ENGINE", 1)[0]
+    return [c for c in re.findall(r"^\s{4}(\w+)\s", body, re.MULTILINE) if c != "_loaded_at"]
+
+
+@pytest.mark.parametrize("table", sorted(CONTRACT_G64))
+def test_g64_engine_key_partition_ttl(table: str) -> None:
+    engine, order_by, partition, ttl = CONTRACT_G64[table]
+    block = norm(g64_block(table).split("ENGINE", 1)[1])
+    assert block.startswith(f"= {engine} "), (table, block[:60])
+    assert f"ORDER BY {order_by}" in block, table
+    assert (f"PARTITION BY {partition}" in block) if partition else ("PARTITION BY" not in block), table
+    assert (f"TTL {ttl}" in block) if ttl else ("TTL" not in block), table
+
+
+@pytest.mark.parametrize(("table", "columns"), JOB_TABLES_G64, ids=[t for t, _ in JOB_TABLES_G64])
+def test_g64_job_columns_equal_ddl(table: str, columns: tuple[str, ...]) -> None:
+    assert list(columns) == g64_columns(table), table
+
+
+def test_g64_key_columns_match_fact_order_by() -> None:
+    key = sm_wms.WMS_PICKING_COLUMNS[: sm_wms.KEY_LEN]
+    order_by = CONTRACT_G64["fact_sm_wms_picking"][1].strip("()").split(", ")
+    assert set(key) == set(order_by)
+    assert sm_wms.WMS_PICKING_COLUMNS[-1] == "computed_at"
+    existing = re.search(r"SELECT (.*?)\nFROM", sm_wms.SQL_WMS_EXISTING, re.S)
+    assert existing
+    cols = [c.strip().split(" AS ")[-1] for c in existing.group(1).replace("\n", " ").split(",")]
+    assert cols == list(sm_wms.WMS_PICKING_COLUMNS[:-1])  # semua kecuali computed_at, urutan sama
+
+
+def test_g64_tables_without_actor_columns_and_idempotent() -> None:
+    for table in CONTRACT_G64:
+        assert not set(g64_columns(table)) & {"user_id", "create_uid", "write_uid", "partner_id", "picker", "name_wave"}
+    body = strip_comments(DDL_G64)
+    assert not re.search(r"\b(DROP|TRUNCATE|INSERT|RENAME|DELETE|ALTER)\b", body)
+    assert "SELECT *" not in body and "efn_esb" not in body and "legacy" not in body
+    assert body.count("CREATE TABLE IF NOT EXISTS efn_dwh.") == len(CONTRACT_G64)
+    for table in CONTRACT_G64:
+        assert f"GRANT SELECT, INSERT ON efn_dwh.{table} TO etl_writer;" in ETL_SM_ACCESS, table

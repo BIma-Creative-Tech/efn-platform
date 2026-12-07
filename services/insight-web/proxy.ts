@@ -83,6 +83,7 @@ export function proxy(request: NextRequest): NextResponse {
       Math.floor(Date.now() / 1000),
       cfg.acceptEit1,
       cfg.acceptEit2,
+      cfg.adminEnabled,
     );
     if (auth.status === 'disabled' || auth.status === 'misconfigured') {
       return rewriteTo(request, '/belum-aktif', csp, nonce, false);

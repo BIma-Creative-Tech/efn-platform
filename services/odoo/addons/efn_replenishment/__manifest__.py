@@ -10,7 +10,8 @@
     # 19.0.1.2.0 (G45): constraint jadwal kirim tumpang-tindih per outlet; sisa umur minimum mewarisi kategori induk
     # (helper efn_expiry_monitor, bila terpasang).
     # 19.0.1.2.1 (G47, fit-gap G47 §8): satu privilege per grup (widget hak akses Odoo 19); hak efektif tetap.
-    "version": "19.0.1.2.1",
+    # 19.0.1.2.2 (G64 W-06): hook _efn_supply_moves_created(moves) setelah dokumen pasok dibuat (tanpa skema baru).
+    "version": "19.0.1.2.2",
     "category": "EFN/Inventory",
     "author": "Era Food and Nourishment",
     # LGPL-3. Tanpa dependency modul pihak ketiga (ADR-031). OCA stock_request / stock_warehouse_calendar /

@@ -8,7 +8,7 @@ G' (aturan store lintas domain L-245) sebagai `personas`.
 
 from odoo import fields, models
 
-from odoo.addons.efn_insight.lib.insight_token import ORG_PERSONAS, SM_CODES
+from odoo.addons.efn_insight.lib.insight_token import ORG_PERSONAS, PERSONAS, SM_CODES
 
 # Persona PT yang diizinkan row policy di SEMUA view yang mengizinkan store (insight-sm-policy.sh SM_POLICY_VIEWS).
 # SEC-G51-01: hanya exec; category tidak ada di v_sm_payment_daily (G51), jadi category + store tidak menerbitkan
@@ -32,10 +32,27 @@ class ResUsers(models.Model):
         help="Hanya untuk persona Insight SM: Category manager/buyer. Default filter kategori di Insight (maks 50).",
     )
 
-    def _efn_insight_sm_scope(self, personas=None):
+    def _efn_insight_sm_scope(self, personas=None, admin=False):
         """docs/04 §28.13.3 butir 2 dengan G' (§28.15.4 butir 1). Dipanggil controller hanya bila INSIGHT_SM_ENABLED =
-        "true". `personas` None = persona dari grup user (PERSONA_GROUPS efn_insight)."""
-        res = super()._efn_insight_sm_scope(personas=personas)
+        "true". `personas` None = persona dari grup user (PERSONA_GROUPS efn_insight).
+
+        `admin=True` (G64, docs/04 §28.17.3 c butir 0): `personas`, `res_company_users_rel`, outlet dan kategori user
+        diabaikan; SMC_all = semua company aktif berkode SM (sudo), wids = {0} ∪ semua warehouse aktifnya (termasuk
+        DC), persona = kelima PERSONAS, cats = []. Gerbang (flag + grup + v3) ada di controller."""
+        res = super()._efn_insight_sm_scope(personas=personas, admin=admin)
+        if admin:
+            smc_all = self.env["res.company"].sudo().search([("efn_brand_code", "in", sorted(SM_CODES))])
+            if not smc_all:
+                return res
+            wh_all = self.env["stock.warehouse"].sudo().search([("company_id", "in", smc_all.ids)])
+            return {
+                "personas": sorted(PERSONAS),
+                "codes": sorted({c.efn_brand_code for c in smc_all}),
+                "cids": sorted(smc_all.ids),
+                "wids": sorted({0} | set(wh_all.ids)),
+                "cats": [],
+                "no_outlet": False,
+            }
         held = set(self._efn_insight_personas() if personas is None else personas)
         if not held:
             return res

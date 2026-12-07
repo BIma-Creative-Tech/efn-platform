@@ -351,6 +351,7 @@ def main() -> None:
         batch_size=settings.batch_size,
         max_pages=settings.max_pages_per_run,
         stock_reconstruct_days=settings.sm_stock_reconstruct_days,
+        wms=settings.sm_wms_enabled,
     )
     if settings.sm_enabled and not settings.stock_enabled:
         log.warning("ETL_ENABLE_SM tanpa ETL_ENABLE_STOCK: sm_stock_agg tidak berjalan")

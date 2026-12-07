@@ -11,7 +11,7 @@ Pelanggaran -> ``UserError`` berisi daftar (produk, lot, sisa hari, minimum). Ov
 Manager* atau *Inventory Administrator*), alasan >= 10 karakter -> ``efn.expiry.event`` ``receipt_override``
 (teraudit) yang ditautkan ke picking. ``efn_short_life_override_id`` hanya ditulis kode server (sudo).
 
-Belum: filter reservasi di sisi DC (melewati lot yang pasti ditolak outlet, fit-gap S-10 "juga di sisi DC").
+Filter reservasi di sisi DC (melewati lot yang pasti ditolak outlet, fit-gap S-10 / G64 W-14): ``stock_move.py``.
 """
 
 from odoo import _, api, fields, models

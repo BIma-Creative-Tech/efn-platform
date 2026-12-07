@@ -116,9 +116,27 @@ class StockMove(models.Model):
         )
         return target if has_dc else Warehouse
 
+    def _efn_outlet_to_outlet_target(self):
+        """W-12 (fit-gap G64): gudang outlet tujuan bila move ini transfer SATU langkah gudang non-DC -> gudang non-DC
+        lain di PT yang sama dan PT itu punya minimal satu gudang ``efn_is_dc``; selain itu recordset kosong.
+
+        PT F&B/CK tanpa DC tidak terpengaruh (sama dengan SEC-209). Tujuan DC (retur ke DC) tidak dinilai."""
+        self.ensure_one()
+        Warehouse = self.env["stock.warehouse"]
+        source = self.location_id.warehouse_id.sudo()
+        if not source or source.efn_is_dc:
+            return Warehouse
+        target = self._efn_target_warehouse().sudo()
+        if not target or target.efn_is_dc or target == source or target.company_id != source.company_id:
+            return Warehouse
+        has_dc = Warehouse.sudo().search_count(
+            [("company_id", "=", target.company_id.id), ("efn_is_dc", "=", True)], limit=1
+        )
+        return target if has_dc else Warehouse
+
     def _efn_assortment_violations(self):
-        """[(move, outlet, kode)] untuk move dari gudang DC ke gudang lain PT yang sama, atau langkah transit -> outlet
-        di PT ber-DC (SEC-209), yang tidak lolos."""
+        """[(move, outlet, kode)] untuk move dari gudang DC ke gudang lain PT yang sama, langkah transit -> outlet
+        di PT ber-DC (SEC-209), atau transfer satu langkah outlet -> outlet di PT ber-DC (W-12), yang tidak lolos."""
         result = []
         for move in self:
             source = move.location_id.warehouse_id
@@ -127,7 +145,7 @@ class StockMove(models.Model):
                 if not target or target.company_id != source.company_id:
                     continue
             else:
-                target = move._efn_transit_leg_target()
+                target = move._efn_transit_leg_target() or move._efn_outlet_to_outlet_target()
                 if not target:
                     continue
             ok, reason = target._efn_assortment_allowed(move.product_id)

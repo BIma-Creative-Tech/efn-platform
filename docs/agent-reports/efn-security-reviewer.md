@@ -166,3 +166,7 @@ Temuan:
 
 Belum terverifikasi: `git show 9a78f4b` tidak dijalankan (tanpa shell; file dibaca dari tree worktree); test/CI tidak dijalankan;
 performa nyata view di ClickHouse 24.8; isi ekspor CSV /payments.
+
+## 23 Nov 2026 — Review G64
+
+Review G64 (`docs/reviews/SECURITY_REVIEW_2026-11-23_G64.md`): 0 Critical/High; SEC-G64-01 Medium (admin tanpa 2FA, efn-prod/production); SEC-G64-02..06 Low (SoD count, kode log admin_disabled vs bad_claims, batas pemegang admin di kode, metrik wave ↔ picker + inventaris PDP, cut-off move bisa ditulis stock_user); SEC-G64-07 Info. Merge: tidak ada blocker. Production admin: blocker SEC-G64-01 + SEC-G64-05 + Q-INS-A1/A2/A5. Runtime belum diverifikasi reviewer. (Ditempel oleh efn-lead.)

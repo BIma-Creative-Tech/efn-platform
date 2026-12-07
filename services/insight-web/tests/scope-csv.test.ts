@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { escapeCsvCell, toCsv } from '@/lib/csv';
 import { isOriginAllowed } from '@/lib/origin-guard';
-import { scopeSettings } from '@/lib/scope';
+import { scopeSettings, scopeSettingsSm } from '@/lib/scope';
 
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 
@@ -48,6 +48,42 @@ describe('scopeSettings (sig3, docs/04 §28.15.6)', () => {
     expect(() => scopeSettings([1], ["PB'; DROP"], [], 'a'.repeat(64))).toThrow();
     expect(() => scopeSettings([0], ['PB'], [], 'a'.repeat(64))).toThrow();
     expect(() => scopeSettings([1.5], ['PB'], [], 'a'.repeat(64))).toThrow();
+  });
+});
+
+// Insight Admin (docs/04 §28.17.3, ADR-052 §3.3 butir 5): ClickHouse tidak berubah; `admin` bukan persona.
+describe('scope sesi admin (tanpa perubahan ClickHouse)', () => {
+  const key = 'cd'.repeat(32);
+  const ESB6 = ['BCF', 'BCR', 'CUP', 'IMD', 'PB', 'WTZ'];
+  const admin = {
+    cids: [3, 4, 5, 6, 8, 9, 11],
+    codes: [...ESB6, 'SMD'] as ('BCF' | 'BCR' | 'CUP' | 'IMD' | 'PB' | 'WTZ' | 'SMD')[],
+    roles: ['admin', 'category', 'dc', 'exec', 'marketing', 'store'] as ('admin' | 'category' | 'dc' | 'exec' | 'marketing' | 'store')[],
+    wids: [0, 20, 21, 22, 23, 24, 25],
+    cats: [] as number[],
+  };
+
+  it('ESB: semua cids + enam kode, brs kosong (semantik all_brands)', () => {
+    const s = scopeSettings(admin.cids, ESB6, [], key);
+    expect(s.SQL_efn_cids).toBe('3,4,5,6,8,9,11');
+    expect(s.SQL_efn_codes).toBe('BCF,BCR,CUP,IMD,PB,WTZ');
+    expect(s.SQL_efn_brs).toBe('');
+    expect(s.SQL_efn_sig3).toBe(sha(`${key}|3,4,5,6,8,9,11|BCF,BCR,CUP,IMD,PB,WTZ|`));
+  });
+
+  it('SM: persona = kelima persona (admin tidak ikut), wids penuh, cats kosong, kode hanya SMD', () => {
+    const s = scopeSettingsSm(admin, key);
+    expect(s.SQL_efn_personas).toBe('category,dc,exec,marketing,store');
+    expect(s.SQL_efn_personas).not.toContain('admin');
+    expect(s.SQL_efn_wids).toBe('0,20,21,22,23,24,25');
+    expect(s.SQL_efn_codes).toBe('SMD');
+    expect(s.SQL_efn_cats).toBe('');
+    expect(s.SQL_efn_sig2).toBe(sha(`${key}|3,4,5,6,8,9,11|SMD|0,20,21,22,23,24,25|category,dc,exec,marketing,store|`));
+  });
+
+  it('admin tanpa persona/SM tidak menghasilkan setting SM (fail closed)', () => {
+    expect(() => scopeSettingsSm({ ...admin, roles: ['admin'] }, key)).toThrow();
+    expect(() => scopeSettingsSm({ ...admin, codes: ['PB'], wids: [] }, key)).toThrow();
   });
 });
 

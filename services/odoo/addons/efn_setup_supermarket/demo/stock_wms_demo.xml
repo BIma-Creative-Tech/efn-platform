@@ -1,0 +1,563 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DEMO G64 — layout fisik (fit-gap docs/fit-gap/G64_SMD_WMS.md §3, §4; W-01, W-02, W-04). Semua angka/nama bin
+     PLACEHOLDER sampai Q-SM48 (layout DC) dan Q-SM56 (bin backroom outlet). DB nyata mengisi bin lewat import CSV.
+
+     1. Bin DC (kecil, cukup untuk demo dan test): format ZONA-LORONG-BAY-LEVEL, bay dinomori searah jalur jalan,
+        sehingga urutan leksikal complete_name = urutan pick (W-07). Dry 2 lorong x 4 bay x 2 level; zona lain
+        beberapa bin. Storage category = kategori zona (data/stock_wms_data.xml). Frekuensi hitung diisi eksplisit di
+        setiap bin (warisan dari zona belum terverifikasi).
+     2. Lane staging per outlet di bawah SMDDC/Output (bukan anak Stock -> barang di lane tidak dipesan ulang).
+     3. Rute resupply outlet N (rule tanpa xmlid, dibuat stock.warehouse.create_resupply_routes [V]):
+          rule pick DC (Stock -> Output, pick_type_id DC, MTS): location_dest_id = STG-SMD0N +
+            location_dest_from_rule = True. Tanpa flag itu tujuan move diambil dari picking type (Output) [V help
+            field stock.rule.location_dest_from_rule];
+          rule ship DC (Output -> transit, out_type_id DC, MTO, location_dest_from_rule sudah True dari CE):
+            location_src_id = STG-SMD0N, agar pengadaan MTO-nya dicari di lane dan menemukan rule pick di atas.
+        CE menulis ulang rule ini bila DC beralih ke/dari delivery_steps 'ship_only' (_check_delivery_resupply [V]);
+        pick_ship <-> pick_pack_ship tidak menyentuhnya. <function> hanya saat install; DB demo lama: migrasi 19.0.4.0.0.
+     4. Bin backroom outlet (ringan, Q-SM56): RAK-D-01..02 di Zona Dry, RAK-C-01 di Chiller, RAK-F-01 di Freezer
+        (SMD05 tanpa Freezer). Zona Fresh tanpa bin. Rule putaway outlet ke Dry/Chiller/Freezer memakai
+        closest_location + storage category outlet, ditambah fallback seq 20 ke zona: demo/stock_location_demo.xml
+        (install) dan migrasi 19.0.4.0.0 (DB demo lama).
+     noupdate="1": layout boleh diubah pengguna; record ber-xmlid yang belum ada dibuat saat upgrade. -->
+<odoo noupdate="1">
+    <!-- ===================== Bin DC: DRY (2 lorong x 4 bay x 2 level) ===================== -->
+    <record id="location_smd_dc_bin_dry_a_01_01" model="stock.location">
+        <field name="name">DRY-A-01-01</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-A-01-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_a_01_02" model="stock.location">
+        <field name="name">DRY-A-01-02</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-A-01-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_a_02_01" model="stock.location">
+        <field name="name">DRY-A-02-01</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-A-02-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_a_02_02" model="stock.location">
+        <field name="name">DRY-A-02-02</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-A-02-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_a_03_01" model="stock.location">
+        <field name="name">DRY-A-03-01</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-A-03-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_a_03_02" model="stock.location">
+        <field name="name">DRY-A-03-02</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-A-03-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_a_04_01" model="stock.location">
+        <field name="name">DRY-A-04-01</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-A-04-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_a_04_02" model="stock.location">
+        <field name="name">DRY-A-04-02</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-A-04-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_b_01_01" model="stock.location">
+        <field name="name">DRY-B-01-01</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-B-01-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_b_01_02" model="stock.location">
+        <field name="name">DRY-B-01-02</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-B-01-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_b_02_01" model="stock.location">
+        <field name="name">DRY-B-02-01</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-B-02-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_b_02_02" model="stock.location">
+        <field name="name">DRY-B-02-02</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-B-02-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_b_03_01" model="stock.location">
+        <field name="name">DRY-B-03-01</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-B-03-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_b_03_02" model="stock.location">
+        <field name="name">DRY-B-03-02</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-B-03-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_b_04_01" model="stock.location">
+        <field name="name">DRY-B-04-01</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-B-04-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_dry_b_04_02" model="stock.location">
+        <field name="name">DRY-B-04-02</field>
+        <field name="location_id" ref="location_smd_dc_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY-B-04-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+
+    <!-- ===================== Bin DC: CHL (1 lorong x 2 bay x 2 level) ===================== -->
+    <record id="location_smd_dc_bin_chl_a_01_01" model="stock.location">
+        <field name="name">CHL-A-01-01</field>
+        <field name="location_id" ref="location_smd_dc_chl"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-CHL-A-01-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_chill"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+    <record id="location_smd_dc_bin_chl_a_01_02" model="stock.location">
+        <field name="name">CHL-A-01-02</field>
+        <field name="location_id" ref="location_smd_dc_chl"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-CHL-A-01-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_chill"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+    <record id="location_smd_dc_bin_chl_a_02_01" model="stock.location">
+        <field name="name">CHL-A-02-01</field>
+        <field name="location_id" ref="location_smd_dc_chl"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-CHL-A-02-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_chill"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+    <record id="location_smd_dc_bin_chl_a_02_02" model="stock.location">
+        <field name="name">CHL-A-02-02</field>
+        <field name="location_id" ref="location_smd_dc_chl"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-CHL-A-02-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_chill"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+
+    <!-- ===================== Bin DC: FRZ (1 lorong x 2 bay x 2 level) ===================== -->
+    <record id="location_smd_dc_bin_frz_a_01_01" model="stock.location">
+        <field name="name">FRZ-A-01-01</field>
+        <field name="location_id" ref="location_smd_dc_frz"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRZ-A-01-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_frozen"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_frz_a_01_02" model="stock.location">
+        <field name="name">FRZ-A-01-02</field>
+        <field name="location_id" ref="location_smd_dc_frz"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRZ-A-01-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_frozen"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_frz_a_02_01" model="stock.location">
+        <field name="name">FRZ-A-02-01</field>
+        <field name="location_id" ref="location_smd_dc_frz"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRZ-A-02-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_frozen"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_frz_a_02_02" model="stock.location">
+        <field name="name">FRZ-A-02-02</field>
+        <field name="location_id" ref="location_smd_dc_frz"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRZ-A-02-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_frozen"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+
+    <!-- ===================== Bin DC: FRS (crate lantai, tanpa level) ===================== -->
+    <record id="location_smd_dc_bin_frs_a_01" model="stock.location">
+        <field name="name">FRS-A-01</field>
+        <field name="location_id" ref="location_smd_dc_frs"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRS-A-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_fresh"/>
+        <field name="cyclic_inventory_frequency">7</field>
+    </record>
+    <record id="location_smd_dc_bin_frs_a_02" model="stock.location">
+        <field name="name">FRS-A-02</field>
+        <field name="location_id" ref="location_smd_dc_frs"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRS-A-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_fresh"/>
+        <field name="cyclic_inventory_frequency">7</field>
+    </record>
+    <record id="location_smd_dc_bin_frs_a_03" model="stock.location">
+        <field name="name">FRS-A-03</field>
+        <field name="location_id" ref="location_smd_dc_frs"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRS-A-03</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_fresh"/>
+        <field name="cyclic_inventory_frequency">7</field>
+    </record>
+    <record id="location_smd_dc_bin_frs_a_04" model="stock.location">
+        <field name="name">FRS-A-04</field>
+        <field name="location_id" ref="location_smd_dc_frs"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRS-A-04</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_fresh"/>
+        <field name="cyclic_inventory_frequency">7</field>
+    </record>
+
+    <!-- ===================== Bin DC: kandang ALC & IMP ===================== -->
+    <record id="location_smd_dc_bin_alc_a_01_01" model="stock.location">
+        <field name="name">ALC-A-01-01</field>
+        <field name="location_id" ref="location_smd_dc_alc"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-ALC-A-01-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_cage"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_alc_a_01_02" model="stock.location">
+        <field name="name">ALC-A-01-02</field>
+        <field name="location_id" ref="location_smd_dc_alc"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-ALC-A-01-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_cage"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_imp_a_01_01" model="stock.location">
+        <field name="name">IMP-A-01-01</field>
+        <field name="location_id" ref="location_smd_dc_imp"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-IMP-A-01-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_cage"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_bin_imp_a_01_02" model="stock.location">
+        <field name="name">IMP-A-01-02</field>
+        <field name="location_id" ref="location_smd_dc_imp"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-IMP-A-01-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_cage"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+
+    <!-- ===================== Lane staging per outlet: SMDDC/Output/STG-SMD0N (tanpa storage category) ============ -->
+    <record id="location_smd_dc_stg_smd01" model="stock.location">
+        <field name="name">STG-SMD01</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).wh_output_stock_loc_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-STG-SMD01</field>
+    </record>
+    <record id="location_smd_dc_stg_smd02" model="stock.location">
+        <field name="name">STG-SMD02</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).wh_output_stock_loc_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-STG-SMD02</field>
+    </record>
+    <record id="location_smd_dc_stg_smd03" model="stock.location">
+        <field name="name">STG-SMD03</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).wh_output_stock_loc_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-STG-SMD03</field>
+    </record>
+    <record id="location_smd_dc_stg_smd04" model="stock.location">
+        <field name="name">STG-SMD04</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).wh_output_stock_loc_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-STG-SMD04</field>
+    </record>
+    <record id="location_smd_dc_stg_smd05" model="stock.location">
+        <field name="name">STG-SMD05</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).wh_output_stock_loc_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-STG-SMD05</field>
+    </record>
+
+    <!-- ===================== Bin backroom outlet (Q-SM56) ===================== -->
+    <!-- SMD01 -->
+    <record id="location_smd01_rak_d_01" model="stock.location">
+        <field name="name">RAK-D-01</field>
+        <field name="location_id" ref="location_smd01_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD01-RAK-D-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd01_rak_d_02" model="stock.location">
+        <field name="name">RAK-D-02</field>
+        <field name="location_id" ref="location_smd01_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD01-RAK-D-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd01_rak_c_01" model="stock.location">
+        <field name="name">RAK-C-01</field>
+        <field name="location_id" ref="location_smd01_chiller"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD01-RAK-C-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+    <record id="location_smd01_rak_f_01" model="stock.location">
+        <field name="name">RAK-F-01</field>
+        <field name="location_id" ref="location_smd01_freezer"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD01-RAK-F-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <!-- SMD02 -->
+    <record id="location_smd02_rak_d_01" model="stock.location">
+        <field name="name">RAK-D-01</field>
+        <field name="location_id" ref="location_smd02_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD02-RAK-D-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd02_rak_d_02" model="stock.location">
+        <field name="name">RAK-D-02</field>
+        <field name="location_id" ref="location_smd02_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD02-RAK-D-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd02_rak_c_01" model="stock.location">
+        <field name="name">RAK-C-01</field>
+        <field name="location_id" ref="location_smd02_chiller"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD02-RAK-C-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+    <record id="location_smd02_rak_f_01" model="stock.location">
+        <field name="name">RAK-F-01</field>
+        <field name="location_id" ref="location_smd02_freezer"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD02-RAK-F-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <!-- SMD03 -->
+    <record id="location_smd03_rak_d_01" model="stock.location">
+        <field name="name">RAK-D-01</field>
+        <field name="location_id" ref="location_smd03_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD03-RAK-D-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd03_rak_d_02" model="stock.location">
+        <field name="name">RAK-D-02</field>
+        <field name="location_id" ref="location_smd03_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD03-RAK-D-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd03_rak_c_01" model="stock.location">
+        <field name="name">RAK-C-01</field>
+        <field name="location_id" ref="location_smd03_chiller"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD03-RAK-C-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+    <record id="location_smd03_rak_f_01" model="stock.location">
+        <field name="name">RAK-F-01</field>
+        <field name="location_id" ref="location_smd03_freezer"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD03-RAK-F-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <!-- SMD04 -->
+    <record id="location_smd04_rak_d_01" model="stock.location">
+        <field name="name">RAK-D-01</field>
+        <field name="location_id" ref="location_smd04_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD04-RAK-D-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd04_rak_d_02" model="stock.location">
+        <field name="name">RAK-D-02</field>
+        <field name="location_id" ref="location_smd04_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD04-RAK-D-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd04_rak_c_01" model="stock.location">
+        <field name="name">RAK-C-01</field>
+        <field name="location_id" ref="location_smd04_chiller"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD04-RAK-C-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+    <record id="location_smd04_rak_f_01" model="stock.location">
+        <field name="name">RAK-F-01</field>
+        <field name="location_id" ref="location_smd04_freezer"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD04-RAK-F-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <!-- SMD05 (tanpa Freezer) -->
+    <record id="location_smd05_rak_d_01" model="stock.location">
+        <field name="name">RAK-D-01</field>
+        <field name="location_id" ref="location_smd05_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD05-RAK-D-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd05_rak_d_02" model="stock.location">
+        <field name="name">RAK-D-02</field>
+        <field name="location_id" ref="location_smd05_dry"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD05-RAK-D-02</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd05_rak_c_01" model="stock.location">
+        <field name="name">RAK-C-01</field>
+        <field name="location_id" ref="location_smd05_chiller"/>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMD05-RAK-C-01</field>
+        <field name="storage_category_id" ref="storage_category_smd_outlet_bin"/>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+
+    <!-- ===================== Rute resupply outlet N -> lane STG-SMD0N (W-04) =====================
+         Rule dicari per rute (supplied_wh_id = outlet, supplier_wh_id = DC) + picking type DC + lokasi Output, jadi
+         hanya rule yang masih bertujuan/bersumber Output yang ditulis. Pola sama di migrasi 19.0.4.0.0. -->
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd01')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').pick_type_id.id),
+                  ('location_dest_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_dest_id': ref('location_smd_dc_stg_smd01'), 'location_dest_from_rule': True}]"/>
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd01')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').out_type_id.id),
+                  ('location_src_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_src_id': ref('location_smd_dc_stg_smd01')}]"/>
+
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd02')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').pick_type_id.id),
+                  ('location_dest_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_dest_id': ref('location_smd_dc_stg_smd02'), 'location_dest_from_rule': True}]"/>
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd02')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').out_type_id.id),
+                  ('location_src_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_src_id': ref('location_smd_dc_stg_smd02')}]"/>
+
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd03')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').pick_type_id.id),
+                  ('location_dest_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_dest_id': ref('location_smd_dc_stg_smd03'), 'location_dest_from_rule': True}]"/>
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd03')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').out_type_id.id),
+                  ('location_src_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_src_id': ref('location_smd_dc_stg_smd03')}]"/>
+
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd04')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').pick_type_id.id),
+                  ('location_dest_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_dest_id': ref('location_smd_dc_stg_smd04'), 'location_dest_from_rule': True}]"/>
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd04')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').out_type_id.id),
+                  ('location_src_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_src_id': ref('location_smd_dc_stg_smd04')}]"/>
+
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd05')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').pick_type_id.id),
+                  ('location_dest_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_dest_id': ref('location_smd_dc_stg_smd05'), 'location_dest_from_rule': True}]"/>
+    <function model="stock.rule" name="write"
+              eval="[obj().search([
+                  ('route_id.supplied_wh_id', '=', ref('warehouse_smd05')),
+                  ('route_id.supplier_wh_id', '=', ref('warehouse_smd_dc')),
+                  ('picking_type_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').out_type_id.id),
+                  ('location_src_id', '=', obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').wh_output_stock_loc_id.id),
+              ]).ids, {'location_src_id': ref('location_smd_dc_stg_smd05')}]"/>
+</odoo>

@@ -24,6 +24,8 @@ export interface SsoDeps {
   acceptEit1?: boolean;
   /** INSIGHT_ACCEPT_EIT2; tidak diisi = true. */
   acceptEit2?: boolean;
+  /** INSIGHT_ADMIN_ENABLED (§28.17.3); tidak diisi = false (token ber-`admin` ditolak). */
+  acceptAdmin?: boolean;
   nowMs: () => number;
   jti: JtiCache;
   limiter: RateLimiter;
@@ -125,7 +127,7 @@ export async function handleSso(req: Request, d: SsoDeps): Promise<Response> {
   const nowSec = Math.floor(d.nowMs() / 1000);
   // eit3 selalu; eit2 hanya bila INSIGHT_ACCEPT_EIT2 (§28.15.5); eit1 hanya bila INSIGHT_ACCEPT_EIT1 (§28.13.5). Default true
   // agar urutan deploy aman.
-  const res = verifyAnySsoToken(form.get('t'), d.ssoKey, nowSec, (jti) => d.jti.has(jti, d.nowMs()), d.acceptEit1 ?? true, d.acceptEit2 ?? true);
+  const res = verifyAnySsoToken(form.get('t'), d.ssoKey, nowSec, (jti) => d.jti.has(jti, d.nowMs()), d.acceptEit1 ?? true, d.acceptEit2 ?? true, d.acceptAdmin ?? false);
   if (!res.ok) {
     log('warn', 'sso', { code: res.code, ms: ms() });
     return generic();

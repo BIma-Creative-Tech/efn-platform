@@ -6,6 +6,9 @@
 (`validate_claims_v3`). `eit2` tetap ada untuk rollback (`EFN_INSIGHT_TOKEN_VERSION=2`).
 G66 (docs/04 §30.7, ADR-051 Proposed): `roles` eit3 boleh memuat `PP_ROLES` (maks 8 peran) + aturan T9; format tetap.
 
+G64 (docs/04 §28.17.3, ADR-052 §3.3 Proposed): base role ketiga `admin` (`ROLES_V3`) HANYA di eit3, dengan T5' dan
+T9a-c (token admin wajib berbentuk penuh). `validate_claims_v2` tetap memakai `ROLES` (eit2 tidak menerima `admin`).
+
 `eit2` (G47, docs/04 §28.13.4): format sama dengan `eit1` di bawah, prefix `eit2`, tepat 13 kunci (tambahan `cats`,
 `wids`; `v=2`; `codes` boleh memuat `SM_CODES`; `roles` = satu dari user/all_brands + 0..5 persona) dan aturan
 konsistensi (`validate_claims_v2`). `eit1` tetap ada untuk rollback (`EFN_INSIGHT_TOKEN_VERSION=1`).
@@ -45,7 +48,10 @@ MIN_KEY_HEX = 64
 # Kode brand mart ESB (G41, docs/04 §25). IMD/CUP = company Odoo sejak G43 (efn_setup_company 19.0.1.9.0).
 # G70 (K-G70-1): OK = PT Oriental Kopi (placeholder, efn_setup_company 19.0.1.10.0).
 ESB_CODES = frozenset({"PB", "WTZ", "BCF", "BCR", "IMD", "CUP", "OK"})
-ROLES = frozenset({"user", "all_brands"})
+ROLES = frozenset({"user", "all_brands"})  # eit1/eit2: TIDAK berubah (G64)
+# G64 (docs/04 §28.17.3 b, ADR-052 §3.3 Proposed): base role ketiga khusus eit3. Identik insight-web `lib/claims.ts`.
+ADMIN_ROLE = "admin"
+ROLES_V3 = frozenset({"admin", "all_brands", "user"})  # eit3: tepat satu base role
 PAYLOAD_KEYS = frozenset({"aud", "cids", "codes", "exp", "iat", "iss", "jti", "name", "roles", "sub", "v"})
 
 MAX_CIDS = 32
@@ -246,9 +252,10 @@ def _sorted_unique(values):
     return isinstance(values, list) and all(values[i] < values[i + 1] for i in range(len(values) - 1))
 
 
-def _validate_common(payload, extra_roles=frozenset()):
+def _validate_common(payload, base_roles=ROLES, extra_roles=frozenset()):
     """Bentuk kunci cakupan bersama eit2/eit3 (`codes`, `cids`, `roles`, `wids`, `cats`). Mengembalikan persona.
 
+    `base_roles` = domain base role: eit2 = `ROLES`, eit3 = `ROLES_V3` (G64, docs/04 §28.17.3 d). Tepat satu.
     `extra_roles` = peran non-persona tambahan yang sah (eit3: `PP_ROLES`; eit2: tidak ada).
     """
     codes, cids, roles = payload.get("codes"), payload.get("cids"), payload.get("roles")
@@ -272,8 +279,8 @@ def _validate_common(payload, extra_roles=frozenset()):
         not isinstance(roles, list)
         or not all(isinstance(r, str) for r in roles)
         or not _sorted_unique(roles)
-        or not set(roles) <= (ROLES | PERSONAS | extra_roles)
-        or len(set(roles) & ROLES) != 1
+        or not set(roles) <= (base_roles | PERSONAS | extra_roles)
+        or len(set(roles) & base_roles) != 1
     ):
         raise ValueError("bad_roles")
     if (
@@ -291,8 +298,8 @@ def _validate_common(payload, extra_roles=frozenset()):
     ):
         raise ValueError("bad_cats")
     personas = set(roles) & PERSONAS
-    # cids >= 1 kecuali roles memuat all_brands dan tanpa persona.
-    if not cids and not ("all_brands" in roles and not personas):
+    # cids >= 1 kecuali base role all_brands/admin dan tanpa persona (admin hanya mungkin di eit3, G64).
+    if not cids and not (set(roles) & {"all_brands", ADMIN_ROLE} and not personas):
         raise ValueError("bad_cids")
     return personas
 
@@ -406,14 +413,16 @@ def _valid_brs(brs):
 
 
 def validate_claims_v3(payload):
-    """Validasi isi klaim eit3 (docs/04 §28.15.5 T1-T7 + §30.7 T9) — pembuat DAN rujukan verifikasi. ValueError(kode).
+    """Validasi isi klaim eit3 (docs/04 §28.15.5 T1-T7 + §30.7 T9 PP; G64 §28.17.3 d: base role `ROLES_V3`, T5',
+    T9a-c admin) — pembuat DAN rujukan verifikasi. ValueError(kode).
 
     T8 (`payload_b64 ≤ 3000`) diperiksa `encode_token_v3` / `verify_token_v3`.
     """
-    personas = _validate_common(payload, extra_roles=PP_ROLES)
+    personas = _validate_common(payload, base_roles=ROLES_V3, extra_roles=PP_ROLES)
     codes, roles, wids, cats = payload["codes"], payload["roles"], payload["wids"], payload["cats"]
     if len(roles) > MAX_ROLES_V3:
         raise ValueError("bad_roles")
+    admin = ADMIN_ROLE in roles
     brs = payload.get("brs")
     if not _valid_brs(brs):
         raise ValueError("bad_brs")
@@ -430,8 +439,8 @@ def validate_claims_v3(payload):
     # T4: P ≠ ∅ ⇒ SM ≠ ∅ ∨ ESB ≠ ∅.
     if personas and not (sm or esb):
         raise ValueError("bad_claims")
-    # T5: store ∈ P ⇒ P ⊆ {exec, store} (L-245).
-    if "store" in personas and not personas <= {"exec", "store"}:
+    # T5' (G64, mengganti T5 L-245): store ∈ P ∧ admin ∉ roles ⇒ P ⊆ {exec, store}.
+    if "store" in personas and not admin and not personas <= {"exec", "store"}:
         raise ValueError("bad_claims")
     # T6: brs ≠ [] ⇔ (store ∈ P ∧ exec ∉ P ∧ all_brands ∉ roles ∧ ESB ≠ ∅).
     branch_scoped = "store" in personas and "exec" not in personas and "all_brands" not in roles and bool(esb)
@@ -443,6 +452,16 @@ def validate_claims_v3(payload):
     # T9 (docs/04 §30.7, G66): PP ∩ roles ≠ ∅ ⇒ ESB ≠ ∅ ∧ brs = [].
     if set(roles) & PP_ROLES and (not esb or brs):
         raise ValueError("bad_claims")
+    if admin:
+        # T9a: admin ⇒ ESB_CODES ⊆ codes ∧ brs = [] ∧ cats = [].
+        if not ESB_CODES <= set(codes) or brs or cats:
+            raise ValueError("bad_claims")
+        # T9b: admin ∧ SM ≠ ∅ ⇒ P = PERSONAS (0 ∈ wids dijamin T2).
+        if sm and personas != PERSONAS:
+            raise ValueError("bad_claims")
+        # T9c: admin ∧ SM = ∅ ⇒ P = ∅ ∨ P = {exec, marketing, store}.
+        if not sm and personas and personas != FNB_PERSONAS:
+            raise ValueError("bad_claims")
 
 
 def build_payload_v3(*, sub, name, codes, cids, roles, wids, cats, brs, iat, jti):

@@ -1,0 +1,418 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- G64 WMS DC SMDDC — struktur yang sudah diputuskan pemilik proyek 23 Nov 2026 (fit-gap docs/fit-gap/G64_SMD_WMS.md
+     §3, §4; W-01, W-05, W-16). ADR-045 (Proposed), ADR-031 (tanpa modul pihak ketiga). CE murni, tanpa kode.
+
+     Isi: 6 storage category, 6 zona di bawah SMDDC/Stock, putaway DC per kategori SMD (rule bin + rule fallback zona),
+     konfigurasi wave picking type DC. Bin, lane staging, dan bin outlet = layout fisik -> demo/stock_wms_demo.xml.
+
+     Fakta source odoo/odoo 19.0 [V 23 Nov 2026]:
+       - stock.storage.category: max_weight CHECK >= 0, allow_new_product empty/same/mixed. _check_can_be_used menolak
+         bila max_weight < forecast_weight + product.weight * qty, TANPA penjaga max_weight > 0 -> max_weight WAJIB > 0,
+         kalau tidak setiap produk berberat ditolak dan putaway jatuh ke fallback.
+       - stock.location._get_putaway_strategy: rule hanya dibaca dari putaway_rule_ids lokasi tujuan (Stock DC);
+         rule diurutkan stabil (reverse) dengan kunci (package_type, product, kategori persis, kategori) -> rule kategori
+         anak menang atas induk, dan di dalam kategori yang sama urutan _order 'sequence,product_id' dipertahankan
+         (bin seq 5/10 sebelum fallback seq 20).
+       - sublocation='closest_location' + storage_category_id: kandidat = child_internal_location_ids location_out_id
+         ber-storage-category sama, urut _order lokasi 'complete_name, id' -> nama bin menentukan bin pertama.
+         storage_category_id dikosongkan compute bila sublocation != 'closest_location'.
+       - Rule tanpa storage category: location_out_id dicek _check_can_be_used; zona tanpa storage category -> selalu
+         lolos (fallback).
+       - stock.picking.type (stock_picking_batch): auto_batch, batch_group_by_{partner,destination,src_loc,dest_loc},
+         wave_group_by_{product,category,location}, wave_location_ids (internal), batch_max_lines, batch_max_pickings,
+         batch_auto_confirm (default True). Constraint: auto_batch butuh minimal satu key batch ATAU wave.
+         batch_auto_confirm=False -> wave baru tetap draft dan baris baru hanya masuk wave draft.
+
+     noupdate="1": nilai boleh diubah pengguna (berat, kebijakan bin, sequence). Record ber-xmlid yang belum ada DIBUAT
+     saat upgrade 19.0.3 -> 19.0.4. <function> di file noupdate hanya jalan saat install; untuk DB lama konfigurasi wave
+     ditulis migrations/19.0.4.0.0/post-migrate.py. Nilai berat = PLACEHOLDER kg (Q-SM49). -->
+<odoo noupdate="1">
+    <!-- ===== Storage category (Q-SM49) ===== -->
+    <record id="storage_category_smd_dc_dry" model="stock.storage.category">
+        <field name="name">SMD DC Dry bin</field>
+        <field name="allow_new_product">same</field>
+        <field name="max_weight">500</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="storage_category_smd_dc_chill" model="stock.storage.category">
+        <field name="name">SMD DC Chiller bin</field>
+        <field name="allow_new_product">same</field>
+        <field name="max_weight">300</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="storage_category_smd_dc_frozen" model="stock.storage.category">
+        <field name="name">SMD DC Freezer bin</field>
+        <field name="allow_new_product">same</field>
+        <field name="max_weight">300</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="storage_category_smd_dc_fresh" model="stock.storage.category">
+        <field name="name">SMD DC Fresh crate</field>
+        <field name="allow_new_product">mixed</field>
+        <field name="max_weight">200</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="storage_category_smd_dc_cage" model="stock.storage.category">
+        <field name="name">SMD DC Cage bin</field>
+        <field name="allow_new_product">same</field>
+        <field name="max_weight">300</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="storage_category_smd_outlet_bin" model="stock.storage.category">
+        <field name="name">SMD Outlet backroom bin</field>
+        <field name="allow_new_product">mixed</field>
+        <field name="max_weight">100</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+
+    <!-- ===== Zona DC di bawah SMDDC/Stock (ikut reservasi & valuasi). Tanpa storage category: zona = fallback.
+         Barcode SMDDC-<kode> (unik per company [V]). Frekuensi hitung PLACEHOLDER Q-SM10. ===== -->
+    <record id="location_smd_dc_dry" model="stock.location">
+        <field name="name">DRY - Dry</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-DRY</field>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_chl" model="stock.location">
+        <field name="name">CHL - Chiller</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-CHL</field>
+        <field name="cyclic_inventory_frequency">14</field>
+    </record>
+    <record id="location_smd_dc_frz" model="stock.location">
+        <field name="name">FRZ - Freezer</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRZ</field>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_frs" model="stock.location">
+        <field name="name">FRS - Fresh</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-FRS</field>
+        <field name="cyclic_inventory_frequency">7</field>
+    </record>
+    <record id="location_smd_dc_alc" model="stock.location">
+        <field name="name">ALC - Alcohol cage</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-ALC</field>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+    <record id="location_smd_dc_imp" model="stock.location">
+        <field name="name">IMP - Imported Premium cage</field>
+        <field name="location_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="usage">internal</field>
+        <field name="company_id" ref="company_smd"/>
+        <field name="barcode">SMDDC-IMP</field>
+        <field name="cyclic_inventory_frequency">30</field>
+    </record>
+
+    <!-- ===== Putaway DC (fit-gap §3 matriks). Per kategori: rule bin (closest_location + storage category zona) dan
+         rule fallback seq 20 ke zona (sublocation 'no'), agar barang tetap masuk zona bila bin penuh atau belum ada.
+         Kategori root "Supermarket" sengaja tanpa rule: produk salah kategori tetap di Stock (terlihat sebagai
+         pengecualian). Meat/fish -> CHL (rantai dingin, asumsi Q-SM48). ===== -->
+    <!-- Fresh (induk) -> FRS -->
+    <record id="putaway_smd_dc_fresh_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frs"/>
+        <field name="category_id" ref="product_category_smd_fresh"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_fresh"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_fresh_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frs"/>
+        <field name="category_id" ref="product_category_smd_fresh"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Sayur -> FRS -->
+    <record id="putaway_smd_dc_fresh_vegetable_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frs"/>
+        <field name="category_id" ref="product_category_smd_fresh_vegetable"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_fresh"/>
+        <field name="sequence">5</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_fresh_vegetable_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frs"/>
+        <field name="category_id" ref="product_category_smd_fresh_vegetable"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Buah -> FRS -->
+    <record id="putaway_smd_dc_fresh_fruit_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frs"/>
+        <field name="category_id" ref="product_category_smd_fresh_fruit"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_fresh"/>
+        <field name="sequence">5</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_fresh_fruit_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frs"/>
+        <field name="category_id" ref="product_category_smd_fresh_fruit"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Daging -> CHL (rantai dingin) -->
+    <record id="putaway_smd_dc_fresh_meat_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_chl"/>
+        <field name="category_id" ref="product_category_smd_fresh_meat"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_chill"/>
+        <field name="sequence">5</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_fresh_meat_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_chl"/>
+        <field name="category_id" ref="product_category_smd_fresh_meat"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Ikan & Seafood -> CHL (rantai dingin) -->
+    <record id="putaway_smd_dc_fresh_fish_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_chl"/>
+        <field name="category_id" ref="product_category_smd_fresh_fish"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_chill"/>
+        <field name="sequence">5</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_fresh_fish_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_chl"/>
+        <field name="category_id" ref="product_category_smd_fresh_fish"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Bakery -> FRS -->
+    <record id="putaway_smd_dc_fresh_bakery_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frs"/>
+        <field name="category_id" ref="product_category_smd_fresh_bakery"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_fresh"/>
+        <field name="sequence">5</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_fresh_bakery_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frs"/>
+        <field name="category_id" ref="product_category_smd_fresh_bakery"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Dairy & Chilled -> CHL -->
+    <record id="putaway_smd_dc_dairy_chilled_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_chl"/>
+        <field name="category_id" ref="product_category_smd_dairy_chilled"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_chill"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_dairy_chilled_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_chl"/>
+        <field name="category_id" ref="product_category_smd_dairy_chilled"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Frozen -> FRZ -->
+    <record id="putaway_smd_dc_frozen_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frz"/>
+        <field name="category_id" ref="product_category_smd_frozen"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_frozen"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_frozen_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_frz"/>
+        <field name="category_id" ref="product_category_smd_frozen"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Dry Grocery -> DRY -->
+    <record id="putaway_smd_dc_dry_grocery_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_dry_grocery"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_dry_grocery_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_dry_grocery"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Minuman -> DRY -->
+    <record id="putaway_smd_dc_beverage_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_beverage"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_beverage_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_beverage"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Snack -> DRY -->
+    <record id="putaway_smd_dc_snack_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_snack"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_snack_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_snack"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Personal Care -> DRY -->
+    <record id="putaway_smd_dc_personal_care_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_personal_care"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_personal_care_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_personal_care"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Household -> DRY -->
+    <record id="putaway_smd_dc_household_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_household"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_dry"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_household_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_dry"/>
+        <field name="category_id" ref="product_category_smd_household"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Alkohol -> ALC (kandang) -->
+    <record id="putaway_smd_dc_alcohol_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_alc"/>
+        <field name="category_id" ref="product_category_smd_alcohol"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_cage"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_alcohol_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_alc"/>
+        <field name="category_id" ref="product_category_smd_alcohol"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <!-- Impor Premium -> IMP (kandang). Produk impor dingin/beku: rule per PRODUK seq 1 ke CHL/FRZ diisi seed (W-18). -->
+    <record id="putaway_smd_dc_imported_premium_bin" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_imp"/>
+        <field name="category_id" ref="product_category_smd_imported_premium"/>
+        <field name="sublocation">closest_location</field>
+        <field name="storage_category_id" ref="storage_category_smd_dc_cage"/>
+        <field name="sequence">10</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+    <record id="putaway_smd_dc_imported_premium_zone" model="stock.putaway.rule">
+        <field name="location_in_id" model="stock.warehouse" eval="obj(ref('warehouse_smd_dc')).lot_stock_id.id"/>
+        <field name="location_out_id" ref="location_smd_dc_imp"/>
+        <field name="category_id" ref="product_category_smd_imported_premium"/>
+        <field name="sublocation">no</field>
+        <field name="sequence">20</field>
+        <field name="company_id" ref="company_smd"/>
+    </record>
+
+    <!-- ===== Wave per zona sumber di picking type Pick DC (W-05). pick_type_id tidak punya xmlid -> <function> saat
+         install; DB lama: migrasi 19.0.4.0.0 (hanya bila auto_batch masih False). Semua batch_group_by_* False: CE
+         hanya membentuk wave (tanpa batch biasa). batch_auto_confirm False: wave tetap draft sampai supervisor
+         (fase 1) atau cron efn_wms W-06 (fase 2) mengonfirmasinya pada cut-off. Batas baris/transfer 0 = tanpa batas
+         (PLACEHOLDER Q-SM52). create_backorder dibiarkan default CE (Q-SM53). Nilai yang sama ada di konstanta
+         PICK_TYPE_WAVE_VALUES migrasi; ubah keduanya bersamaan. ===== -->
+    <function model="stock.picking.type" name="write"
+              eval="[[obj().env.ref('efn_setup_supermarket.warehouse_smd_dc').pick_type_id.id], {
+                  'auto_batch': True,
+                  'wave_group_by_location': True,
+                  'wave_group_by_product': False,
+                  'wave_group_by_category': False,
+                  'wave_location_ids': [(6, 0, [
+                      ref('location_smd_dc_dry'), ref('location_smd_dc_chl'), ref('location_smd_dc_frz'),
+                      ref('location_smd_dc_frs'), ref('location_smd_dc_alc'), ref('location_smd_dc_imp'),
+                  ])],
+                  'batch_group_by_partner': False,
+                  'batch_group_by_destination': False,
+                  'batch_group_by_src_loc': False,
+                  'batch_group_by_dest_loc': False,
+                  'batch_auto_confirm': False,
+                  'batch_max_lines': 0,
+                  'batch_max_pickings': 0,
+              }]"/>
+</odoo>

@@ -392,7 +392,14 @@ class EfnReplenishmentProposal(models.Model):
                 order="id",
             )
         )
+        self._efn_supply_moves_created(moves)
         return moves.picking_id[:1]
+
+    def _efn_supply_moves_created(self, moves):
+        """Hook (G64 W-06): ``moves`` = move keluar DC (sudo) yang baru dibuat ``_efn_create_supply_document`` untuk
+        usulan ini. Default tidak melakukan apa-apa; ``efn_wms`` mengisi tanggal kirim dan cut-off."""
+        self.ensure_one()
+        return moves
 
     # ---------------------------------------------------------------- cron
     @api.model

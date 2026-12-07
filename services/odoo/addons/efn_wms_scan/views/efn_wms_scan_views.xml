@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- efn_wms_scan (G64 W-09): client action + menu Inventory > WMS Scan, hanya grup WMS Operator. Hak sebenarnya
+     dicek di server (RPC efn_scan_* efn_wms); menu groups hanya penyaring tampilan. -->
+<odoo>
+    <record id="action_efn_wms_scan" model="ir.actions.client">
+        <field name="name">WMS Scan</field>
+        <field name="tag">efn_wms_scan.app</field>
+        <field name="target">current</field>
+    </record>
+    <menuitem
+        id="menu_efn_wms_scan"
+        name="WMS Scan"
+        parent="stock.menu_stock_root"
+        action="action_efn_wms_scan"
+        groups="efn_wms.group_wms_operator"
+        sequence="1"
+    />
+</odoo>

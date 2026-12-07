@@ -404,6 +404,28 @@ export async function loadDc(ctx: SmCtx): Promise<DcData> {
   };
 }
 
+// ---------------------------------------------------------------- Gudang (G64, docs/04 §28.17.2)
+export interface WarehouseData {
+  waves: Result<Raw[]>;
+  openWaves: Result<Raw[]>;
+  leadZones: Result<Raw[]>;
+  daily: Result<Raw[]>;
+  binZones: Result<Raw[]>;
+  fullBins: Result<Raw[]>;
+}
+
+export async function loadWarehouse(ctx: SmCtx): Promise<WarehouseData> {
+  const [waves, openWaves, leadZones, daily, binZones, fullBins] = await Promise.all([
+    q('sm_wh_waves', ctx),
+    q('sm_wh_open_waves', ctx),
+    q('sm_wh_lead_zones', ctx),
+    q('sm_wh_daily', ctx),
+    q('sm_wh_bin_zones', ctx),
+    q('sm_wh_full_bins', ctx),
+  ]);
+  return { waves, openWaves, leadZones, daily, binZones, fullBins };
+}
+
 // ---------------------------------------------------------------- Marketing
 export interface MarketingData {
   funnel: Result<Raw | undefined>;

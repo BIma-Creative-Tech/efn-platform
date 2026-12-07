@@ -1,5 +1,8 @@
 """Unit test pembuat token eit3 (G52, docs/04 §28.15.5) + vektor scope sig3 (§28.15.6).
 
+G64 (docs/04 §28.17.3 d): kelas `TestInsightTokenAdmin` = base role `admin` (ROLES_V3, T5', T9a-c), vektor H/I/J dan
+N15-N23 dari `vectors_g64.json` (nilai b64/sig dicetak prefix `EFN_G64_VECTOR`, di-assert bila tidak null).
+
 Vektor D-G, N6-N14, dan input sig3 dibaca dari `vectors_g52.json` (sumber tunggal, dipakai juga Vitest insight-web).
 `payload_b64`/`sig_b64`/`sig3_hex` belum tercatat di kontrak (architect tanpa runtime): test MENGHITUNG, mencetak ke
 log (prefix `EFN_G52_VECTOR`) untuk dibandingkan efn-lead dengan Node, dan meng-assert byte-exact bila nilai di JSON
@@ -21,6 +24,9 @@ _logger = logging.getLogger(__name__)
 
 with open(os.path.join(os.path.dirname(__file__), "vectors_g52.json"), encoding="utf-8") as _handle:
     VECTORS = json.load(_handle)
+# G64 (docs/04 §28.17.3 d): vektor admin H/I/J + N15-N23, pola sama (prefix log EFN_G64_VECTOR).
+with open(os.path.join(os.path.dirname(__file__), "vectors_g64.json"), encoding="utf-8") as _handle:
+    VECTORS_G64 = json.load(_handle)
 
 VECTOR_KEY = VECTORS["key_spec"]["unit"] * VECTORS["key_spec"]["repeat"]
 NOW = VECTORS["now"]
@@ -307,3 +313,208 @@ class TestInsightTokenV3(TransactionCase):
         self.assertFalse(it.is_store_only_fnb({"store", "exec"}, False))
         self.assertFalse(it.is_store_only_fnb({"store", "marketing"}, False))
         self.assertFalse(it.is_store_only_fnb({"exec"}, False))
+
+
+# ====================================================================== G64 admin (docs/04 §28.17.3)
+G64_KEY = VECTORS_G64["key_spec"]["unit"] * VECTORS_G64["key_spec"]["repeat"]
+G64_NOW = VECTORS_G64["now"]
+G64_TOKENS = VECTORS_G64["token_vectors"]
+ESB6 = ["BCF", "BCR", "CUP", "IMD", "OK", "PB", "WTZ"]  # G70: + OK
+
+# Masukan builder (sengaja tidak terurut / berduplikat).
+G64_INPUT = {
+    "H": {
+        "sub": 40,
+        "name": "Admin Uji",
+        "codes": ["WTZ", "SMD", "PB", "IMD", "CUP", "BCR", "BCF", "PB"],
+        "cids": [11, 9, 8, 6, 5, 4, 3],
+        "roles": ["store", "marketing", "exec", "dc", "category", "admin"],
+        "wids": [25, 24, 23, 22, 21, 20, 0],
+        "cats": [],
+        "brs": [],
+        "jti": "0123456789abcdef0123456789abcd05",
+    },
+    "I": {
+        "sub": 40,
+        "name": "Admin Uji",
+        "codes": ["WTZ", "PB", "IMD", "CUP", "BCR", "BCF"],
+        "cids": [9, 8, 6, 5, 4, 3],
+        "roles": ["store", "marketing", "exec", "admin"],
+        "wids": [],
+        "cats": [],
+        "brs": [],
+        "jti": "0123456789abcdef0123456789abcd06",
+    },
+    "J": {
+        "sub": 40,
+        "name": "Admin Uji",
+        "codes": ESB6,
+        "cids": [3, 4, 5, 6, 8, 9],
+        "roles": ["admin"],
+        "wids": [],
+        "cats": [],
+        "brs": [],
+        "jti": "0123456789abcdef0123456789abcd07",
+    },
+}
+
+
+def _build_admin(name, **overrides):
+    kwargs = dict(G64_INPUT[name], iat=1795000000)
+    kwargs.update(overrides)
+    return it.build_payload_v3(**kwargs)
+
+
+@tagged("efn", "post_install", "-at_install")
+class TestInsightTokenAdmin(TransactionCase):
+    def test_constants_match_contract(self):
+        # docs/04 §28.17.3 b — identik dengan insight-web lib/claims.ts.
+        self.assertEqual(it.ADMIN_ROLE, "admin")
+        self.assertEqual(it.ROLES, frozenset({"user", "all_brands"}), "eit1/eit2 tidak berubah")
+        self.assertEqual(it.ROLES_V3, frozenset({"admin", "all_brands", "user"}))
+        self.assertEqual(it.PERSONAS, frozenset({"category", "dc", "exec", "marketing", "store"}))
+        self.assertEqual(it.FNB_PERSONAS, frozenset({"exec", "marketing", "store"}))
+        self.assertEqual(sorted(it.ESB_CODES), ESB6)
+        self.assertEqual(it.SM_CODES, frozenset({"SMD"}))
+        self.assertEqual(
+            (it.MAX_WIDS, it.MAX_CATS, it.MAX_BRS, it.MAX_PAYLOAD_B64, it.MAX_CIDS), (200, 50, 50, 3000, 32)
+        )
+        # Urutan ASCII roles (§28.17.3 b).
+        order = ["admin", "all_brands", "category", "dc", "exec", "marketing", "store", "user"]
+        self.assertEqual(sorted(order), order)
+
+    def test_vector_file_shape(self):
+        self.assertEqual(G64_KEY, "ab" * 32)
+        self.assertEqual(sorted(G64_TOKENS), ["H", "I", "J"])
+        self.assertEqual(sorted(VECTORS_G64["negative_vectors"]), sorted(f"N{i}" for i in range(15, 24)))
+
+    # ------------------------------------------------------------------ vektor positif H/I/J
+    def test_admin_vectors_byte_exact_and_printed(self):
+        for name, vector in G64_TOKENS.items():
+            literal = vector["payload_json"]
+            with self.subTest(vector=name):
+                payload = _build_admin(name)
+                self.assertEqual(it.canonical_json(payload), literal)
+                self.assertEqual(set(payload), it.PAYLOAD_KEYS_V3)
+                self.assertIn("admin", payload["roles"])
+                token = it.encode_token_v3(payload, G64_KEY)
+                prefix, payload_b64, sig_b64 = token.split(".")
+                self.assertEqual(prefix, "eit3")
+                self.assertEqual(payload_b64, _b64(literal))
+                expected = hmac.new(G64_KEY.encode("ascii"), f"eit3.{payload_b64}".encode("ascii"), hashlib.sha256)
+                self.assertEqual(sig_b64, it.b64url_encode(expected.digest()))
+                self.assertEqual(len(sig_b64), 43)
+                self.assertNotIn("=", token)
+                # §28.17.3 d: payload admin jauh di bawah 3000 karakter b64.
+                self.assertLess(len(payload_b64), 600)
+                self.assertEqual(it.verify_token_v3(token, G64_KEY, now=G64_NOW), json.loads(literal))
+                if vector["payload_b64"] is not None:
+                    self.assertEqual(payload_b64, vector["payload_b64"])
+                if vector["sig_b64"] is not None:
+                    self.assertEqual(sig_b64, vector["sig_b64"])
+                _logger.info("EFN_G64_VECTOR eit3 %s payload_b64=%s sig_b64=%s", name, payload_b64, sig_b64)
+
+    def test_admin_scope_sig_vectors(self):
+        h = json.loads(G64_TOKENS["H"]["payload_json"])
+        personas = [r for r in h["roles"] if r in it.PERSONAS]
+        self.assertNotIn("admin", personas, "admin bukan persona: SQL_efn_personas tetap kelima persona")
+        cids = ",".join(str(c) for c in h["cids"])
+        sig2_tail = "|".join(
+            [
+                "",
+                cids,
+                ",".join(c for c in h["codes"] if c in it.SM_CODES),
+                ",".join(str(w) for w in h["wids"]),
+                ",".join(personas),
+                ",".join(str(c) for c in h["cats"]),
+            ]
+        )
+        sig3_tail = "|".join(["", cids, ",".join(c for c in h["codes"] if c in it.ESB_CODES), ",".join(h["brs"])])
+        scope = VECTORS_G64["scope_vectors"]
+        self.assertEqual(sig2_tail, scope["H_sig2"]["input_after_key"])
+        self.assertEqual(sig3_tail, scope["H_sig3"]["input_after_key"])
+        self.assertEqual(sig2_tail.count("|"), 5)
+        self.assertEqual(sig3_tail.count("|"), 3)
+        for label, tail, field in (("sig2", sig2_tail, "H_sig2"), ("sig3", sig3_tail, "H_sig3")):
+            digest = hashlib.sha256((G64_KEY + tail).encode("ascii")).hexdigest()
+            expected = scope[field][f"{label}_hex"]
+            if expected is not None:
+                self.assertEqual(digest, expected)
+            _logger.info("EFN_G64_VECTOR %s H input=KEY%s %s=%s", label, tail, label, digest)
+
+    # ------------------------------------------------------------------ vektor negatif N15-N22
+    def test_admin_negative_vectors(self):
+        for label, spec in VECTORS_G64["negative_vectors"].items():
+            if spec["odoo_error"] is None:
+                continue  # N23: perilaku insight-web (flag); sisi Odoo di test_insight_admin.py
+            payload = {**json.loads(G64_TOKENS[spec["base"]]["payload_json"]), **spec["override"]}
+            token = _sign_raw(payload, prefix=spec["prefix"], key=G64_KEY)
+            with self.subTest(vector=label):
+                if label == "N21":
+                    with self.assertRaisesRegex(ValueError, "bad_claims"):
+                        it.verify_token_v2(token, G64_KEY, now=G64_NOW)
+                    with self.assertRaisesRegex(ValueError, "bad_format"):
+                        it.verify_token_v3(token, G64_KEY, now=G64_NOW)
+                    continue
+                with self.assertRaisesRegex(ValueError, spec["odoo_error"]):
+                    it.verify_token_v3(token, G64_KEY, now=G64_NOW)
+
+    def test_v2_and_v1_never_accept_admin(self):
+        # N21 inti: domain roles eit2 = ROLES (tanpa admin), walau kunci payload sudah sesuai eit2 (13 kunci).
+        h = json.loads(G64_TOKENS["H"]["payload_json"])
+        v2 = {k: v for k, v in h.items() if k != "brs"}
+        v2["v"] = 2
+        with self.assertRaisesRegex(ValueError, "bad_roles"):
+            it.validate_claims_v2(v2)
+        with self.assertRaisesRegex(ValueError, "bad_roles"):
+            it.verify_token_v2(_sign_raw(v2, prefix="eit2", key=G64_KEY), G64_KEY, now=G64_NOW)
+        j = G64_INPUT["J"]
+        with self.assertRaisesRegex(ValueError, "bad_roles"):
+            it.build_payload_v2(
+                sub=40,
+                name="x",
+                codes=j["codes"],
+                cids=j["cids"],
+                roles=["admin"],
+                wids=[],
+                cats=[],
+                iat=1795000000,
+                jti="a" * 32,
+            )
+        with self.assertRaisesRegex(ValueError, "bad_roles"):
+            it.build_payload(sub=40, name="x", codes=j["codes"], cids=j["cids"], roles=["admin"], iat=1, jti="a" * 32)
+
+    def test_builder_refuses_half_admin(self):
+        cases = (
+            ("H", {"codes": ["BCF", "SMD"], "cids": [3, 11]}, "bad_claims"),  # N15 bentuk builder (T9a)
+            ("H", {"roles": ["admin", "category", "exec", "marketing", "store"]}, "bad_claims"),  # N16 / T9b
+            ("I", {"brs": ["pb:7"]}, "bad_claims"),  # N17
+            ("H", {"cats": [4]}, "bad_claims"),  # N18 / T9a
+            ("J", {"roles": ["admin", "user"]}, "bad_roles"),  # N19
+            ("J", {"roles": ["admin", "all_brands"]}, "bad_roles"),
+            ("J", {"roles": ["admin", "category", "exec"]}, "bad_claims"),  # N20 / T3
+            ("I", {"roles": ["admin", "exec"]}, "bad_claims"),  # T9c: P ∉ {∅, FNB}
+            ("I", {"roles": ["admin", "exec", "marketing"]}, "bad_claims"),  # T9c
+            ("H", {"wids": [20, 21, 22, 23, 24, 25]}, "bad_claims"),  # T2: admin + SM tanpa wids 0
+            ("H", {"wids": []}, "bad_claims"),  # T1
+            ("I", {"cids": []}, "bad_cids"),  # admin + persona wajib cids >= 1
+        )
+        for name, overrides, code in cases:
+            with self.subTest(vector=name, overrides=overrides), self.assertRaisesRegex(ValueError, code):
+                _build_admin(name, **overrides)
+        # N22 lewat builder: base role all_brands + kelima persona tetap ditolak T5 (relaksasi T5' khusus admin).
+        with self.assertRaisesRegex(ValueError, "bad_claims"):
+            _build_admin("H", roles=["all_brands", "category", "dc", "exec", "marketing", "store"])
+        with self.assertRaisesRegex(ValueError, "bad_claims"):
+            _build_admin("H", roles=["user", "category", "dc", "exec", "marketing", "store"])
+
+    def test_admin_allowed_shapes(self):
+        # J tanpa cids (tidak ada PT ESB aktif) sah, seperti all_brands tanpa persona.
+        self.assertEqual(_build_admin("J", cids=[])["cids"], [])
+        # Admin dengan SM tetapi F&B mati: tetap kelima persona (persona SM = PERSONAS).
+        payload = _build_admin("H")
+        self.assertEqual(payload["roles"], ["admin", "category", "dc", "exec", "marketing", "store"])
+        # T5' tidak melonggarkan non-admin: store + exec tetap sah, store + marketing tetap ditolak.
+        self.assertEqual(_build("E", roles=["exec", "store", "user"])["v"], 3)
+        with self.assertRaisesRegex(ValueError, "bad_claims"):
+            _build("D", roles=["marketing", "store", "user"])

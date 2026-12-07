@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_location_form_efn_wms" model="ir.ui.view">
+        <field name="name">stock.location.form.efn_wms</field>
+        <field name="model">stock.location</field>
+        <field name="inherit_id" ref="stock.view_location_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='usage']" position="after">
+                <field name="efn_pick_sequence" invisible="usage != 'internal'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_picking_batch_form_efn_wms" model="ir.ui.view">
+        <field name="name">stock.picking.batch.form.efn_wms</field>
+        <field name="model">stock.picking.batch</field>
+        <field name="inherit_id" ref="stock_picking_batch.stock_picking_batch_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='scheduled_date']" position="after">
+                <field name="efn_delivery_date" invisible="not efn_delivery_date"/>
+                <field name="efn_cutoff_at" invisible="not efn_cutoff_at"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Alasan operator aplikasi scan (efn.wms.reason): dikelola Inventory Administrator. -->
+    <record id="efn_wms_reason_view_list" model="ir.ui.view">
+        <field name="name">efn.wms.reason.list</field>
+        <field name="model">efn.wms.reason</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="kind"/>
+                <field name="code"/>
+                <field name="name"/>
+                <field name="needs_note"/>
+                <field name="company_id" groups="base.group_multi_company" optional="show"/>
+                <field name="active" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="efn_wms_reason_action" model="ir.actions.act_window">
+        <field name="name">Alasan WMS Scan</field>
+        <field name="res_model">efn.wms.reason</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'active_test': False}</field>
+    </record>
+    <menuitem
+        id="efn_wms_reason_menu"
+        name="Alasan WMS Scan"
+        parent="stock.menu_stock_config_settings"
+        action="efn_wms_reason_action"
+        groups="stock.group_stock_manager"
+        sequence="90"
+    />
+</odoo>

@@ -31,6 +31,8 @@ LOADER_PERSONA = {
     "loadCategory": "category",
     "loadDc": "dc",
     "loadMarketing": "marketing",
+    # G64: halaman /warehouse dibuka persona dc ATAU exec; kedua view gudang kelas W dc,exec -> cukup diuji sebagai dc.
+    "loadWarehouse": "dc",
 }
 # G51 B4: helper tabel umur simpan (lib/sm-data.ts loadShelf) dipakai /category dan /store.
 HELPER_PERSONAS = {"loadShelf": {"category", "store"}}
@@ -77,7 +79,8 @@ def test_pt_level_personas_equal_odoo_web() -> None:
 def test_policy_views_equal_access_sql_views() -> None:
     declared = set(re.findall(r"CREATE OR REPLACE VIEW efn_insight\.(v_sm_\w+)", ACCESS))
     assert declared == set(policy_views())
-    assert len(declared) == 33  # G51: + payment_daily, product_sales_daily, forecast_daily, lot_stock
+    # G51: + payment_daily, product_sales_daily, forecast_daily, lot_stock; G64: + wms_picking_daily, bin_occupancy
+    assert len(declared) == 35
 
 
 def test_every_view_queried_by_a_persona_page_is_readable_by_that_persona() -> None:
@@ -150,6 +153,18 @@ def test_web_kpi_enums_and_ranges_equal_contract_json() -> None:
             assert ranges[spec["key"]] == (float(spec["min"]), float(spec["max"])), spec["key"]
             assert spec["key"] not in enums
     assert len(enums) + len(ranges) == len(KPI_JSON["keys"]) == 39
+
+
+def test_wms_flag_passed_through_compose_and_deploy() -> None:
+    """G64: ETL_ENABLE_SM_WMS diteruskan ke service etl (default false) + konfigurasi rilis boolean."""
+    assert "ETL_ENABLE_SM_WMS: ${ETL_ENABLE_SM_WMS:-false}" in COMPOSE
+    validate = (ROOT / "scripts" / "lib" / "deploy-validate.sh").read_text(encoding="utf-8")
+    release = validate.split("EFN_RELEASE_CONFIG_VARS=(", 1)[1].split(")", 1)[0]
+    assert "ETL_ENABLE_SM_WMS" in release.split()
+    booleans = validate.split("for v in WHATSAPP_ENABLED RABBITMQ_STRICT_PERMISSIONS", 1)[1].split("; do", 1)[0]
+    assert "ETL_ENABLE_SM_WMS" in booleans.split()
+    deploy = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8")
+    assert '"ETL_ENABLE_SM_WMS=${ETL_ENABLE_SM_WMS:-false}"' in deploy
 
 
 @pytest.mark.parametrize("service_marker", ["EFN_INSIGHT_SSO_KEY_FILE", "INSIGHT_SESSION_KEY_FILE"])

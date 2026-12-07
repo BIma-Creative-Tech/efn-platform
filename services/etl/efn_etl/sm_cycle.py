@@ -14,6 +14,9 @@ I/O diinjeksi lewat protokol (diuji dengan fake di tests/test_sm.py). Setiap job
 - `sm_expiry_agg`         : INSERT ... SELECT hari ini WIB (ETL_ENABLE_SM_EXPIRY).
 - `sm_campaign`           : kampanye berubah + kampanye dalam jendela atribusi -> fact_campaign_result +
                             fact_sm_segment_run (ETL_ENABLE_SM_CAMPAIGN). Sumber: Odoo + PG platform v_campaign_stats.
+- `sm_wms_dims`           : G64 dimensi lokasi/zona, storage category, berat produk, kapasitas (ETL_ENABLE_SM_WMS;
+                            efn_etl/sm_wms.py).
+- `sm_wms_picking`        : G64 wave x zona -> fact_sm_wms_picking, hitung ulang jendela 7 hari (ETL_ENABLE_SM_WMS).
 """
 
 import logging
@@ -23,7 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
-from efn_etl import sm, sm_stock_hist
+from efn_etl import sm, sm_stock_hist, sm_wms
 from efn_etl.heartbeat import Heartbeat, JobRun
 from efn_etl.runner import run_job
 from efn_etl.watermark import Cursor, cursor_after, initial_cursor, next_watermark, to_utc
@@ -268,6 +271,82 @@ def run_sm_campaign(
     return CampaignResult(len(campaigns), len(segments), online, new_wm)
 
 
+# ---------------------------------------------------------------- G64 gudang (sm_wms_dims / sm_wms_picking)
+def run_sm_wms_capacity(odoo: PgQuery, ch: ChStore, sink: Sink, codes: Sequence[str], now: datetime) -> int:
+    odoo_rows = odoo.query(sm_wms.sql_capacity(codes), {"limit": sm_wms.MAX_CAPACITY_ROWS})
+    if len(odoo_rows) >= sm_wms.MAX_CAPACITY_ROWS:
+        # Salinan tidak lengkap akan menonaktifkan baris yang sebenarnya ada -> gagal jelas.
+        raise RuntimeError("sm_wms_dims: kapasitas storage category melebihi batas salin penuh")
+    existing = {int(r[0]): tuple(r[1:]) for r in ch.rows(sm_wms.SQL_CAPACITY_EXISTING)}
+    rows = sm_wms.capacity_sync_rows(odoo_rows, existing, now)
+    sink.insert("dim_sm_storage_capacity", sm_wms.CAPACITY_COLUMNS, rows)
+    return len(rows)
+
+
+def run_sm_wms_dims(
+    odoo: PgQuery,
+    ch: ChStore,
+    sink: Sink,
+    store: WatermarkStore,
+    codes: Sequence[str],
+    now: datetime,
+    overlap: timedelta,
+    batch_size: int,
+    max_pages: int,
+) -> PagedResult:
+    rows = pages = 0
+    for job in sm_wms.wms_dim_jobs(codes):
+        res = run_job(job, odoo, sink, store, overlap, batch_size, max_pages)
+        rows += res.rows
+        pages += res.pages
+    rows += run_sm_wms_capacity(odoo, ch, sink, codes, now)
+    return PagedResult(rows, pages + 1, None)
+
+
+def run_sm_wms_picking(
+    odoo: PgQuery,
+    ch: ChStore,
+    sink: Sink,
+    codes: Sequence[str],
+    now: datetime,
+    batch_size: int,
+    max_pages: int,
+) -> PagedResult:
+    visible = odoo.query(sm_wms.SQL_WMS_VISIBLE, {})
+    if not visible or int(visible[0]["n"]) < 2:
+        raise RuntimeError("sm_wms_picking: stock_picking_batch/batch_id tidak terlihat (modul atau grant G64)")
+    since, open_since = sm_wms.picking_window(now)
+    sql = sm_wms.sql_wms_pickings(codes)
+    headers: list[sm_wms.WmsPicking] = []
+    after = pages = 0
+    while True:
+        if pages >= max_pages:
+            # Jendela tidak lengkap = agregat wave salah; gagal jelas (heartbeat error), bukan sebagian.
+            raise RuntimeError("sm_wms_picking: batas halaman tercapai")
+        page = odoo.query(sql, {"since": since, "open_since": open_since, "after_id": after, "limit": batch_size})
+        if not page:
+            break
+        headers.extend(sm_wms.wms_picking(r) for r in page)
+        after = int(page[-1]["picking_id"])
+        pages += 1
+        if len(page) < batch_size:
+            break
+    since_day = sm_wms.min_group_day(headers)
+    if since_day is None:
+        return PagedResult(0, pages, None)
+    cols = {str(r["column_name"]) for r in odoo.query(sm_wms.SQL_WMS_EFN_MOVE_COLUMNS, {})}
+    sql_lines = sm_wms.sql_wms_lines({"efn_delivery_date", "efn_cutoff_at"} <= cols)
+    live = sorted(p.picking_id for p in headers if p.state != "cancel")
+    lines: list[dict[str, Any]] = []
+    for i in range(0, len(live), sm_wms.LINES_CHUNK):
+        lines.extend(odoo.query(sql_lines, {"pickings": live[i : i + sm_wms.LINES_CHUNK]}))
+    rows = sm_wms.wms_picking_rows(headers, lines, now)
+    existing = ch.rows(sm_wms.SQL_WMS_EXISTING, {"since": since_day})
+    changed = sm_wms.wms_changes(rows, existing, headers, now)
+    sink.insert("fact_sm_wms_picking", sm_wms.WMS_PICKING_COLUMNS, changed)
+    return PagedResult(len(changed), pages, None)
+
+
 # ---------------------------------------------------------------- orkestrasi siklus
 @dataclass(frozen=True)
 class SmCycleConfig:
@@ -283,6 +362,8 @@ class SmCycleConfig:
     max_pages: int
     # G51 B6: ETL_SM_STOCK_RECONSTRUCT_DAYS (0 = mati). Sekali per hari WIB (sm_stock_hist.recon_due).
     stock_reconstruct_days: int = 0
+    # G64 (docs/04 §28.17.2): ETL_ENABLE_SM_WMS.
+    wms: bool = False
 
 
 def _guard(job: str, heartbeat: Heartbeat, action: Callable[[], tuple[int, int, datetime | None]]) -> bool:
@@ -376,4 +457,16 @@ def run_sm_cycle(
             return res.campaigns + res.segments, 1, res.watermark
 
         status[sm.JOB_CAMPAIGN] = _guard(sm.JOB_CAMPAIGN, heartbeat, campaign)
+    if cfg.wms:
+
+        def wms_dims() -> tuple[int, int, datetime | None]:
+            res = run_sm_wms_dims(odoo, ch, sink, store, cfg.codes, current, cfg.overlap, cfg.batch_size, cfg.max_pages)
+            return res.rows, res.pages, None
+
+        def wms_picking() -> tuple[int, int, datetime | None]:
+            res = run_sm_wms_picking(odoo, ch, sink, cfg.codes, current, cfg.batch_size, cfg.max_pages)
+            return res.rows, res.pages, None
+
+        status[sm_wms.JOB_WMS_DIMS] = _guard(sm_wms.JOB_WMS_DIMS, heartbeat, wms_dims)
+        status[sm_wms.JOB_WMS_PICKING] = _guard(sm_wms.JOB_WMS_PICKING, heartbeat, wms_picking)
     return status

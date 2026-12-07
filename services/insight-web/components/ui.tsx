@@ -28,6 +28,7 @@ const ICON_PATHS: Record<string, string> = {
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   store: 'M3 9l2-5h14l2 5M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 13v7h14v-7',
   megaphone: 'M3 10v4h4l8 4V6L7 10zM18 9a4 4 0 0 1 0 6',
+  warehouse: 'M3 9l9-5 9 5v11H3zM8 20v-6h8v6M8 17h8',
   external: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
   clock: 'M12 3a9 9 0 1 0 0.01 0M12 7v5l3 2',
   // Kontrol toolbar, sidebar, glosarium.

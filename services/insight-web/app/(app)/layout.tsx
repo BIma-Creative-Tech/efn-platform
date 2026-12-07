@@ -58,11 +58,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const shell = await loadShellData(session, new Date(), smd);
   const esbPresent = esbCodes.length > 0;
   const status = esbPresent ? freshnessStatus(shell.ageHours) : 'good';
-  const roleLabel = !esbPresent
-    ? codeName('SMD')
-    : session.roles.includes('all_brands')
-      ? 'Semua brand'
-      : esbCodes.map(codeName).join(', ');
+  const roleLabel = session.roles.includes('admin')
+    ? 'Admin · akses penuh'
+    : !esbPresent
+      ? codeName('SMD')
+      : session.roles.includes('all_brands')
+        ? 'Semua brand'
+        : esbCodes.map(codeName).join(', ');
   const sessionCodes: string[] = smd ? [...esbCodes, 'SMD'] : [...esbCodes];
 
   return (

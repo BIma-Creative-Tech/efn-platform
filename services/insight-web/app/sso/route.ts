@@ -15,6 +15,7 @@ export async function POST(req: Request): Promise<Response> {
     sessionKey: getKey('session'),
     acceptEit1: cfg.acceptEit1,
     acceptEit2: cfg.acceptEit2,
+    acceptAdmin: cfg.adminEnabled,
     nowMs: () => Date.now(),
     jti: getJtiCache(),
     limiter: getSsoLimiter(),

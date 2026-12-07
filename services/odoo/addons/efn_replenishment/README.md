@@ -92,6 +92,8 @@ R-O14 (filter assortment), dobel order dengan scheduler CE (`trigger=manual`, fi
 - Diskon volume, MOQ supplier: dari RFQ CE (`product.supplierinfo`), tidak dimasukkan ke rumus.
 - Penentuan "hari ini" DC memakai zona `Asia/Jakarta`.
 - Perilaku `action_replenish` CE 19 dengan rute resupply 2 langkah belum diuji di Odoo nyata.
+- G64 W-06 (19.0.1.2.2): hook kosong `_efn_supply_moves_created(moves)` dipanggil di akhir
+  `_efn_create_supply_document` dengan move keluar DC yang baru dibuat; `efn_wms` mengisi tanggal kirim + cut-off.
 
 ## Referensi desain (ADR-031)
 OCA `stock_request`, `stock_warehouse_calendar`, `stock_demand_estimate` — hanya konsep (approval permintaan stok,

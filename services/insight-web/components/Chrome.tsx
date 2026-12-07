@@ -56,7 +56,7 @@ export function NavLinks({ groups }: { groups: readonly NavGroup[] }): React.Rea
   for (const k of ESB_ONLY_PARAMS) smCarry.delete(k);
   const esbCarry = new URLSearchParams(carry.toString());
   for (const k of SM_ONLY_PARAMS) esbCarry.delete(k);
-  const smPaths = ['/store', '/dc', '/category', '/marketing', '/exec'];
+  const smPaths = ['/store', '/dc', '/category', '/marketing', '/exec', '/warehouse'];
   return (
     <>
       <div className="nav-tools">
