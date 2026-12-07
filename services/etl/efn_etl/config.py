@@ -211,6 +211,9 @@ class Settings:
     # G51 B6 (spesifikasi lead §B6): rekonstruksi stok harian historis dari stock_move (efn_etl/sm_stock_hist.py).
     # 0 = mati (default, production); demo 90. Butuh ETL_ENABLE_SM.
     sm_stock_reconstruct_days: int = 0
+    # G64 (docs/04 §28.17.2, ADR-052 Proposed): mart gudang (efn_etl/sm_wms.py). Default mati; butuh ETL_ENABLE_SM +
+    # grant G64 (stock_picking_batch CE terpasang).
+    sm_wms_enabled: bool = False
 
     @property
     def amqp_user(self) -> str:
@@ -335,6 +338,9 @@ class Settings:
         sm_reconstruct_days = _int_range(e, "ETL_SM_STOCK_RECONSTRUCT_DAYS", 0, 0, 400)
         if sm_reconstruct_days and not sm_enabled:
             raise RuntimeError("ETL_SM_STOCK_RECONSTRUCT_DAYS > 0 membutuhkan ETL_ENABLE_SM=true")
+        sm_wms = _bool(e, "ETL_ENABLE_SM_WMS", False)
+        if sm_wms and not sm_enabled:
+            raise RuntimeError("ETL_ENABLE_SM_WMS membutuhkan ETL_ENABLE_SM=true")
         return cls(
             platform_pg=platform,
             odoo_pg=odoo,
@@ -417,4 +423,5 @@ class Settings:
             sm_campaign_attr_days=_int_range(e, "ETL_SM_CAMPAIGN_ATTR_DAYS", 30, 1, 365),
             sm_stock_backfill_days=_int_range(e, "ETL_SM_STOCK_BACKFILL_DAYS", 90, 1, 400),
             sm_stock_reconstruct_days=sm_reconstruct_days,
+            sm_wms_enabled=sm_wms,
         )

@@ -615,3 +615,66 @@ GRANT SELECT (expiration_time) ON public.product_template TO efn_etl;
 --     (a)), stock_quant (location_id, product_id, quantity; blok G13 (c)), stock_location (id, usage, warehouse_id),
 --     stock_warehouse (id, company_id, active), res_company (efn_brand_code), product_product (standard_price),
 --     product_template (uom_id), uom_uom (factor) -- semuanya sudah di-grant di atas. owner_id (konsinyasi) tidak dibaca.
+
+-- ============================================================================================================
+-- Gelombang 64 (efn-data-ai-engineer): mart gudang EFN Insight supermarket (services/etl/efn_etl/sm_wms.py, docs/04
+--     §28.17.2, ADR-052 Proposed). Hanya SELECT level kolom. TIDAK di-grant (L-297, R-L01: tanpa data per karyawan):
+--     stock_picking_batch.user_id/name/description, stock_picking.user_id/partner_id/origin/note, stock_move_line.picked
+--     /lot_name/result_package_id, create_uid/write_uid di semua tabel. ETL membaca hanya bila ETL_ENABLE_SM_WMS=true.
+--
+-- (a) Dimensi lokasi/zona, storage category, kapasitas, berat produk (job sm_wms_dims). Tabel CE `stock`; bersyarat
+--     agar skrip tetap jalan di DB tanpa storage category (stock lama).
+SELECT to_regclass('public.stock_storage_category') IS NOT NULL
+   AND to_regclass('public.stock_storage_category_capacity') IS NOT NULL
+   AS efn_g64_wms_dims \gset
+\if :efn_g64_wms_dims
+GRANT SELECT (id, name, complete_name, usage, warehouse_id, parent_path, storage_category_id, active, write_date)
+    ON public.stock_location TO efn_etl;
+GRANT SELECT (id, company_id, lot_stock_id) ON public.stock_warehouse TO efn_etl;
+GRANT SELECT (id, company_id, name, max_weight, allow_new_product, write_date) ON public.stock_storage_category TO efn_etl;
+GRANT SELECT (id, storage_category_id, product_id, package_type_id, quantity)
+    ON public.stock_storage_category_capacity TO efn_etl;
+GRANT SELECT (id, product_tmpl_id, weight, write_date) ON public.product_product TO efn_etl;
+GRANT SELECT (id, company_id) ON public.product_template TO efn_etl;
+CREATE INDEX CONCURRENTLY IF NOT EXISTS efn_etl_stock_location_write_date_id_idx
+    ON public.stock_location (write_date, id);
+\else
+\echo 'stock_storage_category belum ada: grant G64 dimensi gudang dilewati'
+\endif
+
+-- (b) Wave/picking (job sm_wms_picking): modul CE stock_picking_batch (depends stock, tidak auto-install; dipasang
+--     efn_setup_supermarket 19.0.4). Tanpa blok ini job gagal jelas (heartbeat error), mart lain tetap jalan.
+SELECT to_regclass('public.stock_picking_batch') IS NOT NULL
+   AND EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'stock_picking' AND column_name = 'batch_id')
+   AS efn_g64_wms_batch \gset
+\if :efn_g64_wms_batch
+GRANT SELECT (id, company_id, is_wave, state, picking_type_id, scheduled_date, create_date, write_date)
+    ON public.stock_picking_batch TO efn_etl;
+GRANT SELECT (id, batch_id, picking_type_id, state, create_date, scheduled_date, date_done) ON public.stock_picking TO efn_etl;
+GRANT SELECT (id, code, warehouse_id) ON public.stock_picking_type TO efn_etl;
+GRANT SELECT (id, picking_id, move_id, product_id, product_uom_id, quantity, state, location_id, location_dest_id)
+    ON public.stock_move_line TO efn_etl;
+GRANT SELECT (id, parent_path) ON public.stock_location TO efn_etl;
+GRANT SELECT (id, lot_stock_id) ON public.stock_warehouse TO efn_etl;
+GRANT SELECT (id, factor) ON public.uom_uom TO efn_etl;
+GRANT SELECT (id, product_tmpl_id) ON public.product_product TO efn_etl;
+GRANT SELECT (id, uom_id) ON public.product_template TO efn_etl;
+-- Jendela hitung ulang (create_date / date_done >= hari ini - 7) tanpa index bawaan CE (R-O03).
+CREATE INDEX CONCURRENTLY IF NOT EXISTS efn_etl_stock_picking_create_date_idx ON public.stock_picking (create_date);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS efn_etl_stock_picking_date_done_idx ON public.stock_picking (date_done);
+\else
+\echo 'stock_picking_batch belum terpasang: grant G64 wave/picking dilewati'
+\endif
+
+-- (c) Tanggal kirim + cut-off W-06 (efn_wms). Bersyarat kolom; tanpa ini delivery_date/cutoff_at mart = NULL.
+SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'stock_move' AND column_name = 'efn_delivery_date')
+   AND EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'stock_move' AND column_name = 'efn_cutoff_at')
+   AS efn_g64_wms_move \gset
+\if :efn_g64_wms_move
+GRANT SELECT (id, efn_delivery_date, efn_cutoff_at) ON public.stock_move TO efn_etl;
+\else
+\echo 'efn_wms belum terpasang: grant G64 tanggal kirim/cut-off dilewati'
+\endif

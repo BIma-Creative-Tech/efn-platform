@@ -30,6 +30,7 @@
 #               TEXT2SQL_ENABLED TEXT2SQL_LLM_PROVIDER TEXT2SQL_CROSS_BORDER_OK TEXT2SQL_*_MODEL (G38, docs/04 §23)
 #               TEXT2SQL_AGENT_ENABLED TEXT2SQL_AGENT_SUMMARY_PROVIDER TEXT2SQL_AGENT_RESULTS_CROSS_BORDER_OK (G39, §24)
 #               INSIGHT_ENABLED (G42 dashboard Insight, docs/04 §26; production true hanya dengan EFN_ALLOW_FEATURE_ON)
+#               INSIGHT_ADMIN_ENABLED (G64 Insight Admin, docs/04 §28.17.3; production true hanya dengan EFN_ALLOW_FEATURE_ON)
 #               COMPOSE_PROFILES (default core,data,ai,observability,ops; production wajib core,data,observability)
 #               EFN_WG_BIND (default 10.88.0.1; WAJIB IP di interface wg0) EFN_WG_HTTPS_PORT (default 443)
 #               EFN_WG_OUTLET_CIDR EFN_WG_STAFF_CIDR (di dalam 10.88.0.0/15, prefix >= /16)
@@ -49,6 +50,7 @@
 #               ETL_PARTNER_REGION_ENABLED ETL_LOYALTY_RECON_ONLINE_ENABLED ETL_ENABLE_KDS ETL_KDS_ONLINE_ENABLED
 #               ETL_ENABLE_WASTE (G32 mart waste & yield CK, docs/04 §21) ETL_ENABLE_FORECAST (G44 §28.1)
 #               ETL_ENABLE_FORECAST_LEGACY (G46 §28.2a: histori ESB -> forecast; butuh ETL_ENABLE_FORECAST)
+#               ETL_ENABLE_SM_WMS (G64 §28.17.2: mart gudang SMD; butuh ETL_ENABLE_SM)
 #               G23 (docs/04 §15): BOOKING_ENABLED BOOKING_COMPANIES BOOKING_* (reservasi meja; true -> API key booking
 #               host:* nyata per PT + overlay docker-compose.online-booking-<pt>.yml), ONLINE_SLOTS_ENABLED (pre-order).
 #               G27 (docs/04 §18): PROMO_ENABLED PROMO_PUSH_ENABLED PROMO_COMPANIES PROMO_SYNC_SECONDS (true -> API key
@@ -416,6 +418,7 @@ DOTENV=(
   "INSIGHT_ACCEPT_EIT2=${INSIGHT_ACCEPT_EIT2:-true}"
   "INSIGHT_FNB_PERSONA_ENABLED=${INSIGHT_FNB_PERSONA_ENABLED:-false}"
   "INSIGHT_G68_ENABLED=${INSIGHT_G68_ENABLED:-false}"
+  "INSIGHT_ADMIN_ENABLED=${INSIGHT_ADMIN_ENABLED:-false}"
   "INSIGHT_G70_ENABLED=${INSIGHT_G70_ENABLED:-false}"
   "EFN_INSIGHT_TOKEN_VERSION=${EFN_INSIGHT_TOKEN_VERSION:-3}"
   "WHATSAPP_ENABLED=${WHATSAPP_ENABLED:-false}"
@@ -546,6 +549,9 @@ DOTENV=(
   "ETL_ENABLE_WASTE=${ETL_ENABLE_WASTE:-false}"
   "ETL_ENABLE_FORECAST=${ETL_ENABLE_FORECAST:-false}"
   "ETL_ENABLE_FORECAST_LEGACY=${ETL_ENABLE_FORECAST_LEGACY:-false}"
+  # G64 (docs/04 §28.17.2): mart gudang; butuh ETL_ENABLE_SM (belum diteruskan jalur rilis -> ETL menolak start bila
+  # ETL_ENABLE_SM_WMS=true tanpa ETL_ENABLE_SM; fail closed)
+  "ETL_ENABLE_SM_WMS=${ETL_ENABLE_SM_WMS:-false}"
   # G50 (docs/04 §28.10): kampanye supermarket; kosong = default compose (SEMUA MATI). Production true = ref persetujuan
   # + EFN_ALLOW_FEATURE_ON (deploy-validate efn_validate_g50_config). Overlay wa-unofficial/segment TIDAK disertakan.
   "BEHAVIOR_TRACKING_ENABLED=${BEHAVIOR_TRACKING_ENABLED:-false}"

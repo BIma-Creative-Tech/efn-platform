@@ -16,6 +16,8 @@ const ROW_POLICY_VIEWS = [
   'freshness', 'kpi_config',
   // G51 (docs/04 §28.14.3): tiga view baru + v_sm_lot_stock (semua lot berstok, keputusan lead 21 Nov)
   'payment_daily', 'product_sales_daily', 'forecast_daily', 'lot_stock',
+  // G64 (docs/04 §28.17.2): gudang
+  'wms_picking_daily', 'bin_occupancy',
 ];
 
 describe('katalog query supermarket (docs/04 §28.13.9)', () => {
@@ -105,6 +107,30 @@ describe('katalog query supermarket (docs/04 §28.13.9)', () => {
     expect(sql).toContain('forecast_date BETWEEN {today:Date} AND {until:Date}');
     expect(sql).toContain('p10');
     expect(sql).toContain('p90');
+  });
+
+  it('G64: query gudang hanya membaca dua view gudang, dengan company_id + warehouse_id (wh), tanpa kolom pelaku', () => {
+    const wh = names.filter((n) => n.startsWith('sm_wh_'));
+    expect(wh.sort()).toEqual(['sm_wh_bin_zones', 'sm_wh_daily', 'sm_wh_full_bins', 'sm_wh_lead_zones', 'sm_wh_open_waves', 'sm_wh_waves']);
+    for (const n of wh) {
+      const sql = SM_QUERIES[n].sql;
+      expect(sql, n).toContain('company_id IN {cids:Array(UInt32)}');
+      expect(sql, n).toContain('warehouse_id IN {wh:Array(UInt32)}');
+      expect(sql, n).toMatch(/efn_insight\.v_sm_(wms_picking_daily|bin_occupancy)/);
+      expect(sql, n).not.toMatch(/user_id|partner_id|\bcreate_uid\b|\bwrite_uid\b/);
+    }
+  });
+
+  it('G64: wave tepat waktu hanya is_wave = 1; bin memakai snapshot terakhir dan bukan baris zona; penuh = utilisasi > 0.95', () => {
+    expect(SM_QUERIES.sm_wh_waves.sql).toContain('is_wave = 1');
+    expect(SM_QUERIES.sm_wh_waves.sql).toContain('(day BETWEEN {from:Date} AND {to:Date})');
+    expect(SM_QUERIES.sm_wh_open_waves.sql).toContain('HAVING done_n < zones_n');
+    for (const n of ['sm_wh_bin_zones', 'sm_wh_full_bins'] as const) {
+      expect(SM_QUERIES[n].sql).toContain('snapshot_ts = (SELECT max(snapshot_ts)');
+      expect(SM_QUERIES[n].sql).toContain('is_zone = 0');
+    }
+    expect(SM_QUERIES.sm_wh_full_bins.sql).toContain('utilization > 0.95');
+    expect(SM_QUERIES.sm_wh_bin_zones.sql).toContain('utilization > 0.95');
   });
 
   it('k-anonim literal di query sinyal sama dengan K_ANON', () => {

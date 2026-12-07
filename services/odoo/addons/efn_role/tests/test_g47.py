@@ -1,6 +1,7 @@
 """G47 (docs/04 §28.13.2, fit-gap G47 §2.5) + G52 (§28.15.2): persona Insight di daftar grup sensitif (SEC-193).
 
 G52: grup persona dimiliki efn_insight (xmlid name tetap); kpi_admin tetap efn_insight_sm.
+G64 (§28.17.3 a): grup Insight Admin juga sensitif (tidak pernah ikut sinkron jabatan).
 """
 
 from odoo.tests import TransactionCase, tagged
@@ -16,6 +17,8 @@ SM_SENSITIVE = (
     # SEC-228 (G66): peran production planning (bisa memicu dokumen ke ESB) -> penetapan manual.
     "efn_insight.group_prodplan_planner",
     "efn_insight.group_prodplan_warehouse",
+    # G64 (docs/04 §28.17.3 a): Insight Admin akses penuh.
+    "efn_insight.group_insight_admin",
 )
 
 

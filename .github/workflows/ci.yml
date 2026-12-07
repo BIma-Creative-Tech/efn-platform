@@ -42,6 +42,7 @@ env:
     efn_setup_supermarket_online efn_web_home efn_setup_menu
     efn_account_asset efn_petty_cash efn_account_reconcile efn_bank_import efn_account_batch_payment
     efn_tax_withholding efn_account_deferred efn_account_localization
+    efn_wms efn_wms_scan
   EFN_INSTALL_ONLY_MODULES: efn_setup_security
 
 jobs:
@@ -566,12 +567,13 @@ jobs:
           --health-cmd "pg_isready -U odoo"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      EFN_TOUR_MODULES: efn_pos_otp_gate,efn_pos_payment_gateway,efn_pos_loyalty_ledger,efn_pos_kds,efn_online_order,efn_pos_refund_origin,efn_online_pos_counter,efn_expiry_monitor
+      EFN_TOUR_MODULES: efn_pos_otp_gate,efn_pos_payment_gateway,efn_pos_loyalty_ledger,efn_pos_kds,efn_online_order,efn_pos_refund_origin,efn_online_pos_counter,efn_expiry_monitor,efn_wms_scan
       # Jumlah test tour yang WAJIB berjalan (HttpCase di-skip diam-diam bila Chrome/websocket tidak ada).
       # 5 (OTP gate 3 + gateway 2) + 4 Poin EFN (Gelombang 13b) + 4 KDS efn_pos_kds (Gelombang 14)
       # + 1 KDS cetak cadangan saat tiket gagal (Gelombang 15, SEC-76). Total terhitung runner 20.
       # G48: +2 efn_expiry_monitor (FEFO + markdown lot; lot kedaluwarsa batal + override PIN) -> 31.
-      EFN_TOUR_MIN_TESTS: "31"
+      # G64: +1 efn_wms_scan (ambil satu baris wave end-to-end) -> 32.
+      EFN_TOUR_MIN_TESTS: "32"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

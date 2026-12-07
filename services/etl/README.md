@@ -352,6 +352,17 @@ Kode: `efn_etl/behavior.py`. DDL: `infra/clickhouse/init/16-g50-behavior.sql`. G
   docstring modul (lot, reservasi, konsinyasi, revaluasi).
 - Env compose baru: `ETL_SM_STOCK_RECONSTRUCT_DAYS`, `ETL_FORECAST_ACCURACY_WEEKS`, `ETL_FORECAST_ACCURACY_INTERVAL_SECONDS`
   (sebelumnya tidak diteruskan compose). Histori akurasi demo (A6): runbook `docs/runbooks/demo-supermarket-seed.md` §8.
+
+## G64: gudang SMD (docs/04 §28.17.2, ADR-052 Proposed)
+
+- Modul `efn_etl/sm_wms.py` (murni) + `sm_cycle.run_sm_wms_*`. Flag `ETL_ENABLE_SM_WMS` (false; butuh `ETL_ENABLE_SM`).
+  DDL `infra/clickhouse/init/21-g64-wms.sql`; view `efn_insight.v_sm_wms_picking_daily` / `v_sm_bin_occupancy` (W, dc+exec;
+  35 policy SM). Grant blok "Gelombang 64" di `sql/odoo-readonly-grants.sql` (tanpa kolom pelaku).
+- `sm_wms_dims`: lokasi/zona, storage category, berat produk (incremental) + kapasitas (salin penuh). `sm_wms_picking`:
+  wave x zona, jendela 7 hari (+ terbuka <= 90 hari + semua picking wave tersentuh), hanya baris berubah, nisan
+  `pickings = 0` untuk kunci yang hilang.
+- Memindah induk lokasi di Odoo tidak menaikkan `write_date` lokasi turunan -> reset watermark `sm_wms_locations`
+  (pola `products` di atas) setelah layout zona diubah.
 - Grant: blok "Gelombang 51" (`product_template.expiration_time`; rekonstruksi memakai kolom yang sudah di-grant).
 
 ## Test

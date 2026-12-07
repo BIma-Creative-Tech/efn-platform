@@ -1,1 +1,1 @@
-from . import test_setup_supermarket
+from . import test_g64_wms_config, test_setup_supermarket

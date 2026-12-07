@@ -9,6 +9,7 @@ import { RateLimiter } from '@/lib/rate-limit';
 import { SESSION_COOKIE, verifySessionValue } from '@/lib/session';
 import { handleSso, type SsoDeps } from '@/lib/sso-handler';
 import { IAT, KEY, makeToken, uniqueJti, VECTOR_TOKEN } from './helpers';
+import { makeTokenV3, PAYLOAD_H_JSON, TOKEN_E, TOKEN_H, TOKEN_I } from './helpers-v3';
 
 const SESSION_KEY = 'cd'.repeat(32);
 const ODOO = 'https://erp.test:9443';
@@ -114,6 +115,58 @@ describe('POST /sso: isi sesi dan respons', () => {
     expect(await res.text()).toBe('');
     expect(res.headers.get('location')).toBe('/');
     expect(res.headers.get('location')).not.toContain('eit1');
+  });
+});
+
+describe('POST /sso: Insight Admin (INSIGHT_ADMIN_ENABLED, docs/04 §28.17.3)', () => {
+  it('flag mati (default, tidak diisi): token admin 401 generik, tanpa cookie, jti tidak dikonsumsi', async () => {
+    const d = deps();
+    const res = await handleSso(post(form(TOKEN_H)), d);
+    expect(res.status).toBe(401);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(d.jti.size()).toBe(0);
+    const html = await res.text();
+    for (const leak of ['admin_disabled', 'admin', 'bad_claims']) expect(html).not.toContain(leak);
+    // eksplisit false sama saja
+    expect((await handleSso(post(form(TOKEN_I)), deps({ acceptAdmin: false }))).status).toBe(401);
+  });
+
+  it('flag aktif: token admin H diterima dan sesi membawa roles admin + cakupan penuh', async () => {
+    const d = deps({ acceptAdmin: true });
+    const res = await handleSso(post(form(TOKEN_H)), d);
+    expect(res.status).toBe(303);
+    expect(d.jti.size()).toBe(1);
+    const value = cookieValue(res);
+    expect(value.startsWith('eis3.')).toBe(true);
+    expect(verifySessionValue(value, SESSION_KEY, IAT + 10, true, true, true)).toMatchObject({
+      v: 3,
+      sub: 40,
+      roles: ['admin', 'category', 'dc', 'exec', 'marketing', 'store'],
+      codes: ['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'SMD', 'WTZ'],
+      wids: [0, 20, 21, 22, 23, 24, 25],
+      brs: [],
+      cats: [],
+    });
+  });
+
+  it('flag mati lalu cookie admin yang sudah terbit ditolak seketika; nyala lagi diterima (kill switch)', async () => {
+    const res = await handleSso(post(form(TOKEN_I)), deps({ acceptAdmin: true }));
+    expect(res.status).toBe(303);
+    const value = cookieValue(res);
+    expect(verifySessionValue(value, SESSION_KEY, IAT + 20, true, true, true)).not.toBeNull();
+    expect(verifySessionValue(value, SESSION_KEY, IAT + 20, true, true, false)).toBeNull();
+  });
+
+  it('admin "setengah" ditolak 401 walau flag aktif dan tanda tangan sah; jti tidak dikonsumsi', async () => {
+    const d = deps({ acceptAdmin: true });
+    const half = makeTokenV3({ roles: ['admin', 'exec'] }, PAYLOAD_H_JSON);
+    expect((await handleSso(post(form(half)), d)).status).toBe(401);
+    expect(d.jti.size()).toBe(0);
+  });
+
+  it('flag admin tidak memengaruhi token non-admin', async () => {
+    expect((await handleSso(post(form(TOKEN_E)), deps({ acceptAdmin: false }))).status).toBe(303);
+    expect((await handleSso(post(form(TOKEN_E)), deps({ acceptAdmin: true }))).status).toBe(303);
   });
 });
 

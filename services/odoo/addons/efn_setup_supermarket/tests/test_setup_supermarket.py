@@ -333,11 +333,13 @@ class TestSetupSupermarket(TransactionCase):
         outlet = self.env.ref(f"{MODULE}.warehouse_smd01", raise_if_not_found=False)
         if not outlet:
             self.skipTest("demo efn_setup_supermarket tidak dimuat")
+        # G64 (19.0.4.0.0, W-02): zona Dry/Chiller/Freezer punya bin backroom -> putaway ke bin pertama (complete_name)
+        # di zona itu; Zona Fresh tanpa bin -> tetap zona.
         cases = [
             ("product_category_smd_fresh_vegetable", "location_smd01_fresh"),  # rule induk Fresh
-            ("product_category_smd_dairy_chilled", "location_smd01_chiller"),
-            ("product_category_smd_frozen", "location_smd01_freezer"),
-            ("product_category_smd_snack", "location_smd01_dry"),
+            ("product_category_smd_dairy_chilled", "location_smd01_rak_c_01"),
+            ("product_category_smd_frozen", "location_smd01_rak_f_01"),
+            ("product_category_smd_snack", "location_smd01_rak_d_01"),
         ]
         for categ, zone in cases:
             with self.subTest(category=categ):
@@ -496,8 +498,11 @@ class TestSetupSupermarket(TransactionCase):
         ship = moves.filtered(lambda m: m.location_dest_id == transit)
         receipt = moves.filtered(lambda m: m.location_id == transit)
         self.assertEqual((len(pick), len(ship), len(receipt)), (1, 1, 1), "tiga leg: pick, ship, receipt")
-        self.assertEqual(pick.location_dest_id, self.dc.wh_output_stock_loc_id)
-        self.assertEqual(ship.location_id, self.dc.wh_output_stock_loc_id)
+        # G64 (19.0.4.0.0, W-04): pick DC bertujuan lane outlet STG-SMD01 di bawah Output, ship bersumber lane itu.
+        lane = self.env.ref(f"{MODULE}.location_smd_dc_stg_smd01")
+        self.assertEqual(lane.location_id, self.dc.wh_output_stock_loc_id)
+        self.assertEqual(pick.location_dest_id, lane)
+        self.assertEqual(ship.location_id, lane)
         self.assertEqual(receipt.location_dest_id, outlet.wh_input_stock_loc_id, "receipt mendarat di Input")
         self.assertEqual(receipt.location_final_id, outlet.lot_stock_id)
         self.assertEqual(receipt.picking_type_id, outlet.in_type_id)
@@ -519,9 +524,10 @@ class TestSetupSupermarket(TransactionCase):
         )
         self.assertEqual(store.picking_type_id, outlet.store_type_id)
         store.picking_id.action_assign()
+        # G64 (W-02): putaway kategori Dry Grocery -> bin backroom pertama di Zona Dry.
         self.assertEqual(
             store.move_line_ids.location_dest_id,
-            self.env.ref(f"{MODULE}.location_smd01_dry"),
+            self.env.ref(f"{MODULE}.location_smd01_rak_d_01"),
             "putaway kategori tetap berlaku pada langkah storage",
         )
         store.picking_id.move_ids.picked = True

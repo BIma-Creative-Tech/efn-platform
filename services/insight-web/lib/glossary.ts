@@ -316,6 +316,33 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     read: 'Makin besar porsinya, makin rendah angka terjual per produk dibanding kenyataan. Perbaikannya di pemetaan resep, bukan di data penjualan.',
     match: 'tak terpetakan',
   },
+  {
+    id: 'wave',
+    term: 'Gelombang ambil (wave)',
+    def: 'Sekelompok pesanan outlet yang diambil bersama di gudang dalam satu rilis, dibuat setelah batas order (cut-off).',
+    read: 'Tepat waktu = gelombang selesai sebelum jadwalnya di Odoo. Gelombang yang belum selesai tidak ikut dihitung.',
+    match: '\\bgelombang\\b|\\bwave\\b',
+  },
+  {
+    id: 'putaway',
+    term: 'Putaway',
+    def: 'Penyimpanan barang yang baru diterima ke rak/lokasi tujuannya di gudang.',
+    match: '\\bputaway\\b',
+  },
+  {
+    id: 'bin',
+    term: 'Rak (bin)',
+    def: 'Lokasi simpan terkecil di dalam zona gudang, misalnya satu rak atau slot palet.',
+    read: 'Rak kosong = tanpa stok positif. Rak penuh = utilisasi di atas 95%.',
+    match: '\\bbin\\b|\\brak\\b',
+  },
+  {
+    id: 'utilisasi',
+    term: 'Utilisasi rak',
+    def: 'Seberapa penuh rak terhadap kapasitasnya: yang lebih besar antara berat terisi dibanding batas berat dan qty terisi dibanding kapasitas qty.',
+    read: '100% = tepat penuh. Rak tanpa batas berat dan tanpa kapasitas qty tidak punya utilisasi. Berat SKU yang belum diisi di master produk membuat utilisasi berat terhitung kurang.',
+    match: '\\butilisasi\\b',
+  },
 ];
 
 const BY_ID = new Map(GLOSSARY.map((e) => [e.id, e]));

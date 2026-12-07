@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { ChartCard } from '@/components/ChartCard';
 import { ActionLink, SmCardAuto, SmKpiTile } from '@/components/sm/SmCard';
 import { SmFilterForm } from '@/components/sm/SmFilterForm';
@@ -98,6 +99,9 @@ export default async function DcPage({ searchParams }: { searchParams: SmSearchP
         actions={
           <>
             <span className="persona-chip">{chip}</span>
+            <Link className="btn btn-sm" href="/warehouse">
+              Gudang
+            </Link>
             <SmFreshnessBadge marts={[MARTS.replenishment, MARTS.dcFillRate, MARTS.stockValue, MARTS.dcPurchase]} freshness={base.freshness} t={t} now={now} />
           </>
         }

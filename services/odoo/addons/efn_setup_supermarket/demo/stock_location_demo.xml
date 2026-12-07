@@ -171,7 +171,10 @@
     <!-- Putaway per kategori di Stock outlet: Fresh -> Zona Fresh; Dairy & Chilled -> Chiller; Frozen -> Freezer;
          kategori ambient -> Dry. Rule per kategori daun/induk eksplisit (bukan satu rule di root) agar urutan tidak
          bergantung tie-break sequence. SMD05 tanpa rule Frozen (barang frozen memang tidak dikirim, assortment).
-         Python 3.12: comprehension di safe_eval (pola stock_warehouse_demo.xml). -->
+         Python 3.12: comprehension di safe_eval (pola stock_warehouse_demo.xml).
+         G64 (19.0.4.0.0, W-02): zona Dry/Chiller/Freezer punya bin backroom RAK-* (demo/stock_wms_demo.xml) -> rule
+         seq 10 memakai closest_location + storage_category_smd_outlet_bin, ditambah fallback seq 20 ke zona (fungsi
+         kedua). Zona Fresh tanpa bin -> tetap 'no'. DB demo lama: migrasi 19.0.4.0.0. -->
     <function model="stock.putaway.rule" name="create"
               eval="[[{
                   'location_in_id': obj().env.ref('efn_setup_supermarket.warehouse_' + w).lot_stock_id.id,
@@ -179,10 +182,28 @@
                   'category_id': ref('product_category_smd_' + c),
                   'company_id': ref('company_smd'),
                   'sequence': 10,
+                  'sublocation': 'no' if z == 'fresh' else 'closest_location',
+                  'storage_category_id': False if z == 'fresh' else ref('storage_category_smd_outlet_bin'),
               }
               for w in ('smd01', 'smd02', 'smd03', 'smd04', 'smd05')
               for c, z in (
                   ('fresh', 'fresh'), ('dairy_chilled', 'chiller'), ('frozen', 'freezer'),
+                  ('dry_grocery', 'dry'), ('beverage', 'dry'), ('snack', 'dry'), ('personal_care', 'dry'),
+                  ('household', 'dry'), ('alcohol', 'dry'), ('imported_premium', 'dry'),
+              )
+              if not (w == 'smd05' and z == 'freezer')]]"/>
+    <function model="stock.putaway.rule" name="create"
+              eval="[[{
+                  'location_in_id': obj().env.ref('efn_setup_supermarket.warehouse_' + w).lot_stock_id.id,
+                  'location_out_id': ref('location_' + w + '_' + z),
+                  'category_id': ref('product_category_smd_' + c),
+                  'company_id': ref('company_smd'),
+                  'sequence': 20,
+                  'sublocation': 'no',
+              }
+              for w in ('smd01', 'smd02', 'smd03', 'smd04', 'smd05')
+              for c, z in (
+                  ('dairy_chilled', 'chiller'), ('frozen', 'freezer'),
                   ('dry_grocery', 'dry'), ('beverage', 'dry'), ('snack', 'dry'), ('personal_care', 'dry'),
                   ('household', 'dry'), ('alcohol', 'dry'), ('imported_premium', 'dry'),
               )

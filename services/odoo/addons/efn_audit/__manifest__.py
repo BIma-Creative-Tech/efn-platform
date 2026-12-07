@@ -8,7 +8,9 @@
     # group_manager di privilege sendiri (widget Odoo 19). Tanpa perubahan skema/keanggotaan grup.
     # 19.0.1.5.0 (G52, docs/04 §28.15.3): CONTROL_SPECS res.users + efn_insight_esb_branch_ids, model kontrol baru
     # efn.insight.esb.branch (company_id, esb_brand, esb_branch_id, is_store, active). Tanpa perubahan skema.
-    "version": "19.0.1.5.0",
+    # 19.0.1.5.1 (G64, docs/04 §28.17.3): + efn_insight.group_insight_admin di CRITICAL_GROUP_XMLIDS. Tanpa perubahan
+    # skema/data.
+    "version": "19.0.1.5.1",
     "category": "EFN",
     "author": "Era Food and Nourishment",
     # LGPL-3. Tanpa dependency OCA/Cybrosys (ADR-031). OCA `auditlog` (AGPL-3) dan Cybrosys

@@ -136,6 +136,24 @@
         <field name="implied_ids" eval="[Command.link(ref('group_insight_user'))]"/>
     </record>
 
+    <!-- ================================================================== admin (G64, docs/04 §28.17.3, ADR-052 §3.3)
+         Hanya meng-imply group_insight_user (BUKAN all_brands/persona/kpi_admin): kill switch INSIGHT_ADMIN_ENABLED mati
+         = user jatuh ke cakupan grup lain miliknya (fail closed). Sensitif (efn_role) + critical grant (efn_audit).
+         Penetapan ke akun nyata = runtime lewat runbook, tanpa username di repo. -->
+    <record id="res_groups_privilege_insight_admin" model="res.groups.privilege">
+        <field name="name">Insight Admin — akses penuh</field>
+        <field name="category_id" ref="module_category_efn_insight"/>
+        <field name="sequence">80</field>
+        <field name="placeholder">–</field>
+        <field name="description">Semua brand F&amp;B, semua PT supermarket (semua toko, DC, dan baris tingkat PT), semua halaman Insight termasuk margin/HPP. Diberikan manual, diaudit. Tidak memberi hak tindakan apa pun di Odoo.</field>
+    </record>
+    <record id="group_insight_admin" model="res.groups">
+        <field name="name">Insight Admin — akses penuh</field>
+        <field name="comment">Base role admin di token eit3 (docs/04 §28.17.3). Efek hanya bila INSIGHT_ADMIN_ENABLED=true.</field>
+        <field name="privilege_id" ref="res_groups_privilege_insight_admin"/>
+        <field name="implied_ids" eval="[Command.link(ref('group_insight_user'))]"/>
+    </record>
+
     <!-- ================================================================== record rule (G52) -->
     <data noupdate="1">
         <record id="efn_insight_esb_branch_rule_company" model="ir.rule">

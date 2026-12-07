@@ -170,7 +170,13 @@ migrasi; keanggotaan grup tetap). Test `tests/test_privilege.py`.
 - Refund baris markdown mengurangi `qty_sold` hanya bila baris refund membawa `efn_markdown_ref` (belum diverifikasi
   apakah refund core menyalin field ini).
 - Server tidak memilih lot FEFO untuk order tersinkron **tanpa** lot (fit-gap §2.3 butir 4); belum dibangun.
-- Filter reservasi di sisi DC (lewati lot yang pasti ditolak outlet, fit-gap S-10) belum dibangun.
+- W-14 (fit-gap `G64_SMD_WMS.md`, 19.0.1.2.0): reservasi otomatis move dari gudang DC ke outlet (langsung, atau
+  pick DC yang tujuan akhirnya outlet lewat `location_final_id`/move berantai) melewati lot dengan `expiration_date`
+  sebelum tengah malam lokal (maks(hari ini, tanggal move) + `efn_min_receipt_days` efektif). Override di
+  `stock.move._update_reserved_quantity` + `stock.quant._get_gather_domain` (pola konteks `with_expiration`
+  `product_expiry`). Mitigasi R-L07. Batasan: jalur reservasi strict MTO (`quants_cache`) dan pilihan lot manual
+  picker tidak difilter (cek penerimaan outlet tetap gerbang akhir); ketersediaan (`_get_available_quantity`) tidak
+  difilter, jadi move bisa tampil tersedia tetapi hanya sebagian terpesan. Belum diuji pada rute resupply nyata.
 - Override penerimaan berlaku per picking (bukan per lot); perubahan baris setelah override tidak dicek ulang.
 - Default umur produk per kategori (S-05 "template mewarisi saat dibuat") belum dibangun.
 - Perubahan parameter `efn_expiry_monitor.*` teraudit hanya bila aturan audit parameter `efn_*` (SEC-207,

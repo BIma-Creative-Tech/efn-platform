@@ -5,7 +5,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { requireSession } from './auth';
-import { personaChip, DENIAL_PATH, PERSONA_ROUTES, smRouteDenial } from './sm-personas';
+import { personaChip, DENIAL_PATH, PERSONA_ROUTES, smRouteDenial, WAREHOUSE_ROUTE } from './sm-personas';
 import type { Persona } from './claims';
 import type { RawParams } from './filters';
 import { getConfig } from './runtime';
@@ -15,12 +15,15 @@ import { parseSmFilters, storeWindow } from './sm-filters';
 export type SmSearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export async function smPage(
-  persona: Persona,
+  persona: Persona | 'warehouse',
   searchParams: SmSearchParams,
   opts: { defaultDays: number },
 ): Promise<{ ctx: SmCtx; adjusted: boolean; chip: string }> {
   const session = await requireSession();
-  const denial = smRouteDenial(PERSONA_ROUTES[persona], session, getConfig().smEnabled);
+  // 'warehouse' (G64): rute /warehouse, dibuka persona dc atau exec; chip memakai persona yang dimiliki sesi.
+  const route = persona === 'warehouse' ? WAREHOUSE_ROUTE : PERSONA_ROUTES[persona];
+  const chipPersona: Persona = persona === 'warehouse' ? (session.roles.includes('dc') ? 'dc' : 'exec') : persona;
+  const denial = smRouteDenial(route, session, getConfig().smEnabled);
   if (denial) redirect(DENIAL_PATH[denial]);
 
   const now = new Date();
@@ -34,6 +37,6 @@ export async function smPage(
   }
   const base = await loadSmBase(session, now);
   const ctx = makeCtx(session, filters, base, now);
-  const chip = personaChip(persona, session.wids, base.warehouses);
+  const chip = personaChip(chipPersona, session.wids, base.warehouses);
   return { ctx, adjusted: parsed.adjusted, chip };
 }

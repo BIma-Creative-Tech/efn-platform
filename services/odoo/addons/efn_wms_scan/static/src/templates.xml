@@ -1,0 +1,603 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- efn_wms_scan (G64 W-09, ADR-052 Proposed): template OWL. Spesifikasi UX docs/design/efn-wms-scan.md §1-§5.
+     Warna tidak pernah satu-satunya pembawa makna: setiap status punya ikon + teks. -->
+<templates xml:space="preserve">
+
+    <!-- ============================================================ App -->
+    <t t-name="efn_wms_scan.App">
+        <div class="o_wms_scan" lang="id"
+             t-att-class="{'o_wms_flash_ok': state.flash === 'ok', 'o_wms_flash_error': state.flash === 'error', 'is-offline': !state.online}">
+            <header class="o_wms_bar">
+                <button t-if="state.screen !== 'home'" type="button" class="o_wms_icon_btn o_wms_back"
+                        aria-label="Kembali ke daftar tugas" t-on-click="goHome">
+                    <i class="fa fa-arrow-left" aria-hidden="true"/>
+                </button>
+                <h1 class="o_wms_title" t-esc="screen.title"/>
+                <span class="o_wms_company" t-esc="companyName"/>
+                <span class="o_wms_conn" t-att-class="state.online ? 'is-online' : 'is-offline'">
+                    <i t-att-class="state.online ? 'fa fa-wifi' : 'fa fa-chain-broken'" aria-hidden="true"/>
+                    <t t-esc="state.online ? 'Online' : 'Terputus'"/>
+                </span>
+                <button type="button" class="o_wms_icon_btn o_wms_menu_btn" aria-label="Menu"
+                        t-att-aria-expanded="state.menuOpen ? 'true' : 'false'" t-on-click="toggleMenu">
+                    <i class="fa fa-ellipsis-v" aria-hidden="true"/>
+                </button>
+                <div t-if="state.menuOpen" class="o_wms_menu" role="menu">
+                    <button type="button" role="menuitemcheckbox" t-att-aria-checked="state.sound ? 'true' : 'false'"
+                            t-on-click="toggleSound">
+                        <i t-att-class="state.sound ? 'fa fa-volume-up' : 'fa fa-volume-off'" aria-hidden="true"/>
+                        Suara: <t t-esc="state.sound ? 'nyala' : 'mati'"/>
+                    </button>
+                    <button type="button" role="menuitemcheckbox" t-att-aria-checked="state.vibrate ? 'true' : 'false'"
+                            t-on-click="toggleVibrate">
+                        <i class="fa fa-mobile" aria-hidden="true"/>
+                        Getar: <t t-esc="state.vibrate ? 'nyala' : 'mati'"/>
+                    </button>
+                    <button type="button" role="menuitem" t-on-click="toggleHistory">
+                        <i class="fa fa-history" aria-hidden="true"/> Riwayat scan
+                    </button>
+                </div>
+            </header>
+            <div t-if="!state.online" class="o_wms_banner o_wms_banner_error o_wms_banner_offline" role="alert">
+                <i class="fa fa-chain-broken" aria-hidden="true"/>
+                <span>Tidak ada koneksi. Pindai dan simpan dinonaktifkan sampai tersambung kembali.</span>
+            </div>
+            <div t-elif="state.banner" t-att-class="'o_wms_banner o_wms_banner_' + state.banner.kind"
+                 t-att-role="state.banner.kind === 'error' ? 'alert' : 'status'">
+                <i t-if="state.banner.kind === 'error'" class="fa fa-times-circle" aria-hidden="true"/>
+                <i t-elif="state.banner.kind === 'warn'" class="fa fa-exclamation-triangle" aria-hidden="true"/>
+                <i t-else="" class="fa fa-check-circle" aria-hidden="true"/>
+                <span class="o_wms_banner_text" t-esc="state.banner.text"/>
+                <details t-if="state.banner.detail and isSupervisor" class="o_wms_detail">
+                    <summary>Detail</summary>
+                    <span t-esc="state.banner.detail"/>
+                </details>
+            </div>
+            <section t-if="state.showHistory" class="o_wms_history" aria-label="Riwayat scan">
+                <button type="button" class="btn o_wms_secondary" t-on-click="toggleHistory">Tutup riwayat</button>
+                <ol>
+                    <li t-foreach="state.history" t-as="entry" t-key="entry.id" t-att-class="'is-' + entry.kind">
+                        <span class="o_wms_mono" t-esc="entry.time"/> <t t-esc="entry.text"/>
+                    </li>
+                </ol>
+            </section>
+            <main class="o_wms_main">
+                <t t-component="screen.component" t-props="screenProps" t-key="state.screenKey"/>
+            </main>
+        </div>
+    </t>
+
+    <!-- ============================================================ Widget -->
+    <t t-name="efn_wms_scan.ScanInput">
+        <form class="o_wms_scan_form" autocomplete="off" t-on-submit="submit">
+            <label class="o_wms_label" for="o_wms_scan_input">Kolom scan</label>
+            <div class="o_wms_scan_row">
+                <input t-ref="input" id="o_wms_scan_input" class="o_wms_scan_input" type="text"
+                       t-att-inputmode="state.manual ? 'text' : 'none'" t-model="state.value"
+                       t-att-disabled="props.disabled" autocapitalize="off" spellcheck="false"
+                       placeholder="Scan atau ketik kode"/>
+                <button type="submit" class="btn o_wms_scan_submit" t-att-disabled="props.disabled"
+                        aria-label="Kirim kode">OK</button>
+                <button t-if="cameraSupported" type="button" class="btn o_wms_scan_camera"
+                        t-att-disabled="props.disabled" aria-label="Scan dengan kamera" t-on-click="openCamera">
+                    <i class="fa fa-camera" aria-hidden="true"/>
+                </button>
+            </div>
+            <button type="button" class="o_wms_link" t-on-click="toggleManual">
+                <t t-esc="state.manual ? 'Mode scanner (sembunyikan keyboard)' : 'Ketik manual'"/>
+            </button>
+        </form>
+    </t>
+
+    <t t-name="efn_wms_scan.QtyStepper">
+        <div class="o_wms_stepper">
+            <label class="o_wms_label" for="o_wms_qty_input" t-esc="props.label or 'Jumlah'"/>
+            <div class="o_wms_stepper_row">
+                <button type="button" class="btn o_wms_step_btn" aria-label="Kurangi satu"
+                        t-att-disabled="props.disabled" t-on-click="() => this.add(-1)">−</button>
+                <input id="o_wms_qty_input" class="o_wms_qty_input" type="text" inputmode="decimal"
+                       role="spinbutton" t-att-aria-valuenow="props.value" t-att-aria-valuemin="min"
+                       t-att-aria-valuemax="max === null ? undefined : max" t-att-value="display"
+                       t-att-disabled="props.disabled" t-on-change="onInput"/>
+                <button type="button" class="btn o_wms_step_btn" aria-label="Tambah satu"
+                        t-att-disabled="props.disabled" t-on-click="() => this.add(1)">+</button>
+            </div>
+            <div class="o_wms_quick">
+                <t t-foreach="[1, 5, 10]" t-as="delta" t-key="delta">
+                    <button type="button" class="btn o_wms_quick_btn" t-att-disabled="props.disabled"
+                            t-att-aria-label="'Tambah ' + delta" t-on-click="() => this.add(delta)">+<t t-esc="delta"/></button>
+                </t>
+            </div>
+            <p t-if="max !== null" class="o_wms_hint">Maksimal <t t-esc="props.maxLabel or max"/></p>
+        </div>
+    </t>
+
+    <t t-name="efn_wms_scan.Dialog">
+        <div class="o_wms_dialog_backdrop">
+            <div t-ref="root" role="dialog" aria-modal="true" t-att-aria-label="props.title"
+                 t-att-class="'o_wms_dialog o_wms_dialog_' + (props.kind or 'info')">
+                <h2 class="o_wms_dialog_title">
+                    <i t-if="props.kind === 'error'" class="fa fa-times-circle" aria-hidden="true"/>
+                    <i t-elif="props.kind === 'warn'" class="fa fa-exclamation-triangle" aria-hidden="true"/>
+                    <t t-esc="props.title"/>
+                </h2>
+                <t t-slot="default"/>
+            </div>
+        </div>
+    </t>
+
+    <!-- Pilihan alasan (radio) + catatan, dipakai Putaway/Pick. ``holder`` = objek state {reasons, reason, note}. -->
+    <t t-name="efn_wms_scan.ReasonPicker">
+        <fieldset class="o_wms_reasons">
+            <legend class="o_wms_label">Alasan (wajib)</legend>
+            <t t-foreach="holder.reasons" t-as="reason" t-key="reason.code">
+                <label class="o_wms_reason">
+                    <input type="radio" name="o_wms_reason" t-att-value="reason.code"
+                           t-att-checked="holder.reason and holder.reason.code === reason.code"
+                           t-on-change="() => this.pickReason(reason)"/>
+                    <span t-esc="reason.label"/>
+                </label>
+            </t>
+            <label class="o_wms_label" for="o_wms_reason_note">
+                Catatan<t t-if="holder.reason and holder.reason.needs_note"> (wajib)</t>
+            </label>
+            <input id="o_wms_reason_note" class="o_wms_text_input" t-att-value="holder.note" maxlength="256"
+                   t-att-aria-required="holder.reason and holder.reason.needs_note ? 'true' : 'false'"
+                   t-on-input="(ev) => this.setNote(ev.target.value)"/>
+        </fieldset>
+    </t>
+
+    <!-- ============================================================ Home -->
+    <t t-name="efn_wms_scan.Home">
+        <div class="o_wms_screen o_wms_home">
+            <p class="o_wms_instruction" aria-live="polite">Pilih tugas atau scan barcode dokumen</p>
+            <ScanInput onScan="(code) => app.dispatchScan(code)" disabled="!appState.online or appState.busy"/>
+            <div t-if="state.loading" class="o_wms_loading" role="status">Memuat...</div>
+            <div t-elif="state.failed and !state.home" class="o_wms_empty">
+                <p>Gagal memuat daftar tugas.</p>
+                <button type="button" class="btn o_wms_secondary" t-on-click="load">Coba lagi</button>
+            </div>
+            <t t-else="">
+                <p t-if="isEmpty" class="o_wms_empty">Tidak ada tugas. Tekan Segarkan untuk muat ulang.</p>
+                <div class="o_wms_cards">
+                    <t t-foreach="cards" t-as="card" t-key="card.task">
+                        <button type="button" class="o_wms_task" t-att-data-task="card.task"
+                                t-att-aria-label="card.label + ', ' + card.count + ' ' + card.unit"
+                                t-on-click="() => this.open(card.task)">
+                            <i t-att-class="'fa fa-2x ' + card.icon" aria-hidden="true"/>
+                            <span class="o_wms_task_label" t-esc="card.label"/>
+                            <span class="o_wms_task_count" t-esc="card.count"/>
+                            <span class="o_wms_task_unit" t-esc="card.unit"/>
+                            <span t-if="card.hint" class="o_wms_task_hint">milik saya: <t t-esc="card.hint"/></span>
+                            <i class="fa fa-chevron-right" aria-hidden="true"/>
+                        </button>
+                    </t>
+                </div>
+                <button type="button" class="btn o_wms_secondary o_wms_refresh" t-on-click="load">
+                    <i class="fa fa-refresh" aria-hidden="true"/> Segarkan
+                </button>
+            </t>
+        </div>
+    </t>
+
+    <!-- ============================================================ Receive -->
+    <t t-name="efn_wms_scan.Receive">
+        <div class="o_wms_screen o_wms_receive">
+            <p class="o_wms_instruction" aria-live="polite" t-esc="instruction"/>
+            <div t-if="state.doc" class="o_wms_card o_wms_context">
+                <div class="o_wms_card_title" t-esc="state.doc.picking.name"/>
+                <div t-if="state.doc.picking.partner" t-esc="state.doc.picking.partner"/>
+                <div t-if="state.doc.picking.origin" class="o_wms_mono" t-esc="state.doc.picking.origin"/>
+            </div>
+            <ScanInput t-if="state.mode !== 'summary'" onScan="(code) => app.dispatchScan(code)"
+                       disabled="!appState.online or appState.busy"/>
+            <div t-if="state.loading" class="o_wms_loading" role="status">Memuat...</div>
+            <t t-elif="state.mode === 'list'">
+                <p t-if="!state.pickings.length" class="o_wms_empty">Tidak ada penerimaan yang menunggu.</p>
+                <ul class="o_wms_list">
+                    <li t-foreach="state.pickings" t-as="p" t-key="p.id">
+                        <button type="button" class="o_wms_list_item" t-on-click="() => this.openDoc(p.id)">
+                            <span class="o_wms_card_title" t-esc="p.name"/>
+                            <span t-if="p.partner" t-esc="p.partner"/>
+                            <span t-if="p.origin" class="o_wms_mono" t-esc="p.origin"/>
+                            <span><t t-esc="p.line_count"/> baris · <t t-esc="formatDate(p.scheduled_date)"/></span>
+                        </button>
+                    </li>
+                </ul>
+            </t>
+            <t t-elif="state.mode === 'items' or state.mode === 'summary'">
+                <ul class="o_wms_list">
+                    <li t-foreach="state.doc.lines" t-as="line" t-key="line.move_id"
+                        t-att-class="'o_wms_line ' + (line.done >= line.demand ? 'is-done' : 'is-open')">
+                        <i t-if="line.done >= line.demand" class="fa fa-check" aria-hidden="true"/>
+                        <i t-else="" class="fa fa-exclamation-triangle" aria-hidden="true"/>
+                        <span class="o_wms_card_title" t-esc="line.product.name"/>
+                        <span class="o_wms_qty_small">
+                            <t t-esc="formatQty(line.done)"/> / <t t-esc="formatQty(line.demand)"/> <t t-esc="line.uom"/>
+                            <t t-if="state.mode === 'summary' and line.done !== line.demand">
+                                (selisih <t t-esc="formatQty(line.done - line.demand)"/>)
+                            </t>
+                        </span>
+                        <t t-foreach="line.lots" t-as="lot" t-key="lot_index">
+                            <span class="o_wms_mono o_wms_chip_small">
+                                <t t-esc="lot.lot_name or ''"/> <t t-esc="formatQty(lot.quantity)"/>
+                                <t t-if="lot.expiration_date"> · ED <t t-esc="formatDate(lot.expiration_date)"/></t>
+                            </span>
+                        </t>
+                    </li>
+                </ul>
+            </t>
+            <t t-elif="state.mode === 'lot'">
+                <div class="o_wms_card">
+                    <div class="o_wms_card_title" t-esc="state.current.line.product.name"/>
+                    <label class="o_wms_label" for="o_wms_lot_name">Lot (wajib)</label>
+                    <input id="o_wms_lot_name" class="o_wms_text_input o_wms_mono" aria-required="true"
+                           t-model="state.current.lotName"/>
+                    <t t-if="state.current.line.product.use_expiration_date">
+                        <label class="o_wms_label" for="o_wms_lot_expiry">Tanggal kedaluwarsa (wajib untuk lot baru)</label>
+                        <input id="o_wms_lot_expiry" type="date" class="o_wms_text_input" t-model="state.current.expiry"/>
+                    </t>
+                </div>
+            </t>
+            <t t-elif="state.mode === 'qty'">
+                <div class="o_wms_card o_wms_context">
+                    <div class="o_wms_card_title" t-esc="state.current.line.product.name"/>
+                    <div t-if="state.current.lotName" class="o_wms_mono">Lot <t t-esc="state.current.lotName"/></div>
+                    <div t-if="state.current.expiry" class="o_wms_expiry">ED <t t-esc="formatDate(state.current.expiry)"/></div>
+                    <div>Sisa diminta: <t t-esc="formatQty(remaining(state.current.line))"/> <t t-esc="state.current.line.uom"/></div>
+                </div>
+                <QtyStepper value="state.current.qty" onChange="(value) => this.setQty(value)"
+                            label="'Jumlah ' + state.current.line.product.name" disabled="appState.busy"/>
+            </t>
+
+            <div class="o_wms_actions">
+                <t t-if="state.mode === 'items'">
+                    <button type="button" class="btn o_wms_primary" t-on-click="toSummary"
+                            t-att-disabled="!appState.online or appState.busy">Selesaikan penerimaan</button>
+                    <button type="button" class="btn o_wms_secondary" t-on-click="backToList">Daftar dokumen</button>
+                </t>
+                <t t-elif="state.mode === 'lot'">
+                    <button type="button" class="btn o_wms_primary" t-on-click="lotDone">Lanjut</button>
+                    <button type="button" class="btn o_wms_secondary" t-on-click="cancelLine">Batal</button>
+                </t>
+                <t t-elif="state.mode === 'qty'">
+                    <button type="button" class="btn o_wms_primary o_wms_confirm" t-on-click="confirmQty"
+                            t-att-disabled="!appState.online or appState.busy">
+                        <t t-if="appState.busy">Menyimpan...</t><t t-else="">Konfirmasi</t>
+                    </button>
+                    <button type="button" class="btn o_wms_secondary" t-on-click="cancelLine">Batal</button>
+                </t>
+                <t t-elif="state.mode === 'summary'">
+                    <button type="button" class="btn o_wms_primary o_wms_confirm" t-on-click="() => this.validate()"
+                            t-att-disabled="!appState.online or appState.busy">
+                        <t t-if="appState.busy">Menyimpan...</t><t t-else="">Selesaikan penerimaan</t>
+                    </button>
+                    <button type="button" class="btn o_wms_secondary" t-on-click="backToItems">Kembali scan</button>
+                </t>
+            </div>
+
+            <WmsDialog t-if="state.choice" kind="'warn'"
+                       title="state.choice.kind === 'expiry' ? 'ED terlalu dekat atau lewat' : 'Sebagian barang belum diterima'">
+                <t t-if="state.choice.kind === 'backorder'">
+                    <p>Pilih perlakuan untuk sisa barang:</p>
+                    <button type="button" class="btn o_wms_primary" t-on-click="() => this.choose('create')">
+                        Tutup, sisanya backorder<t t-if="state.choice.default === 'create'"> (disarankan)</t>
+                    </button>
+                    <button type="button" class="btn o_wms_secondary" t-on-click="() => this.choose('none')">
+                        Tutup tanpa sisa<t t-if="state.choice.default === 'none'"> (disarankan)</t>
+                    </button>
+                </t>
+                <t t-else="">
+                    <p>Ada lot yang sudah atau hampir kedaluwarsa di penerimaan ini.</p>
+                    <button type="button" class="btn o_wms_primary" t-on-click="() => this.choose('accept')">Terima dan lanjutkan</button>
+                    <button type="button" class="btn o_wms_secondary" t-on-click="() => this.choose('cancel')">Batal</button>
+                </t>
+            </WmsDialog>
+            <WmsDialog t-if="state.rejection" kind="'error'" title="state.rejection.title">
+                <p role="alert" t-esc="state.rejection.text"/>
+                <button type="button" class="btn o_wms_primary" t-on-click="closeRejection">Mengerti</button>
+            </WmsDialog>
+        </div>
+    </t>
+
+    <!-- ============================================================ Putaway -->
+    <t t-name="efn_wms_scan.Putaway">
+        <div class="o_wms_screen o_wms_putaway">
+            <p class="o_wms_instruction" aria-live="polite" t-esc="instruction"/>
+            <div t-if="state.mode === 'bin'" class="o_wms_target">
+                <span class="o_wms_chip" t-esc="state.line.suggested_location.barcode or state.line.suggested_location.short_name"/>
+                <span t-if="state.line.zone">Zona <t t-esc="state.line.zone"/></span>
+            </div>
+            <ScanInput onScan="(code) => app.dispatchScan(code)" disabled="!appState.online or appState.busy"/>
+            <div t-if="state.loading" class="o_wms_loading" role="status">Memuat...</div>
+            <t t-elif="state.mode === 'list'">
+                <p t-if="!state.lines.length" class="o_wms_empty">Tidak ada barang yang menunggu disimpan.</p>
+                <t t-foreach="groups" t-as="group" t-key="group.picking.id">
+                    <h2 class="o_wms_group_title" t-esc="group.picking.name"/>
+                    <ul class="o_wms_list">
+                        <li t-foreach="group.lines" t-as="line" t-key="line.move_line_id">
+                            <button type="button" class="o_wms_list_item" t-on-click="() => this.select(line)">
+                                <span class="o_wms_card_title" t-esc="line.product.name"/>
+                                <span t-if="line.lot_name" class="o_wms_mono">Lot <t t-esc="line.lot_name"/></span>
+                                <span><t t-esc="formatQty(line.quantity)"/> <t t-esc="line.uom"/> → <span class="o_wms_mono" t-esc="line.suggested_location.short_name"/></span>
+                            </button>
+                        </li>
+                    </ul>
+                </t>
+            </t>
+            <t t-elif="state.mode === 'bin'">
+                <div class="o_wms_card o_wms_context">
+                    <div class="o_wms_card_title" t-esc="state.line.product.name"/>
+                    <div t-if="state.line.lot_name" class="o_wms_mono">Lot <t t-esc="state.line.lot_name"/></div>
+                    <div class="o_wms_qty_big"><t t-esc="formatQty(state.qty)"/> <t t-esc="state.line.uom"/></div>
+                    <div>Dari <span class="o_wms_mono" t-esc="state.line.from_location.short_name"/></div>
+                </div>
+                <QtyStepper t-if="state.split" value="state.qty" min="0" max="state.line.quantity"
+                            onChange="(value) => this.setQty(value)" label="'Jumlah disimpan di bin ini'"
+                            disabled="appState.busy"/>
+            </t>
+            <div class="o_wms_actions" t-if="state.mode === 'bin'">
+                <button type="button" class="btn o_wms_secondary" t-on-click="toggleSplit">
+                    <t t-esc="state.split ? 'Simpan semua' : 'Pisah (simpan sebagian)'"/>
+                </button>
+                <button type="button" class="btn o_wms_secondary" t-on-click="back">Batal</button>
+            </div>
+            <WmsDialog t-if="state.override" kind="'warn'" title="'Bin berbeda dari saran'">
+                <p>Saran: <span class="o_wms_mono" t-esc="state.override.suggested.short_name or state.override.suggested.name"/>.
+                   Dipindai: <span class="o_wms_mono" t-esc="state.override.location.name"/>.</p>
+                <t t-call="efn_wms_scan.ReasonPicker">
+                    <t t-set="holder" t-value="state.override"/>
+                </t>
+                <button type="button" class="btn o_wms_primary o_wms_confirm" t-on-click="confirmOverride"
+                        t-att-disabled="!appState.online or appState.busy">
+                    <t t-if="appState.busy">Menyimpan...</t><t t-else="">Konfirmasi</t>
+                </button>
+                <button type="button" class="btn o_wms_secondary" t-on-click="cancelOverride">Batal</button>
+            </WmsDialog>
+        </div>
+    </t>
+
+    <!-- ============================================================ Wave Pick -->
+    <t t-name="efn_wms_scan.Pick">
+        <div class="o_wms_screen o_wms_pick">
+            <p class="o_wms_instruction" aria-live="polite" t-esc="instruction"/>
+            <div t-if="scanTarget" class="o_wms_target"><span class="o_wms_chip" t-esc="scanTarget"/></div>
+            <ScanInput t-if="state.mode !== 'waves' and state.mode !== 'done'" onScan="(code) => app.dispatchScan(code)"
+                       disabled="!appState.online or appState.busy"/>
+            <div t-if="state.loading" class="o_wms_loading" role="status">Memuat...</div>
+            <t t-elif="state.mode === 'waves'">
+                <p t-if="!state.waves.length" class="o_wms_empty">Tidak ada wave yang dirilis.</p>
+                <ul class="o_wms_list">
+                    <li t-foreach="state.waves" t-as="wave" t-key="wave.id" class="o_wms_wave">
+                        <div class="o_wms_card_title"><t t-esc="wave.name"/> · <t t-esc="wave.zone"/></div>
+                        <div t-if="wave.delivery_date">Kirim <t t-esc="formatDate(wave.delivery_date)"/></div>
+                        <div><t t-esc="wave.line_count"/> baris · <t t-esc="formatQty(wave.qty)"/> unit</div>
+                        <div t-if="wave.user and !wave.mine"><i class="fa fa-lock" aria-hidden="true"/> Dipegang <t t-esc="wave.user.name"/></div>
+                        <button type="button" class="btn o_wms_primary o_wms_wave_claim"
+                                t-att-disabled="(wave.user and !wave.mine) or !appState.online or appState.busy"
+                                t-on-click="() => this.claim(wave)">
+                            <t t-esc="wave.mine ? 'Lanjutkan' : 'Ambil wave'"/>
+                        </button>
+                    </li>
+                </ul>
+                <button type="button" class="btn o_wms_secondary" t-on-click="loadWaves">
+                    <i class="fa fa-refresh" aria-hidden="true"/> Segarkan
+                </button>
+            </t>
+            <t t-elif="state.mode === 'done'">
+                <div class="o_wms_card o_wms_done" role="status">
+                    <i class="fa fa-check-circle fa-3x" aria-hidden="true"/>
+                    <div class="o_wms_card_title">Wave selesai diambil</div>
+                    <div>Diambil <t t-esc="formatQty(state.summary.picked_qty)"/> dari <t t-esc="formatQty(state.summary.target_qty)"/></div>
+                    <div t-if="state.summary.short_lines"><i class="fa fa-exclamation-triangle" aria-hidden="true"/> Kekurangan: <t t-esc="state.summary.short_lines"/> baris</div>
+                </div>
+                <div class="o_wms_actions">
+                    <button type="button" class="btn o_wms_primary o_wms_to_stage" t-on-click="toStaging">Ke Staging</button>
+                </div>
+            </t>
+            <t t-elif="state.step">
+                <div class="o_wms_card o_wms_context">
+                    <div class="o_wms_progress">Langkah <t t-esc="state.step.index"/> dari <t t-esc="state.step.total"/></div>
+                    <div class="o_wms_mono o_wms_loc" t-esc="state.step.location.short_name"/>
+                    <div class="o_wms_card_title" t-esc="state.step.product.name"/>
+                    <div t-if="state.step.lot" class="o_wms_mono">Lot FEFO <t t-esc="state.step.lot.name"/></div>
+                    <div t-if="state.step.expiration_date" class="o_wms_expiry">ED <t t-esc="formatDate(state.step.expiration_date)"/></div>
+                    <div class="o_wms_qty_big"><t t-esc="formatQty(state.step.qty_target)"/> <t t-esc="state.step.uom"/></div>
+                    <button type="button" class="o_wms_link" t-att-aria-expanded="state.showOutlets ? 'true' : 'false'"
+                            t-on-click="toggleOutlets">Rincian per outlet</button>
+                    <ul t-if="state.showOutlets" class="o_wms_outlets">
+                        <li t-foreach="state.step.per_outlet" t-as="row" t-key="row.move_line_id">
+                            <span class="o_wms_mono" t-esc="row.outlet ? row.outlet.code : row.picking"/>: <t t-esc="formatQty(row.quantity)"/>
+                        </li>
+                    </ul>
+                </div>
+                <QtyStepper t-if="state.mode === 'qty'" value="state.qty" min="0" max="state.step.qty_target"
+                            onChange="(value) => this.setQty(value)" label="'Jumlah ' + state.step.product.name"
+                            disabled="appState.busy"/>
+                <div class="o_wms_actions">
+                    <button t-if="state.mode === 'qty'" type="button" class="btn o_wms_primary o_wms_confirm"
+                            t-att-disabled="!appState.online or appState.busy" t-on-click="() => this.confirm()">
+                        <t t-if="appState.busy">Menyimpan...</t><t t-else="">Konfirmasi ambil</t>
+                    </button>
+                    <button type="button" class="btn o_wms_secondary o_wms_skip"
+                            t-att-disabled="!appState.online or appState.busy" t-on-click="() => this.openReasons('skip')">
+                        Lewati
+                    </button>
+                </div>
+            </t>
+
+            <WmsDialog t-if="state.dialog and (state.dialog.kind === 'short' or state.dialog.kind === 'skip')" kind="'warn'"
+                       title="state.dialog.kind === 'short' ? 'Alasan kekurangan' : 'Alasan melewati langkah'">
+                <p t-if="state.dialog.kind === 'short'">
+                    Ambil <t t-esc="formatQty(state.qty)"/> dari <t t-esc="formatQty(state.step.qty_target)"/>.
+                </p>
+                <t t-call="efn_wms_scan.ReasonPicker">
+                    <t t-set="holder" t-value="state.dialog"/>
+                </t>
+                <button type="button" class="btn o_wms_primary o_wms_confirm" t-on-click="submitReason"
+                        t-att-disabled="!appState.online or appState.busy">
+                    <t t-if="appState.busy">Menyimpan...</t><t t-else="">Konfirmasi</t>
+                </button>
+                <button type="button" class="btn o_wms_secondary" t-on-click="closeDialog">Batal</button>
+            </WmsDialog>
+            <WmsDialog t-if="state.dialog and state.dialog.kind === 'lot'" kind="'warn'" title="'Lot berbeda dari FEFO'">
+                <p>Pakai lot <span class="o_wms_mono" t-esc="state.dialog.lot.name"/>
+                    <t t-if="state.dialog.lot.expiration_date"> (ED <t t-esc="formatDate(state.dialog.lot.expiration_date)"/>)</t>
+                    sebagai pengganti <span class="o_wms_mono" t-esc="state.dialog.expected and state.dialog.expected.name"/>?</p>
+                <button type="button" class="btn o_wms_primary" t-on-click="acceptLotChange">Ya, ganti lot</button>
+                <button type="button" class="btn o_wms_secondary" t-on-click="closeDialog">Batal</button>
+            </WmsDialog>
+            <WmsDialog t-if="state.dialog and state.dialog.kind === 'assortment'" kind="'error'" title="state.dialog.title">
+                <p role="alert" t-esc="state.dialog.text"/>
+                <p>Jangan dikirim. Pisahkan barang ini.</p>
+                <button type="button" class="btn o_wms_primary" t-on-click="closeDialog">Mengerti</button>
+                <button type="button" class="btn o_wms_secondary" t-on-click="flagProblem">Tandai bermasalah</button>
+            </WmsDialog>
+        </div>
+    </t>
+
+    <!-- ============================================================ Staging -->
+    <t t-name="efn_wms_scan.Stage">
+        <div class="o_wms_screen o_wms_stage">
+            <p class="o_wms_instruction" aria-live="polite" t-esc="instruction"/>
+            <t t-if="state.mode === 'lane'">
+                <div class="o_wms_outlet_banner" role="status">
+                    <span class="o_wms_outlet_code" t-esc="state.current.group.outlet ? state.current.group.outlet.code : '-'"/>
+                    <span class="o_wms_chip" t-esc="state.current.group.lane.barcode or state.current.group.lane.short_name"/>
+                </div>
+            </t>
+            <ScanInput t-if="state.mode === 'list' or state.mode === 'lane'" onScan="(code) => app.dispatchScan(code)"
+                       disabled="!appState.online or appState.busy"/>
+            <div t-if="state.loading" class="o_wms_loading" role="status">Memuat...</div>
+            <t t-elif="state.mode === 'waves'">
+                <p t-if="!state.waves.length" class="o_wms_empty">Tidak ada wave.</p>
+                <ul class="o_wms_list">
+                    <li t-foreach="state.waves" t-as="wave" t-key="wave.id">
+                        <button type="button" class="o_wms_list_item" t-on-click="() => this.selectWave(wave)">
+                            <span class="o_wms_card_title"><t t-esc="wave.name"/> · <t t-esc="wave.zone"/></span>
+                        </button>
+                    </li>
+                </ul>
+            </t>
+            <t t-elif="state.mode === 'list'">
+                <p t-if="state.data.pending_pick" class="o_wms_warn_text">
+                    <i class="fa fa-exclamation-triangle" aria-hidden="true"/>
+                    Masih ada <t t-esc="state.data.pending_pick"/> baris yang belum diambil.
+                </p>
+                <p t-if="!state.data.outlets.length and !state.data.pending_pick" class="o_wms_empty">Semua barang sudah di lane.</p>
+                <t t-foreach="state.data.outlets" t-as="group" t-key="group_index">
+                    <button type="button" class="o_wms_list_item o_wms_outlet_group" t-on-click="() => this.selectGroup(group)">
+                        <span class="o_wms_outlet_code" t-esc="group.outlet ? group.outlet.code : '-'"/>
+                        <span class="o_wms_mono" t-esc="group.lane.short_name"/>
+                        <span><t t-esc="group.lines.length"/> baris</span>
+                    </button>
+                </t>
+            </t>
+            <t t-elif="state.mode === 'lane'">
+                <ul class="o_wms_list">
+                    <li t-foreach="state.current.lines" t-as="line" t-key="line.move_line_id">
+                        <t t-esc="line.product.name"/> · <t t-esc="formatQty(line.quantity)"/> <t t-esc="line.uom"/>
+                        <span t-if="line.lot" class="o_wms_mono"> · Lot <t t-esc="line.lot.name"/></span>
+                    </li>
+                </ul>
+            </t>
+            <t t-elif="state.mode === 'done'">
+                <div class="o_wms_card o_wms_done" role="status">
+                    <i class="fa fa-check-circle fa-3x" aria-hidden="true"/>
+                    <div class="o_wms_card_title">Wave ditutup</div>
+                </div>
+            </t>
+            <div class="o_wms_actions">
+                <button t-if="state.mode === 'list' and canClose" type="button" class="btn o_wms_primary o_wms_close_wave"
+                        t-att-disabled="!appState.online or appState.busy" t-on-click="close">
+                    <t t-if="appState.busy">Menyimpan...</t><t t-else="">Tutup wave</t>
+                </button>
+                <button t-if="state.mode === 'lane'" type="button" class="btn o_wms_secondary" t-on-click="cancelLane">Batal</button>
+            </div>
+        </div>
+    </t>
+
+    <!-- ============================================================ Cycle Count -->
+    <t t-name="efn_wms_scan.Count">
+        <div class="o_wms_screen o_wms_count">
+            <p class="o_wms_instruction" aria-live="polite" t-esc="instruction"/>
+            <div t-if="state.bin and state.mode !== 'list'" class="o_wms_target">
+                <span class="o_wms_chip" t-esc="state.bin.location.barcode or state.bin.location.short_name or state.bin.location.name"/>
+            </div>
+            <ScanInput t-if="state.mode !== 'review'" onScan="(code) => app.dispatchScan(code)"
+                       disabled="!appState.online or appState.busy"/>
+            <div t-if="state.loading" class="o_wms_loading" role="status">Memuat...</div>
+            <t t-elif="state.mode === 'list'">
+                <p t-if="!state.bins.length" class="o_wms_empty">Tidak ada bin yang jatuh tempo.</p>
+                <ul class="o_wms_list">
+                    <li t-foreach="state.bins" t-as="item" t-key="item.location.id" class="o_wms_bin">
+                        <button type="button" class="o_wms_list_item" t-on-click="() => this.openBin(item)">
+                            <span class="o_wms_mono o_wms_card_title" t-esc="item.location.short_name"/>
+                            <span t-if="item.zone">Zona <t t-esc="item.zone"/></span>
+                            <span t-if="item.due_days > 0"><i class="fa fa-clock-o" aria-hidden="true"/> Terlambat <t t-esc="item.due_days"/> hari</span>
+                            <span t-if="item.submitted"><i class="fa fa-paper-plane" aria-hidden="true"/> Sudah dikirim, menunggu supervisor</span>
+                        </button>
+                        <button t-if="canApply and item.submitted" type="button" class="btn o_wms_secondary o_wms_review_btn"
+                                t-on-click="() => this.openReview(item)">Tinjau selisih</button>
+                    </li>
+                </ul>
+            </t>
+            <t t-elif="state.mode === 'count' or state.mode === 'lot'">
+                <ul class="o_wms_list o_wms_tally" aria-label="Hitungan sementara">
+                    <li t-foreach="state.entries" t-as="entry" t-key="entry.key"
+                        t-att-class="'o_wms_tally_row' + (state.selected === entry.key ? ' is-selected' : '')">
+                        <button type="button" class="o_wms_list_item" t-on-click="() => this.selectEntry(entry)">
+                            <span t-esc="entry.productName"/>
+                            <span t-if="entry.lotName" class="o_wms_mono"> · Lot <t t-esc="entry.lotName"/></span>
+                            <span class="o_wms_qty_small"> · <t t-esc="formatQty(entry.qty)"/></span>
+                        </button>
+                        <button type="button" class="btn o_wms_icon_btn" t-att-aria-label="'Hapus ' + entry.productName"
+                                t-on-click="() => this.removeEntry(entry)">
+                            <i class="fa fa-trash" aria-hidden="true"/>
+                        </button>
+                    </li>
+                </ul>
+                <QtyStepper t-if="selectedEntry" value="selectedEntry.qty" min="0"
+                            onChange="(value) => this.setSelectedQty(value)" label="'Jumlah ' + selectedEntry.productName"
+                            disabled="appState.busy"/>
+                <div class="o_wms_actions">
+                    <button type="button" class="btn o_wms_primary o_wms_confirm" t-att-disabled="!appState.online or appState.busy or !state.entries.length"
+                            t-on-click="() => this.submit(false)">
+                        <t t-if="appState.busy">Menyimpan...</t><t t-else="">Kirim hitungan</t>
+                    </button>
+                    <button type="button" class="btn o_wms_secondary" t-att-disabled="state.entries.length > 0"
+                            t-on-click="() => this.askEmpty(true)">Bin kosong (0)</button>
+                    <button type="button" class="btn o_wms_secondary" t-on-click="back">Batal</button>
+                </div>
+            </t>
+            <t t-elif="state.mode === 'review'">
+                <table class="o_wms_table">
+                    <thead><tr><th scope="col">Produk</th><th scope="col">Sistem</th><th scope="col">Hitung</th><th scope="col">Selisih</th></tr></thead>
+                    <tbody>
+                        <tr t-foreach="state.review.lines" t-as="row" t-key="row.quant_id">
+                            <td><t t-esc="row.product.name"/><t t-if="row.lot"> · <t t-esc="row.lot.name"/></t></td>
+                            <td t-esc="formatQty(row.system_qty)"/>
+                            <td t-esc="formatQty(row.counted_qty)"/>
+                            <td t-esc="formatQty(row.diff)"/>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="o_wms_actions">
+                    <button type="button" class="btn o_wms_primary" t-att-disabled="!appState.online or appState.busy"
+                            t-on-click="() => this.askApply(true)">Terapkan</button>
+                    <button type="button" class="btn o_wms_secondary" t-on-click="back">Kembali</button>
+                </div>
+            </t>
+            <WmsDialog t-if="state.confirmEmpty" kind="'warn'" title="'Bin kosong?'">
+                <p>Semua produk di bin ini akan dicatat 0.</p>
+                <button type="button" class="btn o_wms_primary" t-on-click="() => this.submit(true)">Ya, bin kosong</button>
+                <button type="button" class="btn o_wms_secondary" t-on-click="() => this.askEmpty(false)">Batal</button>
+            </WmsDialog>
+            <WmsDialog t-if="state.confirmApply" kind="'warn'" title="'Terapkan selisih?'">
+                <p>Stok sistem akan disesuaikan dengan hasil hitung.</p>
+                <button type="button" class="btn o_wms_primary" t-on-click="apply">Ya, terapkan</button>
+                <button type="button" class="btn o_wms_secondary" t-on-click="() => this.askApply(false)">Batal</button>
+            </WmsDialog>
+        </div>
+    </t>
+</templates>

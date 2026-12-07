@@ -1,7 +1,16 @@
 # efn_insight_sm — Insight Supermarket: persona, cakupan outlet, definisi KPI per PT (G47)
 
-**Versi:** 19.0.2.0.0 · **Lisensi:** LGPL-3 · **Depends:** `stock`, `efn_insight`, `efn_assortment`, `efn_audit`
+**Versi:** 19.0.2.1.0 · **Lisensi:** LGPL-3 · **Depends:** `stock`, `efn_insight`, `efn_assortment`, `efn_audit`
 (CE + modul EFN; tanpa modul pihak ketiga — ADR-031) · **auto_install:** ya
+
+## G64 (19.0.2.1.0; docs/04 §28.17.3 c butir 0, ADR-052 §3.3 Proposed)
+- Signature hook `_efn_insight_sm_scope(personas=None, admin=False)`. `admin=True` (hanya dari controller saat
+  `INSIGHT_ADMIN_ENABLED` = `true` persis + grup `efn_insight.group_insight_admin` + token v3): `SMC_all` = semua
+  company aktif berkode `SM_CODES` (sudo, **tanpa** melihat `res_company_users_rel` — meralat §28.13.3 butir 2 khusus
+  admin), `wids = {0} ∪` semua `stock.warehouse` aktif PT itu (termasuk DC), persona = kelima persona, `cats = []`.
+  Tanpa PT SM aktif → cakupan kosong. Persona/outlet/kategori user diabaikan. Gerbang flag/grup ada di controller.
+- Uji: `tests/test_scope.py` (`test_admin_*`: tanpa SMD di `company_ids`, abaikan persona/outlet/kategori, PT/gudang
+  arsip, payload bentuk H/J lolos T1–T9, grup admin = critical grant `efn_audit`). Tanpa migrasi data.
 
 ## G52 (19.0.2.0.0; docs/04 §28.15.2, L-239, ADR-041 §3.6 Proposed)
 - Kelima **grup persona** (`group_insight_{exec,category,store,dc,marketing}`) beserta privilege-nya **dipindah ke

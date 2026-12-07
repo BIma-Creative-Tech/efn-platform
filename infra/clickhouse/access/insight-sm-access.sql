@@ -81,6 +81,14 @@ GRANT SELECT ON efn_dwh.v_sm_payment_daily TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.v_sm_product_sales_daily TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.v_sm_forecast_daily TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.v_sm_lot_stock TO efn_insight_definer;
+-- G64 (docs/04 §28.17.2; tabel/view efn_dwh di init/21-g64-wms.sql). Tanpa wildcard.
+GRANT SELECT ON efn_dwh.fact_sm_wms_picking TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.dim_sm_location TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.dim_sm_storage_category TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.dim_sm_storage_capacity TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.dim_sm_product_weight TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_sm_wms_picking_daily TO efn_insight_definer;
+GRANT SELECT ON efn_dwh.v_sm_bin_occupancy TO efn_insight_definer;
 
 -- ============================================================== View efn_insight.v_sm_* (tabel §28.13.9)
 CREATE OR REPLACE VIEW efn_insight.v_sm_warehouse_list DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
@@ -241,3 +249,16 @@ CREATE OR REPLACE VIEW efn_insight.v_sm_lot_stock DEFINER = efn_insight_definer 
 SELECT company_id, warehouse_id, outlet_type, product_id, categ_id, lot_id, lot_name, expiration_date, days_left,
        quantity, value_cost
 FROM efn_dwh.v_sm_lot_stock;
+
+-- ============================================================== G64 gudang (§28.17.2, kelas W, persona dc,exec)
+CREATE OR REPLACE VIEW efn_insight.v_sm_wms_picking_daily DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT day, company_id, warehouse_id, outlet_type, wave_id, picking_id, is_wave, picking_type_id, picking_type_code,
+       zone_location_id, zone_name, delivery_date, cutoff_at, pickings, pickings_done, lines, lines_done, qty, qty_done,
+       created_at, deadline_at, done_at, lead_time_min, on_time
+FROM efn_dwh.v_sm_wms_picking_daily;
+
+CREATE OR REPLACE VIEW efn_insight.v_sm_bin_occupancy DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT snapshot_ts, company_id, warehouse_id, outlet_type, zone_location_id, zone_name, location_id, location_name,
+       is_zone, storage_category_id, storage_category, allow_new_product, max_weight_kg, capacity_qty, qty, weight_kg,
+       weight_missing_skus, sku_count, utilization_weight, utilization_qty, utilization, is_empty
+FROM efn_dwh.v_sm_bin_occupancy;

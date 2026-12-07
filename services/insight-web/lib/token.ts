@@ -22,6 +22,7 @@ import {
   parseRolesV2,
   parseRolesV3,
   parseWids,
+  ADMIN_ROLE,
   scopeConsistent,
   scopeConsistentV3,
   type Code,
@@ -51,7 +52,7 @@ export interface SsoPayload {
   v: 1;
 }
 
-export type SsoFailCode = 'bad_format' | 'bad_sig' | 'bad_claims' | 'expired' | 'replay' | 'eit1_disabled' | 'eit2_disabled';
+export type SsoFailCode = 'bad_format' | 'bad_sig' | 'bad_claims' | 'expired' | 'replay' | 'eit1_disabled' | 'eit2_disabled' | 'admin_disabled';
 export type SsoVerifyResult = { ok: true; payload: SsoPayload } | { ok: false; code: SsoFailCode };
 
 // ---------------------------------------------------------------- eit2 (docs/04 §28.13.4)
@@ -159,6 +160,8 @@ export function verifySsoTokenV3(
   key: string,
   nowSec: number,
   isReplay: (jti: string) => boolean,
+  /** INSIGHT_ADMIN_ENABLED; default false (fail closed). */
+  acceptAdmin = false,
 ): SsoVerifyResultV3 {
   // 1. format
   if (typeof token !== 'string' || !SSO_TOKEN_RE_V3.test(token)) return { ok: false, code: 'bad_format' };
@@ -192,6 +195,8 @@ export function verifySsoTokenV3(
   if (name === null || roles === null || cids === null || codes === null || wids === null || cats === null || brs === null) {
     return { ok: false, code: 'bad_claims' };
   }
+  // Kill switch INSIGHT_ADMIN_ENABLED (§28.17.3): token admin ditolak segera bila flag mati (fail closed).
+  if (roles.includes(ADMIN_ROLE) && !acceptAdmin) return { ok: false, code: 'admin_disabled' };
 
   // 4. waktu
   if (iat > nowSec + SSO_IAT_SKEW || nowSec >= exp || exp - iat < 1 || exp - iat > SSO_MAX_TTL) {
@@ -220,8 +225,9 @@ export function verifyAnySsoToken(
   isReplay: (jti: string) => boolean,
   acceptEit1: boolean,
   acceptEit2 = true,
+  acceptAdmin = false,
 ): SsoVerifyResultAny {
-  if (typeof token === 'string' && token.startsWith('eit3.')) return verifySsoTokenV3(token, key, nowSec, isReplay);
+  if (typeof token === 'string' && token.startsWith('eit3.')) return verifySsoTokenV3(token, key, nowSec, isReplay, acceptAdmin);
   if (typeof token === 'string' && token.startsWith('eit2.')) {
     return acceptEit2 ? verifySsoTokenV2(token, key, nowSec, isReplay) : { ok: false, code: 'eit2_disabled' };
   }

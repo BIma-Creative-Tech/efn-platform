@@ -399,6 +399,46 @@ Semua test/ruff (belum dijalankan); DDL & view di ClickHouse 24.8 (ALTER ADD COL
 kesamaan `branchCode` stock-movement dengan `dim_esb_branch.branch_code`; apakah `dateFrom/dateTo` recap & header
 sama-sama memfilter `purchaseDate`; arti `discount`/`total`/`amountBalance`/`unitToShow`; tipe `currencyID`.
 
+## Gelombang 64 — mart gudang Insight SMD: wave × zona + isi bin, 35 policy SM (23 Nov 2026)
+
+Branch `feat/smd-wms` (worktree efn-platform-wms). docs/04 §28.17.2 difinalkan (v21.5), ADR-052 Proposed.
+**Tidak ada yang dijalankan** (tanpa shell): pytest/ruff/ClickHouse belum dieksekusi, lead menjalankan di container.
+
+**File**
+- Baru: `services/etl/efn_etl/sm_wms.py` (SQL + transform + agregasi murni), `services/etl/tests/test_sm_wms.py`,
+  `infra/clickhouse/init/21-g64-wms.sql` (4 dimensi, `fact_sm_wms_picking`, `efn_dwh.v_sm_wms_picking_daily`,
+  `efn_dwh.v_sm_bin_occupancy`).
+- Ubah: `efn_etl/sm_cycle.py` (`run_sm_wms_dims`, `run_sm_wms_capacity`, `run_sm_wms_picking`, `SmCycleConfig.wms`),
+  `efn_etl/config.py` (`ETL_ENABLE_SM_WMS`, butuh `ETL_ENABLE_SM`), `efn_etl/__main__.py`, `sql/odoo-readonly-grants.sql`
+  (blok "Gelombang 64" a/b/c bersyarat), `infra/clickhouse/init/17-g47-insight-sm.sql` (`v_sm_freshness` + `wms_picking`,
+  `bin`), `access/insight-sm-access.sql` (7 grant definer + 2 wrapper), `access/insight-sm-policy.sh` (2 view W `dc,exec`,
+  cek 35), `access/etl-sm-access.sql`, `infra/compose/docker-compose.yml` (etl), `scripts/lib/deploy-validate.sh`
+  (release config + boolean), `scripts/deploy.sh` (.env), test `test_sm_ddl.py`, `test_insight_sm_access.py`,
+  `test_g47_cross_service.py`, `services/etl/README.md`, `docs/04` §28.17.2 + L-307.
+
+**Keputusan yang saya ambil (perlu konfirmasi lead, L-307)**
+- `on_time` = `done_at ≤ stock_picking_batch.scheduled_date` (CE), bukan `efn_cutoff_at`: wave dirilis TEPAT di cut-off,
+  jadi picking selalu selesai setelah cut-off; cut-off disajikan sebagai kolom konteks.
+- Hari = tanggal WIB wave dibuat (bukan tanggal selesai): kunci RMT stabil. Kunci yang hilang → nisan `pickings = 0`.
+- Picking tanpa batch = grup sendiri (`wave_id = 0`, `picking_id`); batch non-wave ikut sebagai `wave_id` + `is_wave = 0`.
+- Berat terpakai dihitung (permintaan lead), menyimpang dari draf "berat tidak v1": dimensi baru `dim_sm_product_weight`
+  (tidak mengubah job `products` bersama F&B). `schedule_id` dan `zone_name` di tabel tidak dibuat.
+
+**Asumsi skema (Odoo CE 19, belum diverifikasi di DB)**
+- `product_product.weight` tersimpan (bukan hanya template); `stock_move_line.state` tersimpan (related store) dan
+  `quantity`/`product_uom_id` (nama 17+); `stock_location.parent_path` berformat `1/7/8/20/`; `stock_picking.batch_id`
+  dan `stock_picking_batch.scheduled_date` tersimpan; `stock_storage_category(_capacity)` punya kolom di grant.
+- Zona = anak langsung `lot_stock_id` (sesuai `stock_wms_data.xml`); kategori storage SMD ber-`company_id`.
+
+**Belum diverifikasi / risiko**
+- Seluruh runtime: grant psql `\if`, DDL/view di ClickHouse 24.8 (alias di `multiIf` yang merujuk alias sejajar, `HAVING`
+  alias), harness row policy G47 (`tests/clickhouse/g47_row_policy_harness.sh`) belum ditambah kasus 2 view baru.
+- Memindah induk lokasi tidak menaikkan `write_date` turunan → zona bin basi sampai watermark `sm_wms_locations` di-reset.
+- Picking yang DIHAPUS (bukan dibatalkan) atau picking dikeluarkan dari wave yang tak lagi tersentuh → baris lama tetap.
+- `ETL_ENABLE_SM` (dan `_EXPIRY/_CAMPAIGN`) memang belum diteruskan jalur rilis `deploy.sh`/`deploy-validate.sh` (temuan
+  lama); `ETL_ENABLE_SM_WMS=true` di manifest tanpa `ETL_ENABLE_SM` → ETL gagal start (fail closed). Perlu devsecops.
+- Berat UoM selain kg (setting `product.weight_in_lbs`) tidak dikonversi.
+
 ## Gelombang 52 — sisi ClickHouse persona F&B: 4 view Toko, sig3 + kelas PT/BR, 14 policy (22 Nov 2026)
 
 Branch `feat/insight-nav-dual-menu` (worktree `efn-platform-nav`). Kontrak `docs/04` §28.15.6–§28.15.8 (v21.1,

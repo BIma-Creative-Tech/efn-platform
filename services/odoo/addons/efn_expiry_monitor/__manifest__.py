@@ -7,7 +7,8 @@
     "eksplisit, berlaku offline. Semua di belakang parameter efn_expiry_monitor.enabled (default false).",
     # 19.0.1.1.0 (G45 security r1): SEC-216..222, SEC-224 — lihat README "Perbaikan security G45".
     # 19.0.1.1.1 (G47, fit-gap G47 §8): Markdown Manager & Supervisor override di privilege terpisah; hak efektif tetap.
-    "version": "19.0.1.1.1",
+    # 19.0.1.2.0 (G64 W-14): reservasi DC -> outlet melewati lot di bawah sisa umur minimum outlet (tanpa skema baru).
+    "version": "19.0.1.2.0",
     "category": "EFN/Inventory",
     "author": "Era Food and Nourishment",
     # LGPL-3. Tanpa dependency modul pihak ketiga (ADR-031). Referensi desain (ide saja, tidak disalin):

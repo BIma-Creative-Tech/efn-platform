@@ -1,9 +1,13 @@
-"""Cakupan persona supermarket (docs/04 §28.13.3 butir 2) + konsistensi token eit2 dari cakupan nyata."""
+"""Cakupan persona supermarket (docs/04 §28.13.3 butir 2) + konsistensi token eit2 dari cakupan nyata.
+
+G64 (docs/04 §28.17.3 c butir 0): hook `admin=True` (semua PT SM aktif, wids 0 + semua warehouse, kelima persona).
+"""
 
 from odoo import Command
 from odoo.tests import TransactionCase, tagged
 
-from odoo.addons.efn_insight.controllers.main import _insight_scope, merge_scope
+from odoo.addons.efn_audit.models.base import is_critical_grant
+from odoo.addons.efn_insight.controllers.main import _admin_scope, _insight_scope, merge_scope, merge_scope_v3
 from odoo.addons.efn_insight.lib import insight_token as it
 
 from .common import setup_sm_fixture
@@ -147,6 +151,66 @@ class TestInsightSmScope(TransactionCase):
         scope = self._scope(user)
         self.assertEqual(scope["personas"], [])
         self.assertFalse(scope["no_outlet"])
+
+    # ------------------------------------------------------------------ G64 admin (docs/04 §28.17.3 c butir 0)
+    def _admin_scope(self, user):
+        return user.with_user(user)._efn_insight_sm_scope(personas=None, admin=True)
+
+    def test_admin_hook_all_sm_companies_without_company_ids(self):
+        # User admin tanpa persona dan TANPA SMD di company_ids -> tetap semua PT SM + wids 0 + semua warehouse (DC).
+        user = self.make_user("efn_sm_scope_admin", [], companies=self.pb, extra=["efn_insight.group_insight_admin"])
+        self.assertNotIn(self.smd, user.company_ids)
+        scope = self._admin_scope(user)
+        self.assertEqual(scope["personas"], sorted(it.PERSONAS))
+        self.assertEqual(scope["codes"], ["SMD"])
+        self.assertEqual(scope["cids"], [self.smd.id])
+        self.assertEqual(scope["wids"], [0, *self.smd_wh_ids])
+        self.assertIn(self.dc.id, scope["wids"])
+        self.assertNotIn(self.pb_wh.id, scope["wids"])
+        self.assertEqual(scope["cats"], [])
+        self.assertFalse(scope["no_outlet"])
+        # Hook tanpa admin untuk user yang sama = kosong (tanpa persona, tanpa PT SM di company_ids).
+        self.assertEqual(self._scope(user)["personas"], [])
+
+    def test_admin_hook_ignores_personas_outlets_and_categories(self):
+        user = self.make_user("efn_sm_scope_admin_store", ["store", "category"], companies=self.smd)
+        user.sudo().efn_outlet_warehouse_ids = [Command.set([self.outlet1.id])]
+        user.sudo().efn_insight_categ_ids = [Command.set([self.categ_a.id])]
+        scope = user.with_user(user)._efn_insight_sm_scope(personas=frozenset({"category"}), admin=True)
+        self.assertEqual(scope["personas"], sorted(it.PERSONAS))
+        self.assertEqual(scope["wids"], [0, *self.smd_wh_ids])
+        self.assertEqual(scope["cats"], [], "admin: cats = [] (T9a)")
+
+    def test_admin_hook_archived_company_and_warehouse_excluded(self):
+        user = self.make_user("efn_sm_scope_admin_arch", [], companies=self.pb)
+        self.outlet2.active = False
+        self.assertNotIn(self.outlet2.id, self._admin_scope(user)["wids"])
+        self.smd.active = False
+        scope = self._admin_scope(user)
+        self.assertEqual((scope["personas"], scope["codes"], scope["cids"], scope["wids"]), ([], [], [], []))
+
+    def test_admin_scope_builds_valid_h_shape_token(self):
+        # Controller (docs/04 §28.17.3 c): bagian ESB admin + hook admin -> payload lolos T1-T9 (bentuk H).
+        user = self.make_user("efn_sm_scope_admin_h", [], companies=self.pb, extra=["efn_insight.group_insight_admin"])
+        esb, sm = _admin_scope(self.env, user, fnb=True, sm_enabled=True)
+        payload = it.build_payload_v3(
+            sub=user.id, name=user.name, iat=1795000000, jti="a" * 32, **merge_scope_v3(esb, sm)
+        )
+        self.assertEqual(payload["roles"], ["admin", "category", "dc", "exec", "marketing", "store"])
+        self.assertEqual(payload["codes"], sorted(it.ESB_CODES | {"SMD"}))
+        self.assertEqual(payload["cids"], sorted([self.pb.id, self.smd.id]))
+        self.assertEqual(payload["wids"], [0, *self.smd_wh_ids])
+        # SM mati -> tanpa hook; F&B mati -> roles admin saja (bentuk J).
+        esb, sm = _admin_scope(self.env, user, fnb=False, sm_enabled=False)
+        payload = it.build_payload_v3(
+            sub=user.id, name=user.name, iat=1795000000, jti="a" * 32, **merge_scope_v3(esb, sm)
+        )
+        self.assertEqual((payload["roles"], payload["codes"], payload["wids"]), (["admin"], sorted(it.ESB_CODES), []))
+
+    def test_admin_group_is_critical_grant(self):
+        # docs/04 §28.17.3 a/g: pemberian grup admin = critical grant efn_audit (mekanisme access_extra).
+        self.assertTrue(is_critical_grant(self.env, self.env.ref("efn_insight.group_insight_admin").ids))
+        self.assertFalse(is_critical_grant(self.env, self.env.ref("efn_insight.group_insight_user").ids))
 
     def test_kpi_admin_is_not_persona(self):
         user = self.make_user("efn_sm_scope_kpi", ["kpi_admin"])

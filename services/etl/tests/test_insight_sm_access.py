@@ -219,8 +219,24 @@ CONTRACT: dict[str, tuple[str, str, str]] = {
         "company_id warehouse_id outlet_type product_id categ_id lot_id lot_name expiration_date days_left quantity "
         "value_cost",
     ),
+    # G64 (docs/04 §28.17.2, L-299): gudang, hanya dc + exec (admin membawa keduanya).
+    "v_sm_wms_picking_daily": (
+        "W",
+        "dc,exec",
+        "day company_id warehouse_id outlet_type wave_id picking_id is_wave picking_type_id picking_type_code "
+        "zone_location_id zone_name delivery_date cutoff_at pickings pickings_done lines lines_done qty qty_done "
+        "created_at deadline_at done_at lead_time_min on_time",
+    ),
+    "v_sm_bin_occupancy": (
+        "W",
+        "dc,exec",
+        "snapshot_ts company_id warehouse_id outlet_type zone_location_id zone_name location_id location_name is_zone "
+        "storage_category_id storage_category allow_new_product max_weight_kg capacity_qty qty weight_kg "
+        "weight_missing_skus sku_count utilization_weight utilization_qty utilization is_empty",
+    ),
 }
 G51_VIEWS = ("v_sm_payment_daily", "v_sm_product_sales_daily", "v_sm_forecast_daily", "v_sm_lot_stock")
+G64_VIEWS = ("v_sm_wms_picking_daily", "v_sm_bin_occupancy")
 
 INSIGHT_VIEW_RE = re.compile(
     r"CREATE OR REPLACE VIEW efn_insight\.(\w+) DEFINER = efn_insight_definer SQL SECURITY DEFINER AS\n"
@@ -292,7 +308,7 @@ def manifest() -> dict[str, tuple[str, str]]:
 def test_insight_sm_views_match_contract_exactly() -> None:
     views = insight_views()
     assert set(views) == set(CONTRACT)
-    assert ACCESS.count("CREATE OR REPLACE VIEW efn_insight.") == len(CONTRACT) == 33
+    assert ACCESS.count("CREATE OR REPLACE VIEW efn_insight.") == len(CONTRACT) == 35  # G64: +2 view gudang
     for name, (cols, source) in views.items():
         assert source == f"efn_dwh.{name}", name
         assert cols == CONTRACT[name][2].split(), (name, set(cols) ^ set(CONTRACT[name][2].split()))
@@ -428,7 +444,7 @@ def test_policy_predicate_clauses_exact() -> None:
     assert "F) printf '%s' \"$_shared\" ;;" in POLICY_SH
     assert "CREATE ROW POLICY OR REPLACE efn_insight_scope ON efn_insight.%s USING %s TO insight_reader;" in POLICY_SH
     assert "$CH --log_queries=0 --multiquery" in POLICY_SH  # SEC-191
-    assert '[ "$SM_POLICY_N" = "33" ]' in POLICY_SH
+    assert '[ "$SM_POLICY_N" = "35" ]' in POLICY_SH
     assert "SM_POLICY_DEFINE_ONLY" in POLICY_SH  # harness memuat fungsi saja
 
 
@@ -589,6 +605,60 @@ def test_g51_aggregate_aliases_never_shadow_columns(name: str) -> None:
     agg_re = r"(?:sum|countIf|count|max|argMax|min)\([^()]*(?:\([^()]*\))*[^()]*\)\)? AS (\w+)"
     agg_aliases = set(re.findall(agg_re, body))
     inside = set(re.findall(r"(?:sum|countIf|max|argMax|min)\(([^()]*)\)", body))
+    referenced = {tok.split(".")[-1] for expr in inside for tok in re.findall(r"[a-z_][\w.]*", expr)}
+    assert not agg_aliases & referenced, (name, agg_aliases & referenced)
+
+
+def test_g64_warehouse_views_policy_positive_and_negative() -> None:
+    """L-299: hanya dc + exec; store/category/marketing tidak pernah membaca data gudang (juga tanpa store-covering)."""
+    dc_row = {"company_id": 11, "warehouse_id": 20}
+    dc = scope("11", "SMD", "0,20", "dc")
+    exec_ = scope("11", "SMD", "0,20,21,22,23,24,25", "exec")
+    admin = scope("11", "SMD", "0,20,21,22,23,24,25", "category,dc,exec,marketing,store")  # §28.17.3 contoh H
+    for view in G64_VIEWS:
+        assert manifest()[view] == ("W", "dc,exec"), view
+        assert policy_allows(view, dc, dc_row), view
+        assert policy_allows(view, exec_, {"company_id": 11, "warehouse_id": 23}), view
+        assert policy_allows(view, admin, dc_row), view
+        # persona lain, walau wids memuat DC
+        for persona in ("store", "category", "marketing"):
+            other = scope("11", "SMD", "0,20,21,22", persona)
+            assert not policy_allows(view, other, dc_row), (view, persona)
+        assert not policy_allows(view, scope("11", "SMD", "20", "category,marketing,store"), dc_row), view
+        # dc outlet lain / PT lain / company 0 / sig palsu
+        assert not policy_allows(view, dc, {"company_id": 11, "warehouse_id": 21}), view
+        assert not policy_allows(view, dc, {"company_id": 3, "warehouse_id": 20}), view
+        assert not policy_allows(view, scope("0,11", "SMD", "0,20", "dc"), {"company_id": 0, "warehouse_id": 20}), view
+        forged = {**dc, "SQL_efn_personas": "exec", "SQL_efn_sig2": dc["SQL_efn_sig2"]}
+        assert not policy_allows(view, forged, dc_row), view
+        missing = {k: v for k, v in dc.items() if k != "SQL_efn_wids"}
+        with pytest.raises(KeyError):
+            policy_allows(view, missing, dc_row)
+
+
+def test_g64_dwh_views_sources_and_guards() -> None:
+    picking = dwh_view_body("v_sm_wms_picking_daily")
+    assert "efn_dwh.fact_sm_wms_picking FINAL" in picking and "WHERE pickings > 0" in picking  # nisan tidak terlihat
+    assert "efn_dwh.dim_sm_warehouse" in picking
+    bins = dwh_view_body("v_sm_bin_occupancy")
+    # snapshot selesai terakhir; hanya lokasi internal aktif di dalam zona; kapasitas produk aktif
+    assert "max(snapshot_ts) FROM efn_dwh.stock_snapshot_run" in bins
+    assert "active = 1 AND usage = 'internal' AND zone_location_id != 0" in bins
+    assert "WHERE active = 1 AND product_id != 0" in bins and "HAVING qp > 0" in bins
+    for body in (picking, bins):
+        assert "efn_esb" not in body and "legacy" not in body  # L-196
+        assert not re.search(r"\b(user_id|create_uid|write_uid|partner_id|picker)\b", body)  # L-297
+    fresh = dwh_view_body("v_sm_freshness")
+    assert "('wms_picking', 'near_live', 'sm_wms_picking')" in fresh and "('bin', 'stock', 'sm_wms_dims')" in fresh
+    assert "'sm_wms_picking', 'sm_wms_dims'" in fresh and "m.mart = 'bin', src.snap_ts" in fresh
+
+
+@pytest.mark.parametrize("name", G64_VIEWS)
+def test_g64_aggregate_aliases_never_shadow_columns(name: str) -> None:
+    body = dwh_view_body(name)
+    agg_re = r"(?:sum|sumIf|countIf|count|max|argMax|min)\([^()]*(?:\([^()]*\))*[^()]*\)\)? AS (\w+)"
+    agg_aliases = set(re.findall(agg_re, body))
+    inside = set(re.findall(r"(?:sum|sumIf|countIf|max|argMax|min)\(([^()]*)\)", body))
     referenced = {tok.split(".")[-1] for expr in inside for tok in re.findall(r"[a-z_][\w.]*", expr)}
     assert not agg_aliases & referenced, (name, agg_aliases & referenced)
 

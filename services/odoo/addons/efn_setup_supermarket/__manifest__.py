@@ -5,7 +5,8 @@
         "kategori FEFO, nomenklatur GS1 + fallback; demo 5 outlet dipasok DC. Tahap B: ambang near-expiry/markdown/"
         "sisa umur minimum per kategori (placeholder Q-SM28/Q-SM9), DC assortment; demo capability outlet, kebijakan "
         "assortment, zona + cycle count + putaway, jadwal kirim DC -> outlet, user demo per persona. G47: outlet demo "
-        "penerimaan dua langkah (Input -> Stock), persona EFN Insight supermarket di user demo."
+        "penerimaan dua langkah (Input -> Stock), persona EFN Insight supermarket di user demo. G64: zona + storage "
+        "category + putaway bin DC, wave per zona di Pick DC; demo bin DC, lane staging per outlet, bin outlet."
     ),
     # G44 tahap A + G45 tahap B (docs/04 §28.1, §28.4, §28.5, §28.5a; fit-gap docs/fit-gap/G45_SUPERMARKET.md
     # S-01..S-16, §5). ADR-045 (DC satu PT + assortment, Proposed), ADR-046 (replenishment, Proposed), ADR-031 (tanpa
@@ -15,7 +16,11 @@
     # 19.0.3.0.0 (G47): outlet demo penerimaan dua langkah (Q-G47-2, keputusan pemilik proyek 21 Nov 2026) + persona
     # Insight supermarket di user demo (docs/04 §28.13.2; fit-gap docs/fit-gap/G47_INSIGHT_SM.md);
     # migrations/19.0.3.0.0 untuk DB demo lama.
-    "version": "19.0.3.0.0",
+    # 19.0.4.0.0 (G64 WMS, fit-gap docs/fit-gap/G64_SMD_WMS.md §3-§4, §8): storage category, 6 zona DC, putaway DC
+    # per kategori (bin + fallback zona), wave per zona di Pick DC (data); bin DC, lane staging per outlet, rute
+    # resupply -> lane, bin backroom outlet (demo); migrations/19.0.4.0.0 untuk DB lama. Gap efn_wms/efn_wms_scan
+    # (W-06, W-07, W-09) dibangun terpisah dan TIDAK menjadi depends modul ini.
+    "version": "19.0.4.0.0",
     "category": "EFN/Setup",
     "author": "Era Food and Nourishment",
     "license": "LGPL-3",
@@ -33,8 +38,11 @@
     # - efn_insight_sm (G47, dibangun efn-odoo-engineer paralel): grup persona group_insight_{exec,category,store,dc,
     #   marketing} + res.users.efn_insight_categ_ids, hanya dipakai demo/res_users_insight_demo.xml. Menarik
     #   efn_insight. Modul ini TIDAK bisa dipasang sebelum efn_insight_sm ada di addons path (satu PR G47).
+    # - stock_picking_batch (G64): field wave di stock.picking.type (auto_batch, wave_group_by_location,
+    #   wave_location_ids, batch_auto_confirm) + menu Batch/Wave [V odoo/odoo 19.0, 23 Nov 2026].
     "depends": [
         "stock",
+        "stock_picking_batch",
         "purchase_stock",
         "product_expiry",
         "point_of_sale",
@@ -56,6 +64,8 @@
         "data/product_category_data.xml",
         # Tahap B: ambang per kategori (file terpisah agar migrasi bisa menerapkannya ulang tanpa menyentuh nama).
         "data/product_category_expiry_data.xml",
+        # G64: storage category, zona DC, putaway DC, wave Pick DC (butuh DC + kategori di atas).
+        "data/stock_wms_data.xml",
     ],
     "demo": [
         "demo/res_company_demo.xml",
@@ -63,6 +73,8 @@
         # Tahap B (urutan: capability/kebijakan -> zona/putaway -> jadwal -> user -> parameter).
         "demo/efn_assortment_demo.xml",
         "demo/stock_location_demo.xml",
+        # G64: bin DC, lane staging + rute resupply -> lane, bin outlet (butuh outlet + zona outlet di atas).
+        "demo/stock_wms_demo.xml",
         "demo/efn_replenishment_demo.xml",
         "demo/res_users_demo.xml",
         # G47: persona Insight (setelah user demo tahap B dibuat).

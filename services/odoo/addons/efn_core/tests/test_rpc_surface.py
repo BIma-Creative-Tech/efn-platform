@@ -643,6 +643,53 @@ RPC_ALLOWLIST = {
         "check_caller (group_esb_provisioner + Internal User saja, aktif, non-share) + payload tertutup"
     ),
     ("efn.esb.identity", "action_efn_activate"): "base.group_system + check_access(write)",
+    # G64 efn_wms (W-10): resolver scan untuk efn_wms_scan. Grup efn_wms.group_wms_operator; semua pencarian dengan
+    # hak user (tanpa sudo) + dibatasi env.company; barcode PT lain / tak dikenal -> {"type": "unknown"} netral.
+    ("stock.location", "efn_scan_resolve"): "G64: grup WMS Operator + hak user + env.company, tanpa sudo",
+    # G64 efn_wms 19.0.1.1.0 (W-09): RPC layar efn_wms_scan. Semua: scan_common.check_group (WMS Operator; review/apply
+    # hitung = stock.group_stock_manager) + record dicari dengan hak user (ACL + record rule CE) DAN company_id =
+    # env.company (PT lain -> not_found netral) + input divalidasi manual; tanpa sudo untuk data bisnis (sudo hanya
+    # ir.config_parameter kebijakan). Tulis lewat ORM CE (move line picked/quantity, button_validate, action_done batch,
+    # quant inventory_mode tanpa apply).
+    ("stock.location", "efn_scan_home"): "G64: WMS Operator + env.company; hanya penghitung + hak + kebijakan",
+    ("stock.location", "efn_scan_override_reasons"): "G64: WMS Operator; kind allowlist; rule efn.wms.reason",
+    ("stock.picking", "efn_scan_receive_list"): "G64: WMS Operator + incoming assigned env.company, hak user",
+    ("stock.picking", "efn_scan_receive_open"): "G64: WMS Operator + picking incoming env.company, hak user",
+    (
+        "stock.picking",
+        "efn_scan_receive_set",
+    ): "G64: WMS Operator + picking incoming assigned env.company + produk di dokumen + assortment + toleransi",
+    (
+        "stock.picking",
+        "efn_scan_receive_validate",
+    ): "G64: WMS Operator + picking env.company; button_validate CE hak user (backorder diputuskan, skip_expired "
+    "hanya setelah operator menerima)",
+    ("stock.move.line", "efn_scan_putaway_list"): "G64: WMS Operator + baris Input->Stock env.company, hak user",
+    (
+        "stock.move.line",
+        "efn_scan_putaway_confirm",
+    ): "G64: WMS Operator + baris putaway env.company + bin child_of tujuan + _check_can_be_used + alasan data",
+    ("stock.picking.batch", "efn_scan_pick_waves"): "G64: WMS Operator + wave in_progress env.company, hak user",
+    ("stock.picking.batch", "efn_scan_pick_claim"): "G64: WMS Operator + wave env.company; dipegang orang lain ditolak",
+    ("stock.picking.batch", "efn_scan_pick_next"): "G64: WMS Operator + wave env.company dipegang pemanggil",
+    (
+        "stock.picking.batch",
+        "efn_scan_pick_confirm",
+    ): "G64: WMS Operator + wave dipegang pemanggil + lokasi/produk/lot langkah + assortment + alasan short (data)",
+    ("stock.picking.batch", "efn_scan_pick_skip"): "G64: WMS Operator + wave dipegang pemanggil + alasan (data)",
+    ("stock.picking.batch", "efn_scan_stage_list"): "G64: WMS Operator + wave in_progress env.company",
+    ("stock.picking.batch", "efn_scan_stage_confirm"): "G64: WMS Operator + baris wave env.company + lane child_of",
+    (
+        "stock.picking.batch",
+        "efn_scan_stage_close",
+    ): "G64: WMS Operator + semua baris diambil & di lane; action_done CE hak user",
+    ("stock.quant", "efn_scan_count_list"): "G64: WMS Operator + bin env.company; qty sistem hanya bila blind=false",
+    (
+        "stock.quant",
+        "efn_scan_count_submit",
+    ): "G64: WMS Operator + bin env.company; inventory_quantity mode inventaris CE, TANPA apply",
+    ("stock.quant", "efn_scan_count_review"): "G64: stock.group_stock_manager + bin env.company",
+    ("stock.quant", "efn_scan_count_apply"): "G64: stock.group_stock_manager (SoD) + bin env.company; apply CE",
 }
 
 MODEL_BASES = {"Model", "AbstractModel", "TransientModel"}

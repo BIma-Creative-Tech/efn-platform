@@ -19,7 +19,7 @@ import {
 import { SESSION_COOKIE, createSessionValue } from '@/lib/session';
 import { navGroups, smRouteDenial } from '@/lib/sm-personas';
 import { verifySsoTokenV3 } from '@/lib/token';
-import { IAT, KEY, TOKEN_D, TOKEN_E, TOKEN_F, TOKEN_G } from './helpers-v3';
+import { IAT, KEY, TOKEN_D, TOKEN_E, TOKEN_F, TOKEN_G, TOKEN_H, TOKEN_I } from './helpers-v3';
 
 const s3 = (roles: string[], codes: string[], brs: string[] = []): FnbSessionLike => ({ v: 3, roles, codes, brs });
 const PERSONA_PATHS = ['/fnb/exec', '/fnb/store', '/fnb/marketing'] as const;
@@ -160,7 +160,7 @@ describe('navGroups dengan item persona F&B (§28.15.9)', () => {
     expect(g[1].items[0].scope).toBeUndefined();
     expect(g[1].items.filter((i) => i.scope === 'esb').map((i) => i.href)).toEqual(['/sales', '/payments', '/forecast']);
     expect(g[1].esbCodes).toEqual(['PB']);
-    expect(hrefs(g[2])).toEqual(['/exec', '/sales', '/payments', '/forecast']);
+    expect(hrefs(g[2])).toEqual(['/exec', '/warehouse', '/sales', '/payments', '/forecast']);
   });
   it('SMD-saja (tanpa kode ESB): tidak ada item persona F&B', () => {
     const g = navGroups({ codes: ['SMD'], roles: ['exec', 'user'], v: 3, brs: [] }, true, true);
@@ -176,7 +176,7 @@ describe('navGroups dengan item persona F&B (§28.15.9)', () => {
 const SESSION_KEY = 'cd'.repeat(32);
 let dir = '';
 const saved: Record<string, string | undefined> = {};
-const ENV_KEYS = ['INSIGHT_ENABLED', 'INSIGHT_SM_ENABLED', 'INSIGHT_FNB_PERSONA_ENABLED', 'INSIGHT_ACCEPT_EIT2', 'INSIGHT_SESSION_KEY_FILE', 'APP_ENV', 'EFN_INSIGHT_ODOO_URL'];
+const ENV_KEYS = ['INSIGHT_ENABLED', 'INSIGHT_SM_ENABLED', 'INSIGHT_FNB_PERSONA_ENABLED', 'INSIGHT_ACCEPT_EIT2', 'INSIGHT_ADMIN_ENABLED', 'INSIGHT_SESSION_KEY_FILE', 'APP_ENV', 'EFN_INSIGHT_ODOO_URL'];
 const resetRuntime = (): void => {
   delete (globalThis as unknown as { __insightRuntime?: unknown }).__insightRuntime;
 };
@@ -199,6 +199,7 @@ beforeEach(() => {
   process.env.INSIGHT_SM_ENABLED = 'false'; // gerbang F&B tidak boleh bergantung pada flag SM
   process.env.INSIGHT_FNB_PERSONA_ENABLED = 'true';
   delete process.env.INSIGHT_ACCEPT_EIT2;
+  delete process.env.INSIGHT_ADMIN_ENABLED;
   process.env.INSIGHT_SESSION_KEY_FILE = join(dir, 'session_key');
   process.env.APP_ENV = 'development';
   process.env.EFN_INSIGHT_ODOO_URL = 'https://erp.test:9443';
@@ -206,7 +207,7 @@ beforeEach(() => {
 });
 
 function cookieFor(token: string): string {
-  const r = verifySsoTokenV3(token, KEY, IAT + 10, () => false);
+  const r = verifySsoTokenV3(token, KEY, IAT + 10, () => false, true);
   if (!r.ok) throw new Error('token uji');
   return createSessionValue(r.payload, SESSION_KEY, Math.floor(Date.now() / 1000));
 }
@@ -265,5 +266,109 @@ describe('proxy: gerbang F&B (eis3)', () => {
     const res = proxy(new NextRequest('https://insight.test/fnb-belum-aktif'));
     expect(rewriteOf(res)).toBeNull();
     expect(res.headers.get('x-middleware-next')).toBe('1');
+  });
+});
+
+// ---- Insight Admin (docs/04 §28.17.3): admin membawa semua persona -> gerbang yang ada meloloskannya ----
+describe('fnbRouteDenial / smRouteDenial / navGroups untuk admin', () => {
+  const ESB6 = ['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'WTZ']; // G70: + OK
+  const PERSONAS5 = ['category', 'dc', 'exec', 'marketing', 'store'];
+  const adminFull = { v: 3 as const, roles: ['admin', ...PERSONAS5], codes: [...ESB6, 'SMD'], brs: [] as string[] };
+  const adminNoSm = { v: 3 as const, roles: ['admin', 'exec', 'marketing', 'store'], codes: ESB6, brs: [] as string[] };
+
+  it('semua rute persona F&B lolos untuk admin (dengan dan tanpa SM)', () => {
+    expect(denials(adminFull)).toEqual([null, null, null]);
+    expect(denials(adminNoSm)).toEqual([null, null, null]);
+  });
+  it('flag F&B mati tetap menutup rute persona F&B untuk admin (admin bukan pengecualian gerbang)', () => {
+    expect(denials(adminFull, false)).toEqual(['fnb-belum-aktif', 'fnb-belum-aktif', 'fnb-belum-aktif']);
+  });
+  it('kelima halaman persona supermarket lolos untuk admin; flag SM mati -> sm-belum-aktif', () => {
+    for (const p of ['/exec', '/store', '/dc', '/category', '/marketing']) {
+      expect(smRouteDenial(p, adminFull, true), p).toBeNull();
+      expect(smRouteDenial(p, adminFull, false), p).toBe('sm-belum-aktif');
+    }
+  });
+  it('admin tanpa SM (S mati di Odoo) tidak membuka halaman persona supermarket', () => {
+    expect(smRouteDenial('/exec', adminNoSm, true)).toBe(TW);
+    expect(smRouteDenial('/dc', adminNoSm, true)).toBe(TW);
+  });
+  it('navGroups admin penuh: Ringkasan, F&B (3 persona + halaman bersama), Supermarket (5 persona + Penjualan/Pembayaran/Forecast)', () => {
+    const g = navGroups(adminFull, true, true);
+    expect(g.map((x) => x.id)).toEqual(['summary', 'fnb', 'sm']);
+    expect(hrefs(g[1])).toEqual(['/fnb/exec', '/fnb/store', '/fnb/marketing', '/margin-bahan', ...FNB_BASE]);
+    expect(hrefs(g[2])).toEqual(['/exec', '/store', '/dc', '/warehouse', '/category', '/marketing', '/sales', '/payments', '/forecast']);
+  });
+  it('navGroups admin tanpa SM: tidak ada grup Supermarket', () => {
+    const g = navGroups(adminNoSm, true, true);
+    expect(g.map((x) => x.id)).toEqual(['summary', 'fnb']);
+    expect(hrefs(g[1])).toEqual(['/fnb/exec', '/fnb/store', '/fnb/marketing', '/margin-bahan', ...FNB_BASE]);
+  });
+});
+
+describe('proxy: Insight Admin', () => {
+  const ALL_PATHS = [
+    '/',
+    '/sales',
+    '/payments',
+    '/flow',
+    '/distribution',
+    '/forecast',
+    '/data-quality',
+    '/glosarium',
+    '/fnb/exec',
+    '/fnb/store',
+    '/fnb/marketing',
+    '/exec',
+    '/store',
+    '/dc',
+    '/category',
+    '/marketing',
+  ];
+  const on = (): void => {
+    process.env.INSIGHT_ADMIN_ENABLED = 'true';
+    process.env.INSIGHT_SM_ENABLED = 'true';
+    process.env.INSIGHT_FNB_PERSONA_ENABLED = 'true';
+    resetRuntime();
+  };
+
+  it('flag admin aktif: admin penuh (H) menjangkau semua halaman F&B, persona F&B, persona SM, forecast, distribusi', () => {
+    on();
+    const c = cookieFor(TOKEN_H);
+    for (const p of ALL_PATHS) expect(rewriteOf(proxy(req(p, c))), p).toBeNull();
+  });
+  it('flag admin aktif: admin tanpa SM (I) menjangkau semua halaman F&B tetapi bukan halaman persona SM', () => {
+    on();
+    const c = cookieFor(TOKEN_I);
+    for (const p of ['/', '/sales', '/payments', '/flow', '/distribution', '/forecast', '/data-quality', '/fnb/exec', '/fnb/store', '/fnb/marketing']) {
+      expect(rewriteOf(proxy(req(p, c))), p).toBeNull();
+    }
+    for (const p of ['/exec', '/store', '/dc', '/category', '/marketing']) expect(rewriteOf(proxy(req(p, c))), p).toContain('/tidak-berwenang');
+  });
+  it('flag admin mati (default): cookie admin yang masih berlaku -> /sesi-berakhir dan cookie dihapus (fail closed, seketika)', () => {
+    on();
+    const c = cookieFor(TOKEN_H);
+    delete process.env.INSIGHT_ADMIN_ENABLED;
+    resetRuntime();
+    for (const p of ['/', '/sales', '/fnb/exec', '/exec']) {
+      const res = proxy(req(p, c));
+      expect(rewriteOf(res), p).toContain('/sesi-berakhir');
+      expect(res.headers.get('set-cookie') ?? '').toContain('Max-Age=0');
+    }
+    for (const v of ['false', 'TRUE', '', '1']) {
+      process.env.INSIGHT_ADMIN_ENABLED = v;
+      resetRuntime();
+      expect(rewriteOf(proxy(req('/', c))), v).toContain('/sesi-berakhir');
+    }
+  });
+  it('flag admin tidak menembus flag halaman: F&B mati -> /fnb-belum-aktif, SM mati -> /sm-belum-aktif', () => {
+    on();
+    const c = cookieFor(TOKEN_H);
+    process.env.INSIGHT_FNB_PERSONA_ENABLED = 'false';
+    process.env.INSIGHT_SM_ENABLED = 'false';
+    resetRuntime();
+    expect(rewriteOf(proxy(req('/fnb/exec', c)))).toContain('/fnb-belum-aktif');
+    expect(rewriteOf(proxy(req('/exec', c)))).toContain('/sm-belum-aktif');
+    expect(rewriteOf(proxy(req('/sales', c)))).toBeNull();
   });
 });

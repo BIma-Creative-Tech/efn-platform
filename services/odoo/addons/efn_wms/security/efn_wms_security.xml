@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- efn_wms (fit-gap G64 §6-§7, ADR-052 Proposed): satu privilege, dua grup bertingkat (Supervisor implies Operator).
+     Field WMS menempel di model CE ber-company (stock.move, stock.move.line, stock.location, stock.picking.batch)
+     sehingga ACL dan record rule multi-company CE yang berlaku (mis.
+     stock_picking_batch.stock_picking_batch_multicompany_rule). Satu-satunya model baru, efn.wms.reason (alasan
+     operator aplikasi scan, 19.0.1.1.0), punya ACL di ir.model.access.csv dan rule di bawah. -->
+<odoo>
+    <record id="res_groups_privilege_efn_wms" model="res.groups.privilege">
+        <field name="name">EFN WMS</field>
+        <field name="category_id" ref="base.module_category_supply_chain"/>
+        <field name="sequence">65</field>
+        <field name="placeholder">–</field>
+        <field name="description">Aplikasi scan gudang (receive, putaway, wave pick, staging, cycle count).</field>
+    </record>
+    <record id="group_wms_operator" model="res.groups">
+        <field name="name">WMS Operator</field>
+        <field name="comment">Memakai aplikasi scan WMS (resolver barcode/GS1, tugas pick/putaway/count) di company aktif dengan hak Inventory User.</field>
+        <field name="privilege_id" ref="res_groups_privilege_efn_wms"/>
+        <field name="implied_ids" eval="[(4, ref('stock.group_stock_user'))]"/>
+    </record>
+    <record id="group_wms_supervisor" model="res.groups">
+        <field name="name">WMS Supervisor</field>
+        <field name="comment">Operator + merilis wave manual, menangani short pick dan menyetujui hasil hitung (layar scan menyusul).</field>
+        <field name="privilege_id" ref="res_groups_privilege_efn_wms"/>
+        <field name="implied_ids" eval="[(4, ref('group_wms_operator'))]"/>
+    </record>
+    <data noupdate="1">
+        <record id="efn_wms_reason_rule_company" model="ir.rule">
+            <field name="name">EFN WMS alasan: bersama atau PT sendiri</field>
+            <field name="model_id" ref="model_efn_wms_reason"/>
+            <field name="domain_force">['|', ('company_id', '=', False), ('company_id', 'in', company_ids)]</field>
+        </record>
+    </data>
+</odoo>

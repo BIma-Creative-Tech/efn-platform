@@ -339,3 +339,56 @@ Catatan & batasan:
 - **Belum diverifikasi** (penulis tanpa shell): perintah di atas belum pernah dijalankan; izin tulis bind mount untuk
   user 65534 di Docker Desktop; durasi (±80 s per run untuk satu outlet dengan AutoETS CV 1 → perkirakan ±8-10 menit per
   run untuk 5 outlet + DC).
+
+## 9. G64 — demo WMS (bin, wave, grup scan)
+
+Skrip: `scripts/dev/seed_demo_wms.py` (odoo shell, idempoten, hanya data SMD; tidak memakai data brand lama/ESB).
+Fit-gap `docs/fit-gap/G64_SMD_WMS.md`, ADR-052 (Proposed). Target: DB gladi efn-prod lokal (`efn_odoo`) yang sudah
+berisi seed G48/G51, `efn_setup_supermarket` **19.0.4.0.0 dengan demo** (zona DC, bin `DRY-A-01-01`.., lane
+`STG-SMD01..05`, putaway, wave per zona) dan `efn_wms` (+ `efn_wms_scan`) terpasang. Skrip berhenti `SEED ABORT` bila
+modul/bin demo/konfigurasi wave Pick DC belum ada.
+
+```bash
+# Uji dulu tanpa menyimpan (semua tahap jalan lalu rollback; nomor urut dokumen Odoo tetap maju):
+$DC exec -T -e SMD_WMS_DRY_RUN=1 odoo odoo shell -c /etc/odoo/odoo.conf -d efn_odoo --no-http < scripts/dev/seed_demo_wms.py
+# Jalankan sungguhan:
+$DC exec -T odoo odoo shell -c /etc/odoo/odoo.conf -d efn_odoo --no-http < scripts/dev/seed_demo_wms.py
+```
+
+Output: baris `SEED ...` per tahap + ringkasan, lalu `SEED_DONE`. Setiap tahap di-commit; run ulang melewati yang
+sudah selesai.
+
+| Tahap | Isi | Penanda idempoten |
+|---|---|---|
+| 1 Berat | `product.product.weight` SKU `SMD-` yang masih 0: ukuran di nama (`5 kg`, `600 ml`, `1,5 L`) × 1,05 kemasan, selain itu per kelompok kode SKU (DRY 0,8 · BEV 0,5 · SNK 0,15 · FRZ 0,6 · …); produk UoM kg = 1 kg; maks 25 kg/satuan | hanya berat 0 yang diisi |
+| 2 Relokasi | Quant SMD yang berada **langsung** di `SMDDC/Stock` → satu transfer internal Stock → Stock per produk (origin `DEMO-SMD-WMS-RELOCATE`), tujuan = putaway CE (bin `closest_location` + storage category; bin penuh/berat lewat `max_weight` → fallback zona). Baris per lot (FEFO tetap saat pick). Produk teringan (total berat) diproses dulu agar bin `same` memuat sebanyak mungkin SKU. Log: hitungan per zona (bin vs zona) | hanya quant di Stock root |
+| 3 Wave | Pick DC terbuka (≤ 3 hari) tanpa wave → `action_assign` (auto-wave CE per zona + tanggal kirim `efn_wms`). Bila tidak ada pick DC terbuka: usulan untuk jadwal **SMD01 Dry Grocery** dan **SMD02 Frozen** × 2 tanggal kirim berikutnya (cut-off ≥ 1 jam lagi); usulan `proposed` yang sudah ada (forecast-worker) disetujui apa adanya, selain itu dibuat sintetis (≤ 6 SKU berstok DC, catatan `[DEMO SUPERMARKET] G64`); persetujuan lewat `action_efn_approve` sebagai kepala toko outlet (`efn_delivery_date`/`efn_cutoff_at` diisi jalur `efn_wms`). Lalu maks 2 wave diselesaikan (konfirmasi → semua baris `picked` + `efn_staged` → `action_done` batch), minimal 2 wave dibiarkan terbuka | `UNIQUE(schedule_id, delivery_date)`; `ir.config_parameter` `efn_seed_smd.g64_waves_done` |
+| 4 Grup | `user_smd_supervisor_ops` → **WMS Supervisor**, `user_smd_buyer_dc` → **WMS Operator** (by xmlid; implies Inventory User) | `has_group` |
+
+**Metrik wave sintetis:** pada wave yang diselesaikan seed, `stock_picking_batch.create_date` dan `scheduled_date`
+(+ `scheduled_date` picking-nya) di-UPDATE SQL: wave ke-1 lead 95 menit, tepat waktu (batas = selesai + 45 menit);
+wave ke-2 lead 210 menit, terlambat (batas = selesai − 30 menit). Tanpa ini `fact_sm_wms_picking` hanya berisi lead
+± 0 menit. Mart terisi bila ETL `ETL_ENABLE_SM=true` + `ETL_ENABLE_SM_WMS=true` (jendela hitung ulang 7 hari: jalankan
+ETL dalam 7 hari setelah seed). Wave draft yang cut-off-nya lewat dirilis cron `efn_wms` menjadi `in_progress`.
+
+**Catatan SoD (demo saja):** Buyer DC yang juga WMS Operator bisa menerima barang dari PO yang ia buat sendiri. Untuk
+pilot/produksi pisahkan petugas gudang dari buyer (Q-SM29); jangan meniru penugasan grup ini.
+
+### Cleanup
+
+- Berat sintetis dan stok di bin = kondisi yang diinginkan; tidak perlu dibalik (ubah berat lewat import bila Q-SM49
+  memberi angka nyata).
+- Wave/pick demo yang masih terbuka: Inventory → Operasi → Wave Transfers → batalkan wave, lalu batalkan pick DC dan
+  rantai kirimnya (ship/receipt outlet). Usulan `approved` tidak dihapus (jejak bias log); usulan sintetis dikenali dari
+  catatan `[DEMO SUPERMARKET] G64`.
+- Hapus `ir.config_parameter` `efn_seed_smd.g64_waves_done` bila ingin seed menyelesaikan wave lagi.
+- Grup: hapus WMS Operator/Supervisor dari kedua user demo lewat Settings → Users.
+- Transfer relokasi (`DEMO-SMD-WMS-RELOCATE`) adalah stock move `done`; jangan dibatalkan.
+
+### Belum diverifikasi (G64)
+
+Skrip **belum pernah dijalankan** (agent penulis tanpa shell). Asumsi yang perlu dicek pada run pertama: reservasi
+otomatis `action_confirm` transfer internal DC lalu `do_unreserve` sebelum baris manual; CE tidak menghitung ulang tujuan
+baris saat validasi (bila ya, tetap putaway CE per baris); pick DC usulan ter-reservasi dari bin/zona (lot lewat
+`removal_date` tidak diambil) sehingga auto-wave terbentuk; `action_done` batch menutup wave tanpa wizard; durasi tahap 2
+(±400 transfer).

@@ -18,10 +18,11 @@ export function authenticate(
   nowSec: number,
   acceptV1 = true,
   acceptV2 = true,
+  acceptAdmin = false,
 ): AuthState {
   if (!enabled) return { status: 'disabled' };
   if (!sessionKey) return { status: 'misconfigured' };
   if (cookieValue === undefined || cookieValue === '') return { status: 'unauthenticated' };
-  const session = verifySessionValue(cookieValue, sessionKey, nowSec, acceptV1, acceptV2);
+  const session = verifySessionValue(cookieValue, sessionKey, nowSec, acceptV1, acceptV2, acceptAdmin);
   return session ? { status: 'ok', session } : { status: 'invalid' };
 }

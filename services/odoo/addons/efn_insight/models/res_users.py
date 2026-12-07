@@ -62,10 +62,12 @@ class ResUsers(models.Model):
         self.ensure_one()
         return {role for role, xmlid in PP_GROUPS.items() if self.has_group(xmlid)}
 
-    def _efn_insight_sm_scope(self, personas=None):
+    def _efn_insight_sm_scope(self, personas=None, admin=False):
         """Cakupan supermarket user (satu record): personas, codes, cids, wids, cats (list int/str terurut).
 
         `personas` = G' (docs/04 §28.15.4 butir 1) dari controller; None = hitung dari grup user.
+        `admin` = True hanya dari controller saat syarat `A` docs/04 §28.17.3 c terpenuhi (flag + grup + v3); grup dan
+        flag TIDAK dicek di hook (controller satu-satunya gerbang).
         """
         self.ensure_one()
         return empty_sm_scope()

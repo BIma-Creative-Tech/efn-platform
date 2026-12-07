@@ -1419,13 +1419,15 @@ INNER JOIN (SELECT DISTINCT company_id FROM efn_dwh.dim_sm_warehouse FINAL) AS c
 -- Kesegaran per mart (§28.13.10). data_as_of = run_ts siklus ok terakhir job; NULL bila tidak pernah ok ("Tidak
 -- diketahui"). Ambang efektif dibaca aplikasi dari v_sm_kpi_config fresh.<kelas>.* (kelas F: tanpa PT).
 -- mart `waste` = job sm_scraps (G47, scrap PT SM tanpa efn_ck_production; kontrak menyebut waste_scraps G32).
+-- G64 (§28.17.2): `wms_picking` (job sm_wms_picking) dan `bin` (job sm_wms_dims; source_as_of = snapshot stok selesai
+-- terakhir, dibaca dari stock_snapshot_run -- bukan tabel 21-g64 -- agar view ini tidak bergantung pada urutan file).
 CREATE OR REPLACE VIEW efn_dwh.v_sm_freshness AS
 SELECT
     m.mart AS mart,
     m.freshness_class AS freshness_class,
     if(r.ok_runs = 0, NULL, toNullable(r.last_ok)) AS data_as_of,
     multiIf(m.mart IN ('stock', 'stock_value'), src.stock_ts, m.mart = 'expiry', src.expiry_ts,
-            m.mart = 'price_hunter', src.price_ts, NULL) AS source_as_of,
+            m.mart = 'price_hunter', src.price_ts, m.mart = 'bin', src.snap_ts, NULL) AS source_as_of,
     if(r.runs = 0, NULL, toNullable(r.last_run)) AS last_run_at,
     if(r.runs = 0, NULL, toNullable(toString(r.last_status))) AS last_status
 FROM
@@ -1445,7 +1447,9 @@ FROM
             ('expiry', 'daily', 'sm_expiry'),
             ('price_hunter', 'daily', 'competitor_prices'),
             ('visitor', 'daily', 'behavior_events'),
-            ('campaign', 'daily', 'sm_campaign')
+            ('campaign', 'daily', 'sm_campaign'),
+            ('wms_picking', 'near_live', 'sm_wms_picking'),
+            ('bin', 'stock', 'sm_wms_dims')
         ]) AS t
     )
 ) AS m
@@ -1456,7 +1460,7 @@ LEFT JOIN
     FROM efn_dwh.etl_job_run
     WHERE job IN ('sm_replenishment', 'sm_dc_purchase', 'sm_stock_agg', 'sales_fact_pos', 'sm_scraps',
                   'forecast_accuracy', 'sm_dc_fill_rate', 'sm_expiry', 'competitor_prices', 'behavior_events',
-                  'sm_campaign')
+                  'sm_campaign', 'sm_wms_picking', 'sm_wms_dims')
     GROUP BY job
 ) AS r ON r.job = m.job
 CROSS JOIN
@@ -1466,5 +1470,6 @@ CROSS JOIN
         (SELECT if(count() = 0, NULL, toNullable(toDateTime64(max(last_run_date), 6, 'UTC')))
            FROM efn_dwh.fact_lot_expiry) AS expiry_ts,
         (SELECT if(count() = 0, NULL, toNullable(toDateTime64(max(reported_at), 6, 'UTC')))
-           FROM efn_dwh.competitor_prices WHERE status = 'valid') AS price_ts
+           FROM efn_dwh.competitor_prices WHERE status = 'valid') AS price_ts,
+        (SELECT if(count() = 0, NULL, toNullable(max(snapshot_ts))) FROM efn_dwh.stock_snapshot_run) AS snap_ts
 ) AS src;

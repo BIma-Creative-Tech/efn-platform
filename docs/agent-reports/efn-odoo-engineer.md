@@ -3780,3 +3780,48 @@ Perintah untuk efn-lead (container, dari root worktree):
   runbook migrasi).
 - Docstring `efn_insight/controllers/main.py:10,113` masih menyebut "6 kode" (tidak diubah; kosmetik).
 - [B] refresh Selection `esb_account` saat upgrade hanya `-u efn_insight` (asumsi perilaku dependen Odoo, belum diuji).
+
+# G64 — `efn_wms` 19.0.1.0.0 + W-12 `efn_assortment` + W-14 `efn_expiry_monitor` (23 Nov 2026, worktree `efn-platform-wms`, branch `feat/smd-wms`) — BELUM DIJALANKAN
+
+Spesifikasi: `docs/fit-gap/G64_SMD_WMS.md` (efn-odoo-functional), ADR-052 (Proposed). `efn_setup_supermarket`, `docs/04`,
+ADR tidak disentuh.
+
+## Modul & file
+- **`efn_wms` (baru)**: `__manifest__.py` (depends stock, stock_picking_batch, product_expiry, barcodes_gs1_nomenclature,
+  efn_core, efn_replenishment), `models/stock_move.py` (W-06 field + konteks create + distinct merge),
+  `models/efn_replenishment_proposal.py` (konteks procurement + hook), `models/stock_move_line.py` (key wave tanggal kirim,
+  deskripsi, urutan pick), `models/stock_picking_batch.py` (field tampilan, cron rilis), `models/stock_location.py`
+  (`efn_pick_sequence`, RPC `efn_scan_resolve`), `security/efn_wms_security.xml` (privilege + Operator/Supervisor),
+  `data/efn_wms_data.xml` (cron 5 menit), `views/efn_wms_views.xml`, `README.md`, `tests/test_wave.py`,
+  `tests/test_scan_resolve.py`, `tests/test_supply_hook.py`. Tanpa model ber-tabel baru -> tanpa `ir.model.access.csv`.
+- `efn_replenishment` 19.0.1.2.2: hook kosong `_efn_supply_moves_created(moves)` di akhir `_efn_create_supply_document`.
+- `efn_assortment` 19.0.1.4.0: `stock.move._efn_outlet_to_outlet_target` (W-12) + 2 test.
+- `efn_expiry_monitor` 19.0.1.2.0: `models/stock_move.py` (W-14) + `tests/test_dc_reservation.py`; `dc_transfer` di
+  `test_receipt_transfer.py` kini membuat move line manual bila reservasi melewati lot pendek.
+- `efn_core/tests/test_rpc_surface.py`: entri allowlist `("stock.location", "efn_scan_resolve")`.
+
+## API CE 19.0 diverifikasi (WebFetch raw 19.0)
+`stock_picking_batch`: `stock.move._action_assign` -> `move_line_ids._auto_wave()`; hook `_is_potential_existing_wave_extra`,
+`_is_new_potential_line_extra`, `_get_auto_wave_description`; batch `action_confirm` (draft -> in_progress), `state` selection,
+rule `stock_picking_batch_multicompany_rule`. `stock`: `_prepare_merge_moves_distinct_fields` (list), `stock.move.
+_update_reserved_quantity(need, location_id, lot_id, package_id, owner_id, strict)`, `stock.quant._get_gather_domain`
+(dipanggil `_gather`, pola konteks `with_expiration`), field `location_final_id`. `barcodes`/`barcodes_gs1_nomenclature`:
+`parse_barcode` -> list dict `rule/type/ai/string_value/value` (GS1) atau None; tipe rule AI 01/10/17/30/37/310x/414/00;
+xmlid `default_gs1_nomenclature`; konteks `skip_preprocess_gs1`.
+
+## Asumsi belum terverifikasi
+- Semua test belum dijalankan (tanpa shell). Konteks `efn_wms_delivery_date` bertahan sepanjang `action_replenish` CE
+  sampai `stock.move.create` (dicek `test_values_present_at_move_creation`).
+- `_merge_move_itemgetter` CE menerima daftar distinct berisi field Date (bagian source tidak terbaca utuh).
+- `stock.package` (19.0) punya `name` + `company_id`; ACL baca `barcode.nomenclature` untuk user internal.
+- W-14: reservasi strict MTO (`quants_cache`) tidak difilter; pick DC MTS.
+- W-12 berdampak ke transfer outlet -> outlet di PT ber-DC di modul lain (sengaja); belum ada test modul lain yang
+  mengonfirmasi transfer seperti itu (dicek grep).
+
+## Test (tag `efn`)
+`efn_wms`: `TestEfnWmsWave` (test_waves_never_mix_delivery_dates_existing_wave_path, ..._new_wave_path,
+test_moves_with_different_delivery_dates_not_merged, test_cron_releases_at_cutoff_and_later_lines_start_new_wave,
+test_other_company_operator_does_not_see_wave, test_pick_sequence_from_name, test_pick_order_follows_sequence),
+`TestEfnWmsScanResolve` (location, ean13, gs1, lot, unknown neutral, company scope, operator group),
+`TestEfnWmsSupplyHook` (2). `efn_assortment`: test_w12_outlet_to_outlet_one_step_checked,
+test_w12_outlet_to_outlet_ignored_without_dc_in_company. `efn_expiry_monitor`: `TestEfnExpiryDcReservation` (3).

@@ -1,3 +1,5 @@
+# KONTRAK ANTAR-SERVICE (v21.10 — 7 Des 2026, G64 §28.17 dibawa ke main (ADR-052 Proposed; semula ADR-051, keputusan L-292..L-307 semula L-250..L-265, usulan R-S27 semula R-S23, dinomori ulang saat merge): WMS SMD placeholder → fit-gap G64, mart gudang `fact_sm_wms_picking` + view `v_sm_wms_picking_daily`/`v_sm_bin_occupancy` (draf, policy SM 35), halaman `/warehouse`, grup `efn_insight.group_insight_admin` + base role `admin` di `eit3` (T5', T9), flag `INSIGHT_ADMIN_ENABLED`/`ETL_ENABLE_SM_WMS`, L-250..L-264, Q-INS-A1..Q-INS-A6 — dibangun G64 (PR terpisah dari deploy efn-prod 23 Nov))
+
 # KONTRAK ANTAR-SERVICE (v21.9 — 7 Des 2026, revisi Q-ESB30 / L-275 §32.6: kelas `waste` jurnal item = `WASTE` + `DISPOSAL EXPIRED / DAMAGE`; `PRODUCTION SUPPLIES` pindah ke `internal_use` — view `v_esb_item_journal_line`, Insight `/waste`)
 
 # KONTRAK ANTAR-SERVICE (v21.8 — 23 Nov 2026, dinomori ulang dari v21.4 saat merge #156; keputusan L-286..L-291, semula L-250..L-255) V-01 log kunjungan anonim (keputusan pemilik proyek): `page_view` + `page`, mode anonim `POST /v1/events` (`mode` di respons), `features.visit_log`, flag `BEHAVIOR_ANON_VISIT_ENABLED`, kolom `consented`/`page`, agregat `agg_visitor_page_daily`, view segmen `consented = 1` §28.6–§28.10, L-286..L-291, Q-SM48, ADR-047 §6b — kontrak, belum dibangun; v21.3 — 23 Nov 2026, kanal online SMD (pickup + pre-order, tanpa QR meja/reservasi) + tenant web `supermarket` §12.1/§13.5/§28.8 — dibangun; v21.2 — 23 Nov 2026, G53 §28.16 forecast F&B di insight-web `/forecast`: view `efn_insight.v_esb_forecast_daily` (policy ESB kelas PT, 15 policy), query `fnb_fc_*`, env `INSIGHT_FNB_DC_CODES` — dibangun G53; v21.1 — 22 Nov 2026, G52 §28.15 Insight F&B persona dari data ESB: halaman `/fnb/exec`, `/fnb/store`, `/fnb/marketing` (query `fexec_*`/`fstore_*`/`fmkt_*`), sidebar Ringkasan = Ikhtisar + halaman bersama di grup F&B dan Supermarket, grup persona pindah ke `efn_insight` 19.0.3.0.0 (xmlid tetap), model `efn.insight.esb.branch` + `res.users.efn_insight_esb_branch_ids`, kepala toko F&B dibatasi cabang (klaim `brs` `"<brand>:<id>"`, pencabutan cakupan PT penuh tanpa bergantung flag), token `eit3`/`eis3`, `SQL_efn_brs` + `SQL_efn_sig3`, policy ESB kelas PT/BR (14), 4 view `v_esb_store_*`, flag `INSIGHT_FNB_PERSONA_ENABLED`/`INSIGHT_ACCEPT_EIT2`, L-237..L-249, Q-INS-F1..Q-INS-F4 — kontrak, belum dibangun; v21.0 — 21 Nov 2026, G51 §28.14 SMD end-to-end: SMD sebagai filter halaman F&B Insight untuk persona `exec` (cabang `sm:<id>`, omzet termasuk PPN, basis campuran berlabel), view `v_sm_payment_daily`/`v_sm_product_sales_daily`/`v_sm_forecast_daily`/`v_sm_lot_stock` + `v_sm_product_list.shelf_life_days`, policy SM 33, store hanya bersama exec (SEC-G51-01), rekonstruksi stok `ETL_SM_STOCK_RECONSTRUCT_DAYS` (default 0), histori forecast as-of demo, seed A1–A7 demo saja, deploy `--renew-anon-volumes`, outlet online opsional, L-219..L-236, Q-SM46..Q-SM47 (terjawab 21 Nov) — dibangun G51; v20.5 — 21 Nov 2026, G47 review: L-216 store + marketing/dc, sesi Insight 2 jam L-217, kartu fase 2 L-218; v20.4 — 21 Nov 2026, G47 §28.13: koreksi fit-gap C-1..C-9 diserap dari kode (L-204..L-215), keputusan pemilik proyek 21 Nov: `kpi_admin` tanpa SoD kode, penerimaan outlet SMD dua langkah; v20.3 — 20 Nov 2026, G47 §28.13 Insight supermarket per persona: token `eit2`/`eis2` (`wids`, persona, `cats`), `SQL_efn_sig2`, row policy outlet + persona, mart `fact_replenishment`/`fact_dc_fill_rate`/`fact_dc_purchase_line`/`agg_sm_stock_daily`/`fact_lot_expiry`/`fact_campaign_result`, view `efn_insight.v_sm_*`, pemetaan `outlet_code` (Q-SM37), konfigurasi KPI per PT `efn.insight.sm.kpi` → `dim_sm_kpi_config`, Omzet termasuk PPN, L-186..L-203, Q-SM40..Q-SM45 — kontrak, belum dibangun; v20.2 dipakai PR #117 G50; v20.0 — 18 Nov 2026, Supermarket §28: forecast API worker→Odoo, usulan replenishment DC, assortment, event perilaku `POST /v1/events`, queue `behavior.event`/`promo.campaign.requested`/`notify.restock`/`notify.price_alert`/`notify.email`/`notify.wa_unofficial`, wishlist/notify-me/price alert, flag (ADR-044..048 Proposed, belum dibangun; §27 + L-127..L-143 dicadangkan G43); v18.0 — 18 Nov 2026, G42 §26 Insight web + SSO Odoo (token eit1 HMAC sekali pakai via POST form, cookie eis1, row policy `efn_insight_scope`, ADR-041 Proposed); v17.0 — 17 Nov 2026, G41 §25 ESB Core → datamart ClickHouse (esb-extract GET-only per brand, ADR-040 Proposed); v16.2 — 1 Nov 2026, G39 §24 asisten analisis "Analisis bertahap" (text2sql POST /v1/analyze: rencana ≤3 query → eksekusi per PT → ringkasan AI); v16.1 — 1 Nov 2026, G38 §23 Text-to-SQL "Tanya Data" (Odoo → text2sql → 9router/Ollama → ClickHouse per PT); v16.0 — 1 Nov 2026, G37 §22 gateway LLM 9router + fallback Ollama untuk OCR tahap 2 (K25-01, ADR-037); v15.1 — 31 Okt 2026, G33 §20.11 notifikasi reward MGM + layar referral Super-App; v15.0 — 30 Okt 2026, G32 §21 mart & dashboard waste/yield (K25-08); v14.1 — 30 Okt 2026, G31b §20.10 dasar MGM per baris (`excluded_categ_ids`); v14.0 — 30 Okt 2026, G31 §20 engine MGM: referral, akrual, settle, clawback; v13.0 — 29 Okt 2026, G30 §19 kebijakan MGM per PT (K25-10); v11.0 — 25 Okt 2026, G26 §17 pesanan online wajib lunas: VA, e-wallet, transfer + bukti, kiosk; v10.1 — 24 Okt 2026, G24 §16 entitas WTZ Wetzel's Pretzels; v10.0 — 21 Okt 2026, G23 §15 reservasi meja & pre-order berjadwal; v9.1 — 19 Okt 2026, G22 §14 sinkron r15 K1–K3 + L-82; v9.0 — 19 Okt 2026, G22 §14; v8.0 — G21 §13; v7.0 — G20 §12; v6.0 — G19 §11; v5.1 — 10 Okt 2026, privasi G18 L-21; v5.0 — 9 Okt 2026; §8 v3.x, §9 v4.x Fase 1, §10 v5.0 Fase 3 penjualan online; **§27 G43 v19.1** migrasi ESB → Odoo + arsip histori `efn_legacy_history`, ADR-042 Accepted)
@@ -2788,12 +2790,28 @@ sig_b64 (NEGATIF, kunci hex-decode, harus DITOLAK) = i5CARcXxPFdTmGd6vttMWHrYS0V
 Prosedur (hasil Python dan Node **wajib identik** — diverifikasi efn-lead 18 Nov 2026: Python 3.14 dan Node 22 menghasilkan nilai di atas):
 ```python
 import base64, hashlib, hmac, json
+
 b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode("ascii")
-p = {"v": 1, "aud": "insight-web", "iss": "odoo", "sub": 7, "name": "Budi Uji", "codes": ["BCF", "PB"], "cids": [3, 5],
-     "roles": ["user"], "iat": 1795000000, "exp": 1795000060, "jti": "0123456789abcdef0123456789abcdef"}
+p = {
+    "v": 1,
+    "aud": "insight-web",
+    "iss": "odoo",
+    "sub": 7,
+    "name": "Budi Uji",
+    "codes": ["BCF", "PB"],
+    "cids": [3, 5],
+    "roles": ["user"],
+    "iat": 1795000000,
+    "exp": 1795000060,
+    "jti": "0123456789abcdef0123456789abcdef",
+}
 pb = json.dumps(p, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
-pl = b64(pb); sig = b64(hmac.new(("ab" * 32).encode("ascii"), ("eit1." + pl).encode("ascii"), hashlib.sha256).digest())
-print(pb.decode()); print(pl); print(sig); print("eit1." + pl + "." + sig)
+pl = b64(pb)
+sig = b64(hmac.new(("ab" * 32).encode("ascii"), ("eit1." + pl).encode("ascii"), hashlib.sha256).digest())
+print(pb.decode())
+print(pl)
+print(sig)
+print("eit1." + pl + "." + sig)
 ```
 ```js
 const c = require("node:crypto");
@@ -6291,6 +6309,370 @@ Halaman `/forecast` untuk PT brand F&B (kode ESB: PB, WTZ, BCF, BCR, IMD, CUP). 
 - **Belum**: WAPE backtest per run belum ada di mart (`dim_forecast_run` tanpa metrik; nilai ada di Odoo
   `efn.forecast.run.metric_wape_backtest`) dan evaluasi aktual vs forecast F&B butuh penjualan ESB harian setelah
   cutover; penanda DC di Odoo (`stock.warehouse.efn_is_dc`) untuk PB belum diisi.
+
+### 28.17 G64 — WMS SMD, dashboard gudang Insight, Insight Admin akses penuh (v21.4, 23 Nov 2026; ADR-052 Proposed, ADR-041 §3.6 Proposed)
+
+> **Ringkasan manajemen.** Tiga keputusan pemilik proyek 23 Nov 2026. (1) DC supermarket SMD mendapat WMS dengan zona dan
+> rak, penempatan otomatis, gelombang ambil per jadwal kirim, dan aplikasi pindai sendiri. Rinciannya menyusul dari
+> fit-gap. (2) Insight mendapat halaman **Gudang** (`/warehouse`) untuk DC, Direksi, dan admin. Isinya agregat per
+> gelombang, zona, dan hari, tanpa data per karyawan. (3) Grup **"Insight Admin — akses penuh"** membuka semua brand,
+> semua toko/DC SMD, semua halaman, dan data biaya. Grup ini hanya bisa diberikan manual, setiap pemberian dan pembukaan
+> diaudit, dan ada saklar darurat. Admin tidak mengubah database analitik; biayanya ±2,5–4,5 hari-engineer. Bagian
+> gudang masih draf.
+
+Status: **dibangun G64 (23 Nov 2026), PR menunggu review.** Test Odoo/insight-web/ETL hijau; runtime efn-prod = gladi. §28.17.1 = rujukan (sumber: `docs/fit-gap/G64_SMD_WMS.md`, ditulis
+efn-odoo-functional). §28.17.2 = **final** (v21.5, kolom dibangun efn-data-ai-engineer; runtime belum). §28.17.3 =
+spesifikasi build (byte-level).
+Penomoran: keputusan **L-292..L-306**, pertanyaan klien admin **Q-INS-A1..Q-INS-A6**, Q-SM48..Q-SM60 dicadangkan untuk
+fit-gap WMS. Bagian ini **meralat**: §28.15.5 T5 (khusus admin), §28.13.3 butir 2 SMC (khusus admin), §28.13.7 jumlah
+policy SM (33 → 35 karena view gudang), §28.13.11 rute (tambah `/warehouse`).
+
+#### 28.17.1 WMS SMD (placeholder → fit-gap `docs/fit-gap/G64_SMD_WMS.md`)
+Detail menyusul dari fit-gap. Keputusan pemilik proyek yang mengikat (L-292..L-296):
+
+| # | Keputusan | Mekanisme CE / efn | Status verifikasi |
+|---|---|---|---|
+| L-292 | Satu DC **`SMDDC`** dengan zona + bin | `stock.location` internal bertingkat di bawah `SMDDC/Stock` | fit-gap |
+| L-293 | Putaway otomatis lewat storage category | `stock.putaway.rule` + `stock.storage.category` (`max_weight`, `capacity_ids`, `allow_new_product`, `location_ids`) + `stock.storage.category.capacity` (`product_id`/`package_type_id`, `quantity`) | [V source 19.0, 23 Nov 2026] model & field; perilaku putaway runtime belum |
+| L-294 | Wave per jadwal kirim + zona | modul CE **`stock_picking_batch`** (LGPL-3, depends `stock`, tidak auto-install): `stock.picking.batch` `is_wave`, `state` (`draft/in_progress/done/cancel`), `picking_type_id`, `scheduled_date`, `company_id`; `warehouse_id` = related `picking_type_id.warehouse_id` | [V source 19.0, 23 Nov 2026] |
+| L-295 | Restriksi produk = `efn_assortment` (ADR-045), tanpa mekanisme kedua | — | — |
+| L-296 | Aplikasi pindai kustom **`efn_wms_scan`**; UX mengacu aplikasi gudang "Levi's" milik pemilik proyek, **tanpa menyalin kode** (port kode = syarat ADR-049) | modul `efn_*` baru | fit-gap |
+
+`stock.picking.batch` tidak punya field tanggal selesai. "Selesai" diturunkan dari `stock_picking.date_done` (§28.17.2).
+
+#### 28.17.2 Mart & view gudang Insight (FINAL v21.5, 23 Nov 2026, efn-data-ai-engineer; dibangun, belum diuji runtime)
+Prinsip mengikat (L-297..L-299): grain agregat **wave × zona** (hari = tanggal WIB dibuatnya wave); **tanpa kolom pelaku**
+(`stock_picking_batch.user_id/name/description`, `stock_picking.user_id/partner_id/origin/note`,
+`stock_move_line.picked/lot_name`, `create_uid`/`write_uid` tidak di-grant ke `efn_etl`); sumber replica; tulis hanya ETL
+(ADR-003); hanya company `ETL_SM_COMPANIES`; data SM tidak membaca modul/data ESB (L-196). Kode:
+`services/etl/efn_etl/sm_wms.py` + `sm_cycle.run_sm_wms_*`; DDL `infra/clickhouse/init/21-g64-wms.sql` (DDL menang untuk
+detail kolom).
+
+**Zona** = anak langsung `lot_stock_id` warehouse yang menjadi leluhur lokasi, diturunkan dari `stock_location.parent_path`
+(fit-gap G64 §3: DRY/CHL/FRZ/FRS/ALC/IMP di bawah `SMDDC/Stock`; zona outlet juga di bawah Stock). Lokasi zona: zona =
+dirinya. Di luar Stock (Input/RCV, Output, lane `STG-*`) atau `lot_stock` itu sendiri → `zone_location_id = 0`.
+
+**Job (flag `ETL_ENABLE_SM_WMS`, siklus `ETL_INTERVAL_SECONDS`, heartbeat `etl_job_run`):**
+- `sm_wms_dims`: tiga job incremental runner umum (cursor `write_date`, RMT) `stock_location` → `dim_sm_location`,
+  `stock_storage_category` → `dim_sm_storage_category`, `product_product.weight` → `dim_sm_product_weight`, plus salin penuh
+  `stock_storage_category_capacity` → `dim_sm_storage_capacity` (baris terhapus → `active = 0`; > 20.000 baris = galat).
+- `sm_wms_picking`: picking PT SM dengan `create_date` atau `date_done` ≥ sekarang − 7 hari, atau belum `done/cancel` dan
+  dibuat ≤ 90 hari, **ditambah semua picking wave yang tersentuh** (agregat wave tidak parsial). Hanya baris berubah yang
+  ditulis; kunci lama milik grup tersentuh yang tidak dihasilkan lagi (baris pindah zona, picking/wave batal) ditulis
+  sebagai **nisan `pickings = 0`**; view memfilter `pickings > 0`. Gagal jelas (heartbeat `error`) bila
+  `stock_picking_batch`/`stock_picking.batch_id` tidak terlihat oleh `efn_etl` atau batas halaman tercapai.
+
+**Tabel `efn_dwh.fact_sm_wms_picking`** — `ReplacingMergeTree(computed_at)`, `PARTITION BY toYYYYMM(day)`, `ORDER BY
+(company_id, warehouse_id, day, wave_id, picking_id, zone_location_id)`, TTL `day + 3 YEAR`:
+
+| Kolom | Tipe | Definisi |
+|---|---|---|
+| `day` | Date | tanggal WIB `created_at` grup (stabil sepanjang umur wave → kunci RMT tidak berubah) |
+| `company_id`, `warehouse_id` | UInt32 | warehouse = `stock_picking_type.warehouse_id`; company = company warehouse |
+| `wave_id` | UInt32 | `stock_picking.batch_id` (wave **atau** batch CE); **0** = picking tanpa batch |
+| `picking_id` | UInt32 | **0** untuk baris wave; id picking untuk baris tanpa batch (satu grup = satu picking) |
+| `zone_location_id` | UInt32 | zona lokasi asal baris bila di dalam Stock, selain itu zona lokasi tujuan; 0 = di luar zona |
+| `is_wave` | UInt8 | `stock_picking_batch.is_wave` (0 untuk batch biasa dan picking tanpa batch) |
+| `picking_type_id` | UInt32 | operasi (tautan Odoo) |
+| `picking_type_code` | LowCardinality(String) | `stock_picking_type.code` (`incoming`/`internal`/`outgoing`/…) |
+| `delivery_date` | Nullable(Date) | MIN `stock_move.efn_delivery_date` (efn_wms W-06); NULL tanpa efn_wms |
+| `cutoff_at` | Nullable(DateTime64(0,'UTC')) | MIN `stock_move.efn_cutoff_at`; NULL tanpa efn_wms |
+| `pickings` / `pickings_done` | UInt32 | picking non-batal yang punya baris di zona itu / yang `done` |
+| `lines` / `lines_done` | UInt32 | `stock_move_line` non-batal di zona itu / yang `done` |
+| `qty` / `qty_done` | Decimal(18,3) | Σ `stock_move_line.quantity` dalam UoM produk (rumus L-208) / hanya baris `done` |
+| `created_at` | DateTime64(0,'UTC') | `stock_picking_batch.create_date` (wave) atau `stock_picking.create_date` |
+| `deadline_at` | Nullable(DateTime64(0,'UTC')) | `stock_picking_batch.scheduled_date` (CE, tersimpan) atau `stock_picking.scheduled_date` |
+| `done_at` | Nullable(DateTime64(0,'UTC')) | MAX `date_done` bila **semua** picking grup di zona itu `done`, selain itu NULL |
+| `lead_time_min` | Nullable(UInt32) | menit `created_at → done_at` (≥ 0) |
+| `on_time` | Nullable(UInt8) | `done_at ≤ deadline_at`; NULL bila belum selesai atau batas tidak diketahui |
+| `computed_at` | DateTime64(6,'UTC') | versi baris |
+
+Catatan definisi (L-307, keputusan data-AI, dapat diubah lead): batas tepat waktu = **jadwal wave CE**, bukan `cutoff_at`.
+Cut-off adalah batas persetujuan usulan outlet; wave baru dirilis saat cut-off (efn_wms cron), sehingga picking selalu
+selesai setelah cut-off. `cutoff_at` dan `delivery_date` tetap disajikan sebagai konteks. Kolom draf `schedule_id` dan
+`zone_name` (di tabel) **tidak** dibuat: jadwal kirim tidak tersimpan di picking (diwakili `delivery_date`/`cutoff_at`),
+nama zona diambil dari dimensi di view agar perubahan nama langsung berlaku.
+
+**Dimensi** (semua RMT, tanpa partisi):
+- `dim_sm_location` (`write_date`, `ORDER BY location_id`): `location_id, company_id, warehouse_id, name, complete_name,
+  usage, zone_location_id, storage_category_id (0 = tanpa), active, write_date`. Semua lokasi ber-`warehouse_id` PT SM.
+- `dim_sm_storage_category` (`write_date`, `ORDER BY storage_category_id`): `storage_category_id, company_id, name,
+  max_weight (kg, 0 = tanpa batas), allow_new_product (empty|same|mixed), write_date`. Hanya kategori ber-company PT SM.
+- `dim_sm_storage_capacity` (`synced_at`, `ORDER BY capacity_id`): `capacity_id, storage_category_id, company_id,
+  product_id (0 = baris tipe paket), package_type_id, quantity Decimal(18,3), active, synced_at`.
+- `dim_sm_product_weight` (`write_date`, `ORDER BY product_id`): `product_id, company_id, weight_kg, write_date`
+  (`product_product.weight`, kg = UoM berat default CE; produk ber-company PT SM).
+
+**Grant Odoo `efn_etl`** (blok "Gelombang 64", `services/etl/sql/odoo-readonly-grants.sql`, semua bersyarat `\if`):
+(a) `stock_location (id, name, complete_name, usage, warehouse_id, parent_path, storage_category_id, active, write_date)`,
+`stock_warehouse (id, company_id, lot_stock_id)`, `stock_storage_category (id, company_id, name, max_weight,
+allow_new_product, write_date)`, `stock_storage_category_capacity (id, storage_category_id, product_id, package_type_id,
+quantity)`, `product_product (id, product_tmpl_id, weight, write_date)`, `product_template (id, company_id)`;
+(b) bila `stock_picking_batch` terpasang: `stock_picking_batch (id, company_id, is_wave, state, picking_type_id,
+scheduled_date, create_date, write_date)`, `stock_picking (id, batch_id, picking_type_id, state, create_date,
+scheduled_date, date_done)`, `stock_picking_type (id, code, warehouse_id)`, `stock_move_line (id, picking_id, move_id,
+product_id, product_uom_id, quantity, state, location_id, location_dest_id)`, `uom_uom (id, factor)`,
+`product_template (id, uom_id)` + index `stock_picking (create_date)`, `(date_done)`, `stock_location (write_date, id)`;
+(c) bila efn_wms terpasang: `stock_move (id, efn_delivery_date, efn_cutoff_at)`. ClickHouse `etl_writer`: `SELECT, INSERT`
+pada 5 tabel di atas (`access/etl-sm-access.sql`).
+
+**View `efn_insight` (DEFINER `efn_insight_definer`, kelas W, persona `dc, exec`; urutan kolom tetap)**:
+
+| View | Kolom | Sumber / definisi |
+|---|---|---|
+| `v_sm_wms_picking_daily` | `day, company_id, warehouse_id, outlet_type, wave_id, picking_id, is_wave, picking_type_id, picking_type_code, zone_location_id, zone_name, delivery_date, cutoff_at, pickings, pickings_done, lines, lines_done, qty, qty_done, created_at, deadline_at, done_at, lead_time_min, on_time` | `fact_sm_wms_picking FINAL WHERE pickings > 0` ⋈ `dim_sm_warehouse` ⟕ `dim_sm_location` (nama zona; `''` = di luar zona). `qty`/`qty_done` Float64 |
+| `v_sm_bin_occupancy` | `snapshot_ts, company_id, warehouse_id, outlet_type, zone_location_id, zone_name, location_id, location_name, is_zone, storage_category_id, storage_category, allow_new_product, max_weight_kg, capacity_qty, qty, weight_kg, weight_missing_skus, sku_count, utilization_weight, utilization_qty, utilization, is_empty` | satu baris per lokasi `internal` aktif **di dalam zona** (zona itu sendiri ikut, `is_zone = 1`) pada snapshot selesai **terakhir** (`stock_snapshot_run`); isi = quant positif `fact_stock_snapshot` per (lokasi, produk). `weight_kg` = Σ qty × `weight_kg`; `weight_missing_skus` = SKU tanpa berat (berat terhitung kurang); `max_weight_kg` NULL bila kategori tanpa batas berat; `utilization_weight = weight_kg / max_weight_kg`; `utilization_qty` = Σ_produk qty / kapasitas produk kategori (hanya produk ber-kapasitas aktif; NULL bila tidak ada); `utilization` = yang lebih besar dari keduanya (NULL bila keduanya NULL); `capacity_qty` = Σ kapasitas produk yang ada di bin (bermakna untuk kategori `same`); `is_empty` = tanpa quant positif. Kapasitas tipe paket tidak dihitung v1 (paket tidak ada di snapshot) |
+
+- **Jumlah policy SM 33 → 35** (dua view di atas): `insight-sm-policy.sh` (`SM_POLICY_VIEWS` + cek `"35"`),
+  `services/etl/tests/test_insight_sm_access.py`, `test_g47_cross_service.py`. Grant definer per objek (tanpa wildcard):
+  `fact_sm_wms_picking`, empat dimensi, kedua view `efn_dwh`.
+- Kesegaran (`v_sm_freshness`, §28.13.10): `wms_picking` kelas `near_live` 30/60 menit (job `sm_wms_picking`); `bin` kelas
+  `stock` 75/135 menit (job `sm_wms_dims`, `source_as_of` = `max(snapshot_ts)` `stock_snapshot_run`). insight-web
+  `lib/sm-freshness.ts` `MARTS` + `wmsPicking: 'wms_picking'`, `bin: 'bin'`.
+- Halaman **`/warehouse`** ("Gudang", grup sidebar Supermarket, setelah DC): boleh bila `INSIGHT_SM_ENABLED`, `v ≥ 2`,
+  `codes ∩ SM_CODES ≠ ∅`, dan `roles ∩ {dc, exec} ≠ ∅`. Admin selalu lolos karena membawa `dc`+`exec` bila ada SMD
+  (§28.17.3). Penolakan memakai halaman yang ada (`sm-belum-aktif`, `buka-ulang`, `tidak-berwenang`), dicek di `proxy.ts`
+  + halaman. Kartu draf: WH-1 wave tepat waktu %, WH-2 median lead time per zona, WH-3 lines/qty per zona per hari, WH-4
+  utilisasi bin per zona, WH-5 bin kosong/penuh (> 95 %). Tautan Odoo: `stock.picking.batch` lewat action
+  `stock_picking_batch.stock_picking_batch_action` (**belum terverifikasi** nama xmlid; entri allowlist `lib/odoo-links.ts`).
+- Flag **`ETL_ENABLE_SM_WMS`** (ETL, default `false`, butuh `ETL_ENABLE_SM=true`; production boleh `true` setelah fit-gap
+  + grant terpasang). Mati → kartu "belum aktif".
+
+#### 28.17.3 Insight Admin — akses penuh (spesifikasi build)
+
+**a. Grup Odoo** (`efn_insight/security/efn_insight_security.xml`, disisipkan setelah `group_insight_marketing`):
+
+| Record (xmlid) | Field |
+|---|---|
+| `efn_insight.res_groups_privilege_insight_admin` (`res.groups.privilege`) | `name` "Insight Admin — akses penuh"; `category_id` = `module_category_efn_insight`; `sequence` **80**; `placeholder` "–"; `description` "Semua brand F&B, semua PT supermarket (semua toko, DC, dan baris tingkat PT), semua halaman Insight termasuk margin/HPP. Diberikan manual, diaudit. Tidak memberi hak tindakan apa pun di Odoo." |
+| `efn_insight.group_insight_admin` (`res.groups`) | `name` "Insight Admin — akses penuh"; `privilege_id` = privilege di atas; `implied_ids` = `[Command.link(ref('group_insight_user'))]` **saja**; `comment` "Base role admin di token eit3 (docs/04 §28.17.3). Efek hanya bila INSIGHT_ADMIN_ENABLED=true." |
+
+- **Tidak** meng-imply `all_brands`, persona, atau `group_insight_kpi_admin`. Kill switch mati → user jatuh ke cakupan grup
+  lain miliknya (fail closed). Mengubah definisi KPI tetap butuh `kpi_admin`.
+- `efn_role/models/role_policy.py` `SENSITIVE_GROUP_XMLIDS` + `"efn_insight.group_insight_admin"` (efn_role 19.0.1.2.4).
+- `efn_audit/models/audit_policy.py` `CRITICAL_GROUP_XMLIDS` + `"efn_insight.group_insight_admin"`. Pemberian/pencabutan
+  lewat `res.users.group_ids` atau `res.groups.user_ids` dicatat `critical: True` (mekanisme `access_extra` yang ada).
+- Versi: `efn_insight` 19.0.3.1.0, `efn_insight_sm` 19.0.2.1.0 (signature hook). Tanpa migrasi data.
+
+**b. Konstanta (identik Odoo `lib/insight_token.py` ↔ insight-web `lib/claims.ts`)**
+
+```
+ADMIN_ROLE = "admin"
+ROLES      = {"user", "all_brands"}            # eit1/eit2: TIDAK berubah
+ROLES_V3   = {"admin", "all_brands", "user"}   # eit3: tepat satu base role
+ADMIN_ENABLED_ENV = "INSIGHT_ADMIN_ENABLED"    # aktif hanya string persis "true", dua sisi
+```
+`PERSONAS`, `ORG_PERSONAS`, `FNB_PERSONAS`, `ESB_CODES`, `SM_CODES`, `MAX_WIDS = 200`, `MAX_CATS = 50`, `MAX_BRS = 50`,
+`MAX_PAYLOAD_B64 = 3000`, `MAX_CIDS = 32` **tidak berubah**. Urutan ASCII `roles`: `admin < all_brands < category < dc <
+exec < marketing < store < user`.
+
+**c. Aturan cakupan admin (Odoo `GET /efn/insight/open`; butir 0 baru sebelum §28.15.4 butir 1)**
+Notasi: `A` = `INSIGHT_ADMIN_ENABLED` persis `true` ∧ `user.has_group("efn_insight.group_insight_admin")` ∧ versi token = 3.
+`F` = `INSIGHT_FNB_PERSONA_ENABLED`, `S` = `INSIGHT_SM_ENABLED` (keduanya persis `true`).
+
+0. Bila `A`: butir 1–4 §28.15.4 **dilewati**. Grup persona user, `efn_outlet_warehouse_ids`, `efn_insight_categ_ids`, dan
+   `efn_insight_esb_branch_ids` diabaikan (admin menggantikan).
+   - **ESB**: `codes` = keenam `ESB_CODES` (tetap, termasuk yang belum menjadi company); `cids` = id semua company aktif
+     `efn_brand_code ∈ ESB_CODES` (sudo search, pola `all_brands` §26.2); `brs = []`; persona ESB = `{exec, marketing,
+     store}` bila `F`, selain itu `∅`.
+   - **SM** (hanya bila `S`): hook `res.users._efn_insight_sm_scope(personas=None, admin=True)`. Isinya:
+     `SMC_all` = company aktif `efn_brand_code ∈ SM_CODES` (sudo search, **tanpa** melihat `res_company_users_rel`;
+     meralat §28.13.3 butir 2 khusus admin). `SMC_all = ∅` → cakupan SM kosong. `WH_ALL` = `stock.warehouse` aktif dengan
+     `company_id ∈ SMC_all` (sudo, termasuk DC). `wids = {0} ∪ WH_ALL`, persona = `PERSONAS` (kelima), `cats = []`,
+     `codes`/`cids` = kode/id `SMC_all`, `no_outlet = False`.
+   - **Gabung** = §28.15.4 butir 5 dengan base role **`admin`** (menggantikan `user`/`all_brands`): `roles = {admin} ∪
+     persona ESB ∪ persona SM`.
+   - Batas: `len(wids) > 200` atau `len(payload_b64) > 3000` → info `scope_too_large` (tanpa token, **tidak pernah
+     dipotong**). `build_payload_v3` gagal → info `persona_conflict` (SEC-G52-02).
+1. Bila tidak `A` (flag mati, versi 1/2, atau tanpa grup): alur §28.15.4 apa adanya. Grup admin hanya menyumbang
+   `group_insight_user` (implied). **`admin` tidak pernah terbit di `eit1`/`eit2`** (L-305).
+
+Contoh (flag `S` dan `F` aktif; company BCF 3, BCR 4, PB 5, WTZ 6, IMD 8, CUP 9, SMD 11; warehouse SMD 20..25):
+`codes=["BCF","BCR","CUP","IMD","PB","SMD","WTZ"]`, `cids=[3,4,5,6,8,9,11]`,
+`roles=["admin","category","dc","exec","marketing","store"]`, `wids=[0,20,21,22,23,24,25]`, `cats=[]`, `brs=[]`.
+
+**d. Token `eit3` / cookie `eis3`** — format, prefix, `v = 3`, 14/10 kunci, regex, dan urutan kunci **tidak berubah**
+(§28.15.5). Yang berubah hanya domain `roles` dan aturan konsistensi:
+
+| Kunci | Perubahan |
+|---|---|
+| `roles` | array string unik urut naik ASCII; **tepat satu** dari `ROLES_V3` (`admin`/`all_brands`/`user`) + 0..5 persona ⊆ `PERSONAS`; panjang 1..6 (tetap) |
+| `cids` | ≥ 1 kecuali base role ∈ {`all_brands`, `admin`} **dan** tanpa persona (perluasan `cidsMatchRole`) |
+
+| # | Aturan (pembuat **dan** penerima; gagal = `bad_claims`) |
+|---|---|
+| T1–T4, T6–T8 | §28.15.5 tanpa perubahan |
+| **T5'** (mengganti T5) | `store ∈ P` ∧ `admin ∉ roles` ⇒ `P ⊆ {exec, store}` |
+| **T9a** | `admin ∈ roles` ⇒ `ESB_CODES ⊆ codes` ∧ `brs = []` ∧ `cats = []` |
+| **T9b** | `admin ∈ roles` ∧ `SM ≠ ∅` ⇒ `P = PERSONAS` (dengan T2: `0 ∈ wids`) |
+| **T9c** | `admin ∈ roles` ∧ `SM = ∅` ⇒ `P = ∅` ∨ `P = {exec, marketing, store}` |
+
+Alasan T5' aman: kebocoran SEC-G47-01 terjadi karena `wids` adalah gabungan semua persona. Pada token admin, T9 mewajibkan
+`wids` = semua warehouse SM + 0 dan `exec` ada, sehingga relaksasi T5 tidak membuka baris yang belum terbuka. T9 menolak
+token admin "setengah", sehingga bug pembuat tidak bisa menghasilkan admin dengan cakupan aneh. Validator `eit2`
+(`validate_claims_v2`, `parseRolesV2`, `scopeConsistent`) **tidak** menerima `admin`.
+
+Ukuran: payload admin contoh ≈ 300 byte JSON (≈ 400 karakter b64), jauh di bawah 3000. Batas yang mengikat adalah
+`wids ≤ 200` (≤ 199 warehouse SM + 0). Total warehouse SM > 150 = pemicu tinjau ulang (ADR-052 §7).
+
+**Vektor uji (sintetis)** — `KEY = "ab" * 32`; `payload_b64`/`sig_b64` **belum dihitung** (architect tanpa runtime).
+Builder Python + Node menghitung, lead mencatat di sini dan di `efn_insight/tests/vectors_g64.json` sebelum merge:
+```
+H (admin, S+F aktif) = {"aud":"insight-web","brs":[],"cats":[],"cids":[3,4,5,6,8,9,11],"codes":["BCF","BCR","CUP","IMD","PB","SMD","WTZ"],"exp":1795000060,"iat":1795000000,"iss":"odoo","jti":"0123456789abcdef0123456789abcd05","name":"Admin Uji","roles":["admin","category","dc","exec","marketing","store"],"sub":40,"v":3,"wids":[0,20,21,22,23,24,25]}
+I (admin, S mati, F aktif) = {"aud":"insight-web","brs":[],"cats":[],"cids":[3,4,5,6,8,9],"codes":["BCF","BCR","CUP","IMD","PB","WTZ"],"exp":1795000060,"iat":1795000000,"iss":"odoo","jti":"0123456789abcdef0123456789abcd06","name":"Admin Uji","roles":["admin","exec","marketing","store"],"sub":40,"v":3,"wids":[]}
+J (admin, S dan F mati) = {"aud":"insight-web","brs":[],"cats":[],"cids":[3,4,5,6,8,9],"codes":["BCF","BCR","CUP","IMD","PB","WTZ"],"exp":1795000060,"iat":1795000000,"iss":"odoo","jti":"0123456789abcdef0123456789abcd07","name":"Admin Uji","roles":["admin"],"sub":40,"v":3,"wids":[]}
+scope H: sig2 input = KEY + "|3,4,5,6,8,9,11|SMD|0,20,21,22,23,24,25|category,dc,exec,marketing,store|"
+         sig3 input = KEY + "|3,4,5,6,8,9,11|BCF,BCR,CUP,IMD,PB,WTZ|"
+```
+Negatif wajib (dua sisi): (N15) H tanpa `"WTZ"` di `codes` (T9a); (N16) H tanpa `"dc"` di `roles` (T9b); (N17) I dengan
+`brs=["pb:7"]` (T9a/T6); (N18) H dengan `cats=[4]` (T9a); (N19) `roles=["admin","user"]` (dua base role); (N20)
+`roles=["admin","category","exec"]`, `codes` = enam ESB, `wids=[]` (T3/T9c); (N21) payload H dengan prefix `eit2` dan
+`"v":2` (domain `roles` v2); (N22) H dengan `admin` diganti `all_brands` (T5 tetap menolak non-admin); (N23) H sah tetapi
+insight-web `INSIGHT_ADMIN_ENABLED≠true` → `/sso` 401 generik (kode log internal `admin_disabled`, bukan `bad_claims`; SEC-G64-03), dan cookie `eis3` ber-`admin` → sesi tidak sah.
+
+**e. insight-web**
+- `/sso`: setelah langkah 6 (§26.4/§28.15.5), token v3 dengan `admin ∈ roles` ditolak `bad_claims` (401) bila
+  `adminEnabled = false`. Log `sso` tetap memuat `roles` (sudah ada, `sso-handler.ts:137`).
+- Sesi: `verifySessionValue(value, key, now, acceptV1, acceptV2, acceptAdmin)` mengembalikan `null` untuk sesi
+  ber-`admin` bila `acceptAdmin = false`. `proxy.ts` lalu memperlakukannya `invalid` (rewrite `/sesi-berakhir` + hapus
+  cookie). Hasilnya: mematikan flag di insight-web mencabut semua sesi admin **seketika**.
+- `config.ts`: `adminEnabled: env.INSIGHT_ADMIN_ENABLED === 'true'`. `gate.ts authenticate` + `proxy.ts` meneruskannya.
+- Gerbang halaman **tidak berubah**: `smRouteDenial`, `fnbRouteDenial`, `navGroups`, `smdAllowed`, `fnbNavItems` lolos
+  karena persona ada di `roles` (Q-INS-S9 tetap "tidak" bagi non-admin). `/fnb/store` untuk admin = semua cabang (`brs = []`).
+- `scopeSettingsSm`/`scopeSettings` **tidak berubah**: `personasOf(roles)` tidak memuat `admin`.
+- `app/(app)/layout.tsx` `roleLabel`: `admin ∈ roles` → **"Admin · akses penuh"** (diperiksa sebelum `all_brands`).
+
+**f. ClickHouse — tidak ada perubahan untuk admin.** Setting admin (contoh H): view SM `SQL_efn_codes=SMD`,
+`SQL_efn_wids=0,20,…,25`, `SQL_efn_personas=category,dc,exec,marketing,store`, `SQL_efn_cats=''`; view ESB
+`SQL_efn_codes=BCF,BCR,CUP,IMD,PB,WTZ`, `SQL_efn_brs=''`. Semua 33 view SM (allowlist tiap view ⊆ kelima persona) dan 15
+view ESB (kelas PT/BR dengan `brs=''`) lolos dengan policy yang ada. **Jumlah policy tidak berubah karena admin**: ESB
+15, SM 33 (menjadi 35 karena §28.17.2, bukan karena admin). Harness ClickHouse 24.8 menambah satu kasus positif (setting
+H → setiap view `efn_insight` mengembalikan baris uji) di `services/etl/tests/clickhouse/g47_row_policy_harness.sh` dan
+`services/esb-extract/tests/clickhouse/g52_row_policy_harness.sh`.
+
+**g. Audit**
+- Pemberian/pencabutan grup: `efn_audit` (CONTROL_SPECS `res.users` `group_ids`, critical, a.).
+- Setiap pembukaan: baris `ir.logging` yang ada (§28.13.3 butir 6 + §28.15.4 butir 7), mis. `insight_open uid=40 v=3
+  codes=BCF,BCR,CUP,IMD,PB,SMD,WTZ cids=… roles=admin,category,dc,exec,marketing,store wids_n=7 cats_n=0 brs_n=0 jti=…`.
+  Tidak ada format log baru. Alert Loki atas `roles=admin` = opsional (efn-devsecops-engineer).
+- Tanpa username/login/nama di log (nama tampilan hanya di token/cookie, aturan §26.3).
+
+**h. Flag & urutan deploy**
+
+| Flag / env | Lokasi | Default | Production | Demo / prod-lokal |
+|---|---|---|---|---|
+| **`INSIGHT_ADMIN_ENABLED`** (baru) | Odoo + insight-web (persis `true`, dua sisi) | `false` | `false` sampai Q-INS-A2 + review security G64 + inventaris PDP | `true` |
+| **`ETL_ENABLE_SM_WMS`** (baru) | ETL | `false` | boleh `true` setelah fit-gap + grant | `true` |
+
+Tidak ada secret baru. `deploy-validate.sh`: kedua flag boolean ditambahkan ke daftar baris 26/80/410. Compose:
+`docker-compose.yml:999` (Odoo), `:1848` (insight-web), blok `etl` (`:2045+`); `scripts/deploy.sh:417`. Urutan:
+(1) insight-web baru (validator mengenal `admin`; insight-web lama menolak token admin = fail closed); (2) Odoo
+`-u efn_insight,efn_insight_sm,efn_role,efn_audit`; (3) nyalakan `INSIGHT_ADMIN_ENABLED` di kedua sisi.
+
+**i. Penetapan ke akun nyata (runtime, efn-prod; tanpa username di repo)** — runbook baru `docs/runbooks/insight-admin.md`
+(ditulis efn-devsecops-engineer):
+1. Login Odoo efn-prod sebagai admin user; Settings → Users → akun pemilik proyek → privilege "Insight Admin — akses
+   penuh" = dipilih; simpan.
+2. Verifikasi log `efn_audit` (critical grant) dan bahwa peran `efn_role` tidak menyinkron grup ini.
+3. Set `INSIGHT_ADMIN_ENABLED=true` di overrides env efn-prod (Odoo + insight-web), deploy ulang (Odoo dengan
+   `--renew-anon-volumes`, L-232).
+4. Buka Insight dari Odoo; cek chip "Admin · akses penuh", semua grup sidebar, `/warehouse`, `/fnb/*`, dan halaman
+   persona SM; cek baris `insight_open … roles=admin,…`.
+5. Pencabutan: hapus grup (berlaku pada pembukaan berikutnya) atau `INSIGHT_ADMIN_ENABLED=false` di insight-web (seketika).
+
+**j. File & konstanta yang berubah**
+
+| Path:baris (per 23 Nov 2026, branch `feat/smd-wms`) | Perubahan |
+|---|---|
+| `services/odoo/addons/efn_insight/security/efn_insight_security.xml:104` | sisip privilege + grup admin (a.) |
+| `services/odoo/addons/efn_insight/lib/insight_token.py:46` | + `ADMIN_ROLE`, `ROLES_V3` (b.) |
+| `…/efn_insight/lib/insight_token.py:241-286` | `_validate_common` menerima domain base role (v2 = `ROLES`, v3 = `ROLES_V3`); aturan `cids` admin |
+| `…/efn_insight/lib/insight_token.py:397-429` | `validate_claims_v3`: T5', T9a–c |
+| `…/efn_insight/controllers/main.py:40-48, 76-91` | `ADMIN_ENABLED_ENV`, `GROUP_ADMIN`, `_admin_enabled()` |
+| `…/efn_insight/controllers/main.py:106-124` | pisahkan cabang `all_brands` menjadi helper yang dipakai admin |
+| `…/efn_insight/controllers/main.py:153-184, 220-232` | `_admin_scope()` + percabangan `A` sebelum `_esb_scope` (c.) |
+| `…/efn_insight/models/res_users.py:53` | signature hook `_efn_insight_sm_scope(self, personas=None, admin=False)` |
+| `…/efn_insight_sm/models/res_users.py:35-80` | cabang `admin=True` (SMC_all, WH_ALL, kelima persona, `cats=[]`) |
+| `…/efn_insight/__manifest__.py:12`, `efn_insight_sm/__manifest__.py:11`, `efn_role/__manifest__.py:12` | versi 19.0.3.1.0 / 19.0.2.1.0 / 19.0.1.2.4 |
+| `…/efn_role/models/role_policy.py:41-45` | + xmlid admin di `SENSITIVE_GROUP_XMLIDS` |
+| `…/efn_audit/models/audit_policy.py:132-139` | + xmlid admin di `CRITICAL_GROUP_XMLIDS` (versi `efn_audit` naik patch) |
+| `services/insight-web/lib/claims.ts:23` | `BaseRole` + `'admin'`; `ADMIN_ROLE`, `isAdmin()` |
+| `…/lib/claims.ts:85-92` | `cidsMatchRole`: admin seperti `all_brands` |
+| `…/lib/claims.ts:104-119` | `parseRolesV3` baru (v3 saja); `parseRolesV2` tidak berubah |
+| `…/lib/claims.ts:184-212` | `scopeConsistentV3`: T5', T9a–c |
+| `…/lib/token.ts:185` | `parseRolesV3`; `verifyAnySsoToken` (`:215`) menerima `acceptAdmin` |
+| `…/lib/session.ts:127, 166` | `verifySessionValue(..., acceptAdmin)`; `parseRolesV3` |
+| `…/lib/config.ts:85` | `adminEnabled` |
+| `…/lib/gate.ts:14-25`, `…/proxy.ts:63-70`, `…/lib/sso-handler.ts:126-137` | teruskan `adminEnabled` |
+| `…/app/(app)/layout.tsx:60-64` | `roleLabel` admin |
+| `infra/clickhouse/access/*.sh`, `clickhouse-init.sh` | **tidak berubah untuk admin** |
+
+**k. Test yang berubah / ditambah**
+
+| Test | Isi |
+|---|---|
+| `efn_insight/tests/test_insight_token_v3.py` (+ `vectors_g64.json`) | vektor H/I/J byte-identik dengan Node; N15–N22; v2 menolak `admin` |
+| `efn_insight/tests/test_insight_admin.py` (baru, `HttpCase`, tag `efn`) | flag mati → cakupan grup lain, tanpa `admin`; flag hidup + S/F kombinasi → H/I/J; user admin **tanpa** SMD di `company_ids` tetap mendapat SMD + `wids` berisi 0 dan DC; versi 1/2 → tanpa `admin`; `wids > 200` → `scope_too_large`; audit memuat `roles=admin` |
+| `efn_insight_sm/tests/test_scope.py` | hook `admin=True` |
+| `efn_role/tests/test_g47.py:20-27` | admin ∈ `SENSITIVE_GROUP_XMLIDS` |
+| `efn_audit` test grant | pemberian admin = critical |
+| insight-web `tests/eit3-token.test.ts` | T5', T9, vektor H–J, N15–N23, `parseConfig` `INSIGHT_ADMIN_ENABLED` (persis `true`) |
+| `tests/session-logout.test.ts`, `tests/sso-handler-flow.test.ts` | sesi/token admin ditolak saat flag mati, diterima saat hidup |
+| `tests/sm-routing.test.ts`, `tests/fnb-routing.test.ts` | admin lolos semua rute persona SM/F&B + `/warehouse`; exec biasa tetap ditolak di `/store` (Q-INS-S9) |
+| `tests/scope-csv.test.ts` | `SQL_efn_personas` admin = kelima persona, tanpa `admin`; sig2/sig3 H Python = Node |
+| harness ClickHouse G47/G52 | kasus positif admin (f.) |
+
+#### 28.17.4 Keputusan (L-292..L-306)
+| # | Keputusan |
+|---|---|
+| L-292 | (pemilik proyek 23 Nov 2026) Satu DC `SMDDC` dengan zona + bin. |
+| L-293 | (pemilik proyek) Putaway otomatis lewat storage category CE. |
+| L-294 | (pemilik proyek) Wave per jadwal kirim + zona memakai `stock_picking_batch` CE. |
+| L-295 | (pemilik proyek) Restriksi produk memakai ulang `efn_assortment`. |
+| L-296 | (pemilik proyek) Aplikasi pindai kustom `efn_wms_scan`; UX referensi "Levi's", tanpa menyalin kode. |
+| L-297 | (pemilik proyek) Mart gudang = `fact_sm_wms_picking` agregat wave × zona × hari, **tanpa data per orang** (UU PDP); flag `ETL_ENABLE_SM_WMS=false` default. |
+| L-298 | Isi bin = view `v_sm_bin_occupancy` di atas `fact_stock_snapshot` yang ada + `dim_sm_location`/`dim_sm_storage_capacity`; kapasitas berat tidak dihitung v1. |
+| L-299 | (pemilik proyek) Halaman `/warehouse` untuk persona `dc`, `exec`, dan admin; dua view kelas W (`dc, exec`), policy SM 33 → 35. |
+| L-300 | (pemilik proyek) Grup `efn_insight.group_insight_admin` "Insight Admin — akses penuh": semua kode F&B, semua PT SMD + semua warehouse + warehouse 0, semua halaman, data biaya; sensitif (manual, tidak sinkron jabatan), critical grant `efn_audit`; implies hanya `group_insight_user`. |
+| L-301 | Representasi admin = base role ketiga `admin` di `roles` (`ROLES_V3`) + persona eksplisit; tanpa kunci klaim baru, tetap `eit3`/`eis3` `v=3`. Opsi persona `admin` (A1) dan klaim `adm`/`eit4` (A2) ditolak (ADR-052 §2.3). |
+| L-302 | Aturan v3: T5' (pengecualian T5 hanya bila `admin ∈ roles`) + T9a–c (bentuk penuh wajib). L-234/L-245 dan Q-INS-S9 tidak diubah. |
+| L-303 | Kill switch dua sisi `INSIGHT_ADMIN_ENABLED` (default `false`); insight-web mati = token dan sesi admin ditolak seketika. |
+| L-304 | ClickHouse tidak berubah untuk admin; jumlah policy ESB 15 / SM 33 tetap (35 hanya karena L-299). |
+| L-305 | Rollback `EFN_INSIGHT_TOKEN_VERSION` = 1 atau 2 tidak menerbitkan `admin`; user dievaluasi dengan grup lain miliknya. |
+| L-306 | Penetapan admin ke akun nyata hanya di runtime (runbook `insight-admin.md`); tidak ada username asli di repo, seed, atau test. |
+| L-307 | (data-AI, menunggu konfirmasi lead) `on_time` gudang = `done_at ≤ scheduled_date` wave CE (bukan cut-off); grup tanpa batch = satu picking (`wave_id = 0`, `picking_id`); hari = tanggal WIB wave dibuat (kunci stabil) + nisan `pickings = 0` untuk kunci yang hilang. |
+
+#### 28.17.5 Pertanyaan klien (default diterapkan)
+Q-INS-A1..Q-INS-A6 = ADR-052 §6 (siapa menetapkan & maks pemegang; admin di production; agregat marketing SM; frekuensi
+review; 2FA wajib; durasi sesi admin). Q-SM48..Q-SM60 = fit-gap WMS.
+
+#### 28.17.6 Risiko & belum terverifikasi
+| Risiko | Mitigasi |
+|---|---|
+| **R-S27 (usulan)** akun admin diambil alih → seluruh data biaya lintas PT | sensitif + critical grant, maks pemegang, kill switch dua sisi, sesi 2 jam, audit per pembukaan, 2FA (Q-INS-A5) |
+| R-S22 (lanjutan) cabang admin di validator meloloskan non-admin | T5' bersyarat `admin`, T9 bentuk penuh, N15–N23 dua sisi |
+| R-L01 data karyawan gudang | mart tanpa kolom pelaku; tanpa metrik per picker |
+| R-T22 metrik wave/bin disalahartikan | definisi di view, `on_time` NULL bila batas tidak diketahui, kesegaran per kartu |
+
+**Terverifikasi di source Odoo 19.0** (github.com/odoo/odoo, 23 Nov 2026): field `stock.storage.category` /
+`stock.storage.category.capacity` (§28.17.1); manifest `stock_picking_batch` (LGPL-3, depends `stock`, tanpa
+`auto_install`); field `stock.picking.batch` (`is_wave`, `state`, `picking_type_id`, `scheduled_date`, `user_id`,
+`company_id`; `warehouse_id` related).
+**Belum terverifikasi:** nama xmlid action daftar batch untuk tautan Odoo; perilaku runtime putaway/wave; field TOTP CE 19
+untuk Q-INS-A5; apakah `stock.picking.batch.warehouse_id` tersimpan (dianggap tidak; ETL join lewat `picking_type_id`);
+semua runtime G64; nilai vektor H–J.
+
+#### 28.17.7 Estimasi (architect; WMS menyusul fit-gap)
+| Komponen | Hari-engineer | Pemilik |
+|---|---|---|
+| Admin — Odoo (grup, sensitif/critical, scope admin, hook, token T5'/T9, test) | 1–1,5 | efn-odoo-engineer |
+| Admin — insight-web (klaim, token/sesi, flag, label, test) | 1–1,5 | efn-frontend-engineer |
+| Admin — harness positif ClickHouse + compose/deploy-validate + runbook | 0,5–1 | efn-devsecops-engineer, efn-data-ai-engineer |
+| Admin — QA + security | 0,5 | efn-qa-engineer, efn-security-reviewer |
+| **Subtotal admin** | **±2,5–4,5** | |
+| Mart gudang (ETL, 2 dim, 2 view, policy 35, harness) — draf | 3–4 | efn-data-ai-engineer |
+| Halaman `/warehouse` (5 kartu, gating, Vitest) — draf | 3–4 | efn-frontend-engineer (+ efn-uiux-designer) |
+| WMS Odoo (`efn_wms_scan`, konfigurasi zona/putaway/wave) | menyusul fit-gap | efn-odoo-functional → efn-odoo-engineer |
 
 ## 29. Login gateway staf (G62, ADR-050)
 

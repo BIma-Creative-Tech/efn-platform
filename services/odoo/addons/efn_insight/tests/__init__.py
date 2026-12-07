@@ -1,4 +1,5 @@
 from . import (
+    test_insight_admin,
     test_insight_g52,
     test_insight_g66,
     test_insight_sso,

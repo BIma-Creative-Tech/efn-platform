@@ -10,8 +10,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { proxy } from '@/proxy';
 import { SESSION_COOKIE, createSessionValue } from '@/lib/session';
 import { DENIAL_PATH, hasEsbAccess, homePath, navGroups, navItemActive, personaChip, personaOfPath, scopedQuery, sessionPersonas, smdAllowed, smRouteDenial } from '@/lib/sm-personas';
-import { verifySsoTokenV2, type SsoPayloadV2 } from '@/lib/token';
+import { verifySsoTokenV2, verifySsoTokenV3, type SsoPayloadV2 } from '@/lib/token';
 import { IAT, KEY, TOKEN_A, TOKEN_B, TOKEN_C } from './helpers-v2';
+import { TOKEN_H } from './helpers-v3';
 
 const s2 = (roles: string[], codes: string[] = ['SMD']) => ({ v: 2 as const, roles, codes });
 
@@ -44,6 +45,49 @@ describe('smRouteDenial', () => {
   });
 });
 
+describe('smRouteDenial: /warehouse (G64, docs/04 §28.17.2)', () => {
+  it('dc, exec, dan admin (membawa semua persona) boleh; sub-path ikut', () => {
+    expect(smRouteDenial('/warehouse', s2(['dc', 'user']), true)).toBeNull();
+    expect(smRouteDenial('/warehouse', s2(['exec', 'user']), true)).toBeNull();
+    expect(smRouteDenial('/warehouse/rak', s2(['dc', 'user']), true)).toBeNull();
+    expect(smRouteDenial('/warehouse', { v: 3, roles: ['admin', 'category', 'dc', 'exec', 'marketing', 'store'], codes: ['SMD'] }, true)).toBeNull();
+  });
+  it('store, category, marketing (dan tanpa persona) ditolak', () => {
+    for (const r of ['store', 'category', 'marketing']) {
+      expect(smRouteDenial('/warehouse', s2([r, 'user']), true), r).toBe('tidak-berwenang');
+    }
+    expect(smRouteDenial('/warehouse', s2(['store', 'category', 'marketing', 'user']), true)).toBe('tidak-berwenang');
+    expect(smRouteDenial('/warehouse', s2(['user']), true)).toBe('tidak-berwenang');
+  });
+  it('urutan penolakan sama dengan halaman persona: flag mati, eis1, tanpa kode SM', () => {
+    expect(smRouteDenial('/warehouse', s2(['dc', 'user']), false)).toBe('sm-belum-aktif');
+    expect(smRouteDenial('/warehouse', { v: 1, roles: ['user'], codes: ['PB'] }, true)).toBe('buka-ulang');
+    expect(smRouteDenial('/warehouse', { v: 3, roles: ['dc', 'exec', 'user'], codes: ['PB'] }, true)).toBe('tidak-berwenang');
+  });
+  it('bukan rute persona: tidak mengubah beranda dan personaOfPath; /warehousex bukan rute gudang', () => {
+    expect(personaOfPath('/warehouse')).toBeNull();
+    expect(smRouteDenial('/warehousex', s2(['store', 'user']), true)).toBeNull();
+    expect(homePath({ codes: ['SMD'], roles: ['exec', 'dc', 'user'] })).toBe('/dc');
+  });
+  it('sidebar: "Gudang" tepat setelah DC bagi dc/exec/admin; tidak tampil bagi store/category/marketing saja atau flag mati', () => {
+    const sm = (roles: string[], enabled = true) =>
+      navGroups({ codes: ['SMD'], roles: [...roles, 'user'] }, enabled)
+        .find((x) => x.id === 'sm')
+        ?.items.map((i) => i.href) ?? [];
+    expect(sm(['dc'])).toEqual(['/dc', '/warehouse']);
+    // exec juga membawa halaman F&B ber-SMD (G51) di grup yang sama setelah item persona.
+    expect(sm(['exec', 'dc']).slice(0, 3)).toEqual(['/exec', '/dc', '/warehouse']);
+    expect(sm(['exec', 'store', 'category']).indexOf('/warehouse')).toBe(2);
+    expect(sm(['admin', 'category', 'dc', 'exec', 'marketing', 'store']).slice(0, 6)).toEqual(['/exec', '/store', '/dc', '/warehouse', '/category', '/marketing']);
+    expect(sm(['store', 'category', 'marketing'])).toEqual(['/store', '/category', '/marketing']);
+    expect(sm(['store'])).not.toContain('/warehouse');
+    expect(sm(['dc', 'exec'], false)).toEqual([]);
+    const item = navGroups({ codes: ['SMD'], roles: ['dc', 'user'] }, true)[0].items.find((i) => i.href === '/warehouse');
+    expect(item?.label).toBe('Gudang');
+    expect(item?.scope).toBeUndefined();
+  });
+});
+
 describe('beranda, navigasi, chip', () => {
   it('beranda: sesi ber-ESB tetap "/", SMD-saja ke persona pertama menurut prioritas', () => {
     expect(homePath({ codes: ['BCF', 'SMD'], roles: ['store', 'user'] })).toBe('/');
@@ -66,7 +110,7 @@ describe('beranda, navigasi, chip', () => {
     expect(g.map((x) => x.title)).toEqual(['Ringkasan', 'Food & Beverage', 'Supermarket']);
     expect(g[0].items.map((i) => i.href)).toEqual(['/']);
     expect(g[1].items.map((i) => i.href)).toEqual(['/distribution']);
-    expect(g[2].items.map((i) => i.href)).toEqual(['/exec', '/store', '/sales', '/payments', '/forecast']);
+    expect(g[2].items.map((i) => i.href)).toEqual(['/exec', '/store', '/warehouse', '/sales', '/payments', '/forecast']);
     expect(g[2].items.filter((i) => i.scope === 'smd').map((i) => i.href)).toEqual(['/sales', '/payments', '/forecast']);
     // flag SM mati: tidak ada menu untuk sesi tanpa PT F&B
     expect(navGroups({ codes: ['SMD'], roles: ['exec', 'user'] }, false)).toEqual([]);
@@ -78,7 +122,7 @@ describe('beranda, navigasi, chip', () => {
     expect(mixed[1].items.map((i) => i.href)).toEqual(['/sales', '/payments', '/yoy', '/flow', '/distribution', '/forecast', '/data-quality']);
     expect(mixed[1].items.filter((i) => i.scope === 'esb').map((i) => i.href)).toEqual(['/sales', '/payments', '/forecast']);
     expect(mixed[1].esbCodes).toEqual(['BCF', 'PB']);
-    expect(mixed[2].items.map((i) => i.href)).toEqual(['/exec', '/dc', '/marketing', '/sales', '/payments', '/forecast']);
+    expect(mixed[2].items.map((i) => i.href)).toEqual(['/exec', '/dc', '/warehouse', '/marketing', '/sales', '/payments', '/forecast']);
   });
   it('ESB-saja: tanpa grup Supermarket, tanpa scope; Forecast F&B tampil', () => {
     const esb = navGroups({ codes: ['PB'], roles: ['user'] }, true);
@@ -137,7 +181,7 @@ describe('beranda, navigasi, chip', () => {
 const SESSION_KEY = 'cd'.repeat(32);
 let dir = '';
 const saved: Record<string, string | undefined> = {};
-const ENV_KEYS = ['INSIGHT_ENABLED', 'INSIGHT_SM_ENABLED', 'INSIGHT_ACCEPT_EIT1', 'INSIGHT_SESSION_KEY_FILE', 'APP_ENV', 'EFN_INSIGHT_ODOO_URL'];
+const ENV_KEYS = ['INSIGHT_ENABLED', 'INSIGHT_SM_ENABLED', 'INSIGHT_ACCEPT_EIT1', 'INSIGHT_ADMIN_ENABLED', 'INSIGHT_SESSION_KEY_FILE', 'APP_ENV', 'EFN_INSIGHT_ODOO_URL'];
 const resetRuntime = (): void => {
   delete (globalThis as unknown as { __insightRuntime?: unknown }).__insightRuntime;
 };
@@ -159,6 +203,7 @@ beforeEach(() => {
   process.env.INSIGHT_ENABLED = 'true';
   process.env.INSIGHT_SM_ENABLED = 'true';
   delete process.env.INSIGHT_ACCEPT_EIT1;
+  delete process.env.INSIGHT_ADMIN_ENABLED;
   process.env.INSIGHT_SESSION_KEY_FILE = join(dir, 'session_key');
   process.env.APP_ENV = 'development';
   process.env.EFN_INSIGHT_ODOO_URL = 'https://erp.test:9443';
@@ -237,5 +282,72 @@ describe('smdAllowed (SMD sebagai toggle filter Brand / PT halaman F&B, G51 B1)'
     expect(smdAllowed({ v: 2, codes: ['PB', 'SMD'], roles: ['exec', 'user'] }, false)).toBe(false);
     expect(smdAllowed({ v: 1, codes: ['PB'], roles: ['exec', 'user'] }, true)).toBe(false);
     expect(smdAllowed({ v: 2, codes: ['PB'], roles: ['exec', 'user'] }, true)).toBe(false);
+  });
+});
+
+// ---- Insight Admin (docs/04 §28.17.3, ADR-052 §3.3): admin lolos karena memegang semua persona, bukan lewat pengecualian ----
+describe('admin (eis3) di gerbang persona supermarket', () => {
+  const ESB6 = ['BCF', 'BCR', 'CUP', 'IMD', 'OK', 'PB', 'WTZ']; // G70: + OK
+  const PERSONAS5 = ['category', 'dc', 'exec', 'marketing', 'store'];
+  const adminSm = { v: 3 as const, roles: ['admin', ...PERSONAS5], codes: [...ESB6, 'SMD'] };
+  const adminNoSm = { v: 3 as const, roles: ['admin', 'exec', 'marketing', 'store'], codes: ESB6 };
+
+  it('kelima rute persona lolos (termasuk sub-path); flag SM mati -> sm-belum-aktif', () => {
+    for (const p of ['/store', '/exec', '/dc', '/category', '/marketing', '/dc/zona']) {
+      expect(smRouteDenial(p, adminSm, true), p).toBeNull();
+      expect(smRouteDenial(p, adminSm, false), p).toBe('sm-belum-aktif');
+    }
+  });
+  it('admin tanpa kode SM (S mati di Odoo) -> tidak-berwenang; base role admin saja tidak memberi persona', () => {
+    expect(smRouteDenial('/exec', adminNoSm, true)).toBe('tidak-berwenang');
+    expect(smRouteDenial('/store', { v: 3, roles: ['admin'], codes: ['SMD'] }, true)).toBe('tidak-berwenang');
+  });
+  it('smdAllowed benar untuk admin penuh (exec + SMD) dan salah tanpa SM / flag SM mati', () => {
+    expect(smdAllowed(adminSm, true)).toBe(true);
+    expect(smdAllowed(adminSm, false)).toBe(false);
+    expect(smdAllowed(adminNoSm, true)).toBe(false);
+  });
+  it('beranda admin penuh tetap "/" (ada kode ESB); persona urut prioritas; navGroups memuat semua rute persona', () => {
+    expect(homePath(adminSm)).toBe('/');
+    expect(sessionPersonas(adminSm.roles)).toEqual(['store', 'dc', 'category', 'marketing', 'exec']);
+    const sm = navGroups(adminSm, true, true).find((g) => g.id === 'sm');
+    expect(sm?.items.map((i) => i.href)).toEqual(['/exec', '/store', '/dc', '/warehouse', '/category', '/marketing', '/sales', '/payments', '/forecast']);
+  });
+});
+
+describe('proxy: admin (eis3) di halaman persona supermarket', () => {
+  const adminCookie = (token: string, acceptAdmin = true): string => {
+    const r = verifySsoTokenV3(token, KEY, IAT + 10, () => false, acceptAdmin);
+    if (!r.ok) throw new Error('token uji');
+    return createSessionValue(r.payload, SESSION_KEY, Math.floor(Date.now() / 1000));
+  };
+  beforeEach(() => {
+    process.env.INSIGHT_ADMIN_ENABLED = 'true';
+    resetRuntime();
+  });
+  afterAll(() => {
+    delete process.env.INSIGHT_ADMIN_ENABLED;
+  });
+
+  it('flag admin aktif: seluruh halaman persona supermarket + halaman F&B bersama terbuka', () => {
+    const c = adminCookie(TOKEN_H);
+    for (const p of ['/store', '/exec', '/dc', '/category', '/marketing', '/sales', '/payments', '/forecast', '/distribution', '/']) {
+      expect(rewriteOf(proxy(req(p, c))), p).toBeNull();
+    }
+  });
+  it('INSIGHT_SM_ENABLED mati -> /sm-belum-aktif walau admin (admin bukan pengecualian flag)', () => {
+    const c = adminCookie(TOKEN_H);
+    process.env.INSIGHT_SM_ENABLED = 'false';
+    resetRuntime();
+    expect(rewriteOf(proxy(req('/dc', c)))).toContain('/sm-belum-aktif');
+  });
+  it('flag admin mati: cookie admin langsung tidak sah (/sesi-berakhir, cookie dihapus), non-admin tak terpengaruh', () => {
+    const c = adminCookie(TOKEN_H);
+    delete process.env.INSIGHT_ADMIN_ENABLED;
+    resetRuntime();
+    const res = proxy(req('/dc', c));
+    expect(rewriteOf(res)).toContain('/sesi-berakhir');
+    expect(res.headers.get('set-cookie')).toContain('Max-Age=0');
+    expect(rewriteOf(proxy(req('/store', cookieFor(TOKEN_B))))).toBeNull();
   });
 });

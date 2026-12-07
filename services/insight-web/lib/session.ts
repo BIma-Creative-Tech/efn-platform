@@ -23,6 +23,7 @@ import {
   parseRolesV2,
   parseRolesV3,
   parseWids,
+  ADMIN_ROLE,
   cidsMatchRole,
   scopeConsistent,
   scopeConsistentV3,
@@ -125,9 +126,17 @@ function timeOk(iat: number, exp: number, nowSec: number): boolean {
  * `acceptV1` = INSIGHT_ACCEPT_EIT1, `acceptV2` = INSIGHT_ACCEPT_EIT2 (§28.15.5; default true selama rollout G52). Sesi eis3
  * selalu diterima. Sesi eis1/eis2 tidak pernah membawa cabang (`brs = []`).
  */
-export function verifySessionValue(value: unknown, key: string, nowSec: number, acceptV1 = true, acceptV2 = true): Session | null {
+export function verifySessionValue(
+  value: unknown,
+  key: string,
+  nowSec: number,
+  acceptV1 = true,
+  acceptV2 = true,
+  /** INSIGHT_ADMIN_ENABLED (§28.17.3); default false = sesi eis3 ber-`admin` ditolak (fail closed, berlaku seketika). */
+  acceptAdmin = false,
+): Session | null {
   if (typeof value !== 'string') return null;
-  if (value.startsWith('eis3.')) return verifyV3(value, key, nowSec);
+  if (value.startsWith('eis3.')) return verifyV3(value, key, nowSec, acceptAdmin);
   if (value.startsWith('eis2.')) return acceptV2 ? verifyV2(value, key, nowSec) : null;
   if (value.startsWith('eis1.')) return acceptV1 ? verifyV1(value, key, nowSec) : null;
   return null;
@@ -153,7 +162,7 @@ function verifyV1(value: string, key: string, nowSec: number): Session | null {
   return { v: 1, brs: [], cids, codes, exp, iat, name, roles, sub, wids: [], cats: [] };
 }
 
-function verifyV3(value: string, key: string, nowSec: number): Session | null {
+function verifyV3(value: string, key: string, nowSec: number, acceptAdmin: boolean): Session | null {
   if (!SESSION_VALUE_RE_V3.test(value)) return null;
   const [, payloadB64, sigB64] = value.split('.');
   if (!verifyHmacB64Url(key, `eis3.${payloadB64}`, sigB64)) return null;
@@ -171,6 +180,7 @@ function verifyV3(value: string, key: string, nowSec: number): Session | null {
   const cats = parseCats(raw.cats);
   const brs = parseBrs(raw.brs);
   if (name === null || roles === null || cids === null || codes === null || wids === null || cats === null || brs === null) return null;
+  if (roles.includes(ADMIN_ROLE) && !acceptAdmin) return null;
   if (!cidsMatchRole(cids, roles)) return null;
   if (!scopeConsistentV3({ codes, roles, wids, cats, brs })) return null;
   if (!timeOk(iat, exp, nowSec)) return null;

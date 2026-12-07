@@ -47,6 +47,8 @@ SENSITIVE_GROUP_XMLIDS = (
     # penetapan manual, bukan sinkron jabatan.
     "efn_insight.group_prodplan_planner",
     "efn_insight.group_prodplan_warehouse",
+    # G64 (docs/04 §28.17.3 a, ADR-052 §3.3): Insight Admin akses penuh (semua brand + semua PT SM + biaya).
+    "efn_insight.group_insight_admin",
 )
 SENSITIVE_PARAM = "efn_role.sensitive_group_xmlids"
 # E-47d (G22, L-74): parameter di atas = parameter KONTROL efn_audit (selalu diaudit walau aturan admin diarsipkan,

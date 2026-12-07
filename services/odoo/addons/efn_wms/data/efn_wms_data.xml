@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- W-06 (fit-gap G64 §5): rilis wave draft saat cut-off. Interval 5 menit (rilis paling lambat 5 menit setelah
+     cut-off; Q-SM51 default otomatis tepat di cut-off). -->
+<odoo noupdate="1">
+    <record id="ir_cron_efn_wms_release_waves" model="ir.cron">
+        <field name="name">EFN WMS: rilis wave draft saat cut-off</field>
+        <field name="model_id" ref="stock_picking_batch.model_stock_picking_batch"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_efn_release_waves()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

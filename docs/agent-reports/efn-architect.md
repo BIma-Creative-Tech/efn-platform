@@ -1712,3 +1712,53 @@ Q-OMS7 (perbaikan SC retail di ESB); Q-ESB1/Q-OMS2/Q-OMS3 kini mencakup `ok`. AD
 - Pola `billNum` untuk PB/IMD; nilai `statusID` (masih pakai penanda teks).
 - Bahwa `raw_doc` slice lama memuat `otherTax*`/`salesDate`: disimpulkan dari kode `strip_oms`/`is_pii_key` (tidak ada
   kunci yang cocok denylist), belum dicek di data.
+
+# G64 — WMS SMD, dashboard gudang Insight, Insight Admin akses penuh: ADR-052 + kontrak §28.17 v21.4 (2026-11-23)
+
+## Ringkasan (untuk manajemen)
+Tiga keputusan pemilik proyek 23 Nov 2026 kini tercatat di ADR-052 dan kontrak `docs/04` §28.17. WMS SMD masih
+placeholder sampai fit-gap selesai. Mart gudang berstatus draf: tanpa data per karyawan, dengan halaman `/warehouse`.
+**Insight Admin** sudah dispesifikasikan sampai tingkat byte. Admin memakai satu grup sensitif dan diaudit, tanpa
+perubahan database analitik, dengan saklar darurat dua sisi. Biaya admin ±2,5–4,5 hari-engineer.
+
+## File dibuat / diubah (worktree `efn-platform-wms`, branch `feat/smd-wms`, tanpa kode)
+- **Baru** `docs/decisions/ADR-052-smd-wms-dan-insight-admin.md` (Proposed).
+- `docs/04_SERVICE_CONTRACTS.md`: judul v21.4; §28.17 (28.17.1 placeholder WMS, 28.17.2 draf mart/view gudang, 28.17.3
+  admin a–k, 28.17.4 L-292..L-306, 28.17.5 Q-INS-A1..A6, 28.17.6 risiko/verifikasi, 28.17.7 estimasi), disisipkan
+  sebelum §29.
+- `docs/decisions/README.md`: catatan pembaruan 23 Nov, baris indeks 051, bagian "Keputusan pemilik proyek 23 Nov 2026
+  (G64)".
+- `docs/fit-gap/G64_SMD_WMS.md` **tidak disentuh** (ditulis agent lain).
+
+## Keputusan teknis kunci (usulan architect)
+- Klaim admin = **base role ketiga `admin`** (`ROLES_V3`) + persona ditulis eksplisit. Opsi persona `admin` ditolak
+  karena memaksa perubahan regex dan 33 allowlist policy SM. Opsi klaim `adm`/`eit4` ditolak karena butuh versi token baru.
+- Satu-satunya aturan yang menghalangi admin adalah T5 (L-234/L-245 tidak, karena `exec` selalu ikut). T5 → T5'
+  (pengecualian hanya bila `admin`), dan T9a–c ditambahkan untuk mewajibkan bentuk penuh. Q-INS-S9 tidak diubah.
+- ClickHouse tidak berubah untuk admin: `admin` bukan persona, sehingga `SQL_efn_personas` = kelima persona. Jumlah policy
+  ESB 15 / SM 33 tetap; SM menjadi 35 hanya karena dua view gudang.
+- Admin mendapat semua PT SMD tanpa melihat `company_ids` (meralat §28.13.3 butir 2 khusus admin). Grup tidak
+  meng-imply `all_brands`, agar kill switch mati = fail closed.
+
+## Keputusan yang butuh tanda tangan klien
+Q-INS-A1 (siapa menetapkan, maks pemegang), Q-INS-A2 (admin di production), Q-INS-A3 (agregat marketing SM), Q-INS-A4
+(review berkala), Q-INS-A5 (2FA wajib; 2FA efn-prod sedang mati), Q-INS-A6 (durasi sesi). ADR-052 Proposed.
+
+## Temuan untuk lead
+- Header `docs/04` sudah memakai v21.2 (G53) dan v21.3 (kanal online SMD), sehingga G64 = **v21.4**.
+- Runbook `docs/runbooks/insight-admin.md` dirujuk §28.17.3 i, tetapi belum ditulis (tugas efn-devsecops-engineer).
+- Usulan R-S27 belum masuk `docs/01`; inventaris PDP belum diperbarui.
+- §28.17.2 memakai `schedule_id` dan batas `on_time` dari "jadwal kirim", yang sumbernya menunggu fit-gap.
+
+## Terverifikasi / belum terverifikasi
+- **[V] source Odoo 19.0 (23 Nov 2026):** field `stock.storage.category` / `.capacity`; manifest `stock_picking_batch`
+  (LGPL-3, depends `stock`, tanpa auto_install); field `stock.picking.batch` (`is_wave`, `state`, `user_id`,
+  `scheduled_date`, `warehouse_id` related).
+- **Dibaca dari repo:** `efn_insight` `controllers/main.py`, `lib/insight_token.py`, `lib/persona_xmlids.py`,
+  `models/res_users.py`, `security/efn_insight_security.xml`; `efn_insight_sm/models/res_users.py`;
+  `efn_role/models/role_policy.py:1-70`; `efn_audit/models/base.py:240-280`, `audit_policy.py:132-139`; insight-web
+  `lib/claims.ts`, `session.ts`, `scope.ts`, `sm-personas.ts`, `fnb-personas.ts`, `token.ts:160-219`, `proxy.ts`,
+  `app/(app)/layout.tsx:45-79`; `insight-sm-policy.sh`, `insight-esb-policy.sh`, `clickhouse-init.sh:425-464`; DDL
+  `fact_stock_snapshot` (`04-fase1-marts.sql:76-99`).
+- **Belum terverifikasi:** xmlid action daftar batch; field TOTP CE 19 (Q-INS-A5); apakah `stock.picking.batch.warehouse_id`
+  tersimpan; nilai vektor H–J; semua runtime G64; estimasi = perkiraan architect.

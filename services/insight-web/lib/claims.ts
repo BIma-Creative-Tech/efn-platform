@@ -20,13 +20,20 @@ export type Code = EsbCode | SmCode;
 export const ALL_CODES: readonly Code[] = [...ESB_CODES, ...SM_CODES].sort();
 export const PERSONAS = ['category', 'dc', 'exec', 'marketing', 'store'] as const;
 export type Persona = (typeof PERSONAS)[number];
-export type BaseRole = 'user' | 'all_brands';
+export type BaseRole = 'user' | 'all_brands' | 'admin';
 /**
  * Peran production planning (G66, docs/04 §30.7, ADR-051): BUKAN persona (tidak mengubah tanda tangan ClickHouse).
  * Hanya sah di eit3/eis3. IDENTIK dengan `PP_ROLES` di Odoo `insight_token.py`.
  */
 export const PP_ROLES = ['pp_planner', 'pp_warehouse'] as const;
 export type PpRole = (typeof PP_ROLES)[number];
+/**
+ * Base role Insight Admin (docs/04 §28.17.3, ADR-052 §3.3). Hanya eit3/eis3; IDENTIK dengan Odoo `insight_token.py`.
+ * `ROLES` (eit1/eit2) TIDAK berubah: parseRoles/parseRolesV2 tidak pernah menerima `admin`.
+ */
+export const ADMIN_ROLE = 'admin';
+export const ROLES_V3 = ['admin', 'all_brands', 'user'] as const;
+export const ADMIN_ENABLED_ENV = 'INSIGHT_ADMIN_ENABLED';
 export type Role = BaseRole | Persona | PpRole;
 
 const CODE_SET: ReadonlySet<string> = new Set(ESB_CODES);
@@ -100,7 +107,7 @@ export function parseRoles(v: unknown): Role[] | null {
  */
 export function cidsMatchRole(cids: readonly number[], roles: readonly Role[]): boolean {
   if (cids.length >= 1) return true;
-  return roles.includes('all_brands') && personasOf(roles).length === 0;
+  return (roles.includes('all_brands') || roles.includes('admin')) && personasOf(roles).length === 0;
 }
 
 // ---------------------------------------------------------------- v2 (eit2/eis2, docs/04 §28.13.4)
@@ -132,8 +139,9 @@ export function parseRolesV2(v: unknown): Role[] | null {
 }
 
 /**
- * roles v3 (eit3/eis3, §30.7): seperti v2 + 0..2 peran PP; urut ASCII naik
- * (all_brands < category < dc < exec < marketing < pp_planner < pp_warehouse < store < user), panjang maks 8.
+ * roles v3 (eit3/eis3, §28.17.3 + §30.7): urut string ASCII naik, unik, 1..8 butir; tepat satu dari ROLES_V3
+ * (admin/all_brands/user) + 0..5 persona ⊆ PERSONAS + 0..2 peran PP
+ * (admin < all_brands < category < dc < exec < marketing < pp_planner < pp_warehouse < store < user).
  */
 export function parseRolesV3(v: unknown): Role[] | null {
   if (!Array.isArray(v) || v.length < 1 || v.length > 8) return null;
@@ -142,7 +150,7 @@ export function parseRolesV3(v: unknown): Role[] | null {
   if (!strictlyAscending(a)) return null;
   let base = 0;
   for (const r of a) {
-    if (r === 'user' || r === 'all_brands') base += 1;
+    if ((ROLES_V3 as readonly string[]).includes(r)) base += 1;
     else if (!isPersona(r) && !isPpRole(r)) return null;
   }
   return base === 1 ? (a as Role[]) : null;
@@ -231,8 +239,9 @@ export function scopeConsistentV3(c: {
   if ((p.has('category') || p.has('dc')) && !hasSm) return false;
   // T4
   if (hasP && !hasSm && !hasEsb) return false;
-  // T5 (L-245)
-  if (p.has('store') && Array.from(p).some((r) => r !== 'exec' && r !== 'store')) return false;
+  // T5' (§28.17.3, mengganti T5 / L-245): relaksasi hanya untuk admin
+  const isAdmin = c.roles.includes(ADMIN_ROLE);
+  if (!isAdmin && p.has('store') && Array.from(p).some((r) => r !== 'exec' && r !== 'store')) return false;
   // T6
   const branchScoped = p.has('store') && !p.has('exec') && !c.roles.includes('all_brands') && hasEsb;
   if ((c.brs.length > 0) !== branchScoped) return false;
@@ -240,6 +249,15 @@ export function scopeConsistentV3(c: {
   if (c.cats.length > 0 && !p.has('category')) return false;
   // T9 (§30.7, G66): peran PP => ada kode ESB dan tanpa pembatasan cabang.
   if (ppRolesOf(c.roles).length > 0 && (!hasEsb || c.brs.length > 0)) return false;
+  // T9 (§28.17.3): token admin hanya boleh berbentuk penuh
+  if (isAdmin) {
+    if (!ESB_CODES.every((e) => c.codes.includes(e)) || c.brs.length > 0 || c.cats.length > 0) return false; // T9a
+    if (hasSm) {
+      if (p.size !== PERSONAS.length || !PERSONAS.every((x) => p.has(x))) return false; // T9b
+    } else if (p.size !== 0 && !(p.size === FNB_PERSONAS.length && FNB_PERSONAS.every((x) => p.has(x)))) {
+      return false; // T9c
+    }
+  }
   return true;
 }
 

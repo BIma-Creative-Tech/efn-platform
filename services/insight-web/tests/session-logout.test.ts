@@ -98,6 +98,18 @@ describe('cookie sesi eis1', () => {
     expect(verifySessionValue(forge({ ...GOOD, roles: ['all_brands'], cids: [] }), SKEY, NOW + 1)).not.toBeNull();
   });
 
+  it('admin tidak pernah sah di eis1, walau flag admin aktif (L-305)', () => {
+    for (const roles of [['admin'], ['admin', 'user'], ['admin', 'all_brands']]) {
+      expect(verifySessionValue(forge({ ...GOOD, roles }), SKEY, NOW + 1, true, true, true), roles.join(',')).toBeNull();
+    }
+    expect(verifySessionValue(forge({ ...GOOD, roles: ['admin'], cids: [] }), SKEY, NOW + 1, true, true, true)).toBeNull();
+  });
+
+  it('flag admin (argumen keenam) tidak mengubah sesi eis1 non-admin', () => {
+    expect(verifySessionValue(forge(GOOD), SKEY, NOW + 1, true, true, false)).not.toBeNull();
+    expect(verifySessionValue(forge(GOOD), SKEY, NOW + 1, true, true, true)).not.toBeNull();
+  });
+
   it('pemisahan domain: tanda tangan berawalan "eit1." atau kunci SSO tidak berlaku sebagai cookie', () => {
     expect(verifySessionValue(forge(GOOD, SKEY, 'eit1'), SKEY, NOW + 1)).toBeNull();
     expect(verifySessionValue(forge(GOOD, KEY), SKEY, NOW + 1)).toBeNull();

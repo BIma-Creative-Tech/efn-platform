@@ -8,7 +8,9 @@
     # 19.0.2.0.0 (G52, docs/04 §28.15.2, L-239): 5 grup persona + privilege dipindah ke efn_insight (xmlid name tetap;
     # pre-migrate rename ir_model_data.module, sama dengan efn_insight 19.0.3.0.0). kpi_admin + model KPI tetap di sini.
     # Hook menerima G' dari controller. Upgrade wajib `-u efn_insight,efn_insight_sm` satu perintah.
-    "version": "19.0.2.0.0",
+    # 19.0.2.1.0 (G64, docs/04 §28.17.3): hook `_efn_insight_sm_scope(personas=None, admin=False)`; cabang admin =
+    # semua PT SM aktif + wids 0 + semua warehouse aktifnya + kelima persona, cats kosong. Tanpa migrasi data.
+    "version": "19.0.2.1.0",
     "category": "EFN",
     "author": "Era Food and Nourishment",
     # LGPL-3. Tanpa dependency modul pihak ketiga (ADR-031). OCA base_user_role / mis_builder hanya referensi konsep.

@@ -436,6 +436,52 @@ WHERE ${SCOPE} AND ${FD_CUR} AND (excluded = 1 OR qty_approved < qty_proposed)
 GROUP BY product_id
 ORDER BY excluded_n DESC, proposed_sum DESC
 LIMIT 10`),
+
+  // ---------- G64: gudang (/warehouse; docs/04 §28.17.2, ADR-052 §3.2). View kelas W (persona dc, exec) ----------
+  // Satu baris per wave pada periode (dibuat pada `day` WIB); on_time diputuskan per wave di lib/sm-wms.ts (wave telat bila ada zona telat).
+  sm_wh_waves: q(`SELECT wave_id, toUInt64(count()) AS zones_n, toUInt64(countIf(on_time IS NOT NULL)) AS judged_n, toUInt64(countIf(on_time = 0)) AS late_n
+FROM ${V}wms_picking_daily
+WHERE ${SCOPE} AND is_wave = 1 AND ${D_CUR}
+GROUP BY wave_id
+ORDER BY wave_id DESC
+LIMIT 2000`),
+  // Wave yang belum selesai (done_at kosong di salah satu zona), tanpa batas periode: pekerjaan terbuka tetap tampil.
+  sm_wh_open_waves: q(`SELECT wave_id, any(warehouse_id) AS wh_key, min(day) AS day_key, min(delivery_date) AS delivery_key, min(cutoff_at) AS cutoff_key,
+  min(deadline_at) AS deadline_key, toUInt64(count()) AS zones_n, toUInt64(countIf(done_at IS NOT NULL)) AS done_n,
+  toUInt64(sum(lines)) AS lines_sum, toUInt64(sum(lines_done)) AS lines_done_sum
+FROM ${V}wms_picking_daily
+WHERE ${SCOPE} AND is_wave = 1
+GROUP BY wave_id
+HAVING done_n < zones_n
+ORDER BY delivery_key ASC, cutoff_key ASC, wave_id ASC
+LIMIT 50`),
+  sm_wh_lead_zones: q(`SELECT zone_location_id, any(zone_name) AS zone_label, toFloat64(median(lead_time_min)) AS lead_med, toUInt64(count()) AS done_rows
+FROM ${V}wms_picking_daily
+WHERE ${SCOPE} AND ${D_CUR} AND zone_location_id > 0 AND lead_time_min IS NOT NULL
+GROUP BY zone_location_id
+ORDER BY zone_location_id
+LIMIT 50`),
+  sm_wh_daily: q(`SELECT day, zone_location_id, any(zone_name) AS zone_label, toUInt64(sum(lines)) AS lines_sum, toFloat64(sum(qty)) AS qty_sum,
+  toUInt64(sum(lines_done)) AS lines_done_sum, toFloat64(sum(qty_done)) AS qty_done_sum
+FROM ${V}wms_picking_daily
+WHERE ${SCOPE} AND ${D_CUR} AND zone_location_id > 0
+GROUP BY day, zone_location_id
+ORDER BY day, zone_location_id
+LIMIT 2000`),
+  // Snapshot selesai terakhir; zona itu sendiri (is_zone = 1) tidak dihitung sebagai rak.
+  sm_wh_bin_zones: q(`SELECT zone_location_id, any(zone_name) AS zone_label, toUInt64(count()) AS bins_n, toUInt64(countIf(is_empty = 1)) AS empty_n,
+  toUInt64(countIf(utilization > 0.95)) AS full_n, toUInt64(countIf(utilization IS NOT NULL)) AS measured_n, avg(utilization) AS util_avg,
+  toUInt64(countIf(weight_missing_skus > 0)) AS missing_bins, max(snapshot_ts) AS snap_key
+FROM ${V}bin_occupancy
+WHERE ${SCOPE} AND is_zone = 0 AND snapshot_ts = (SELECT max(snapshot_ts) FROM ${V}bin_occupancy WHERE ${SCOPE})
+GROUP BY zone_location_id
+ORDER BY zone_location_id
+LIMIT 50`),
+  sm_wh_full_bins: q(`SELECT location_id, location_name, zone_name, warehouse_id, storage_category, utilization, utilization_weight, utilization_qty, weight_missing_skus, sku_count
+FROM ${V}bin_occupancy
+WHERE ${SCOPE} AND is_zone = 0 AND utilization > 0.95 AND snapshot_ts = (SELECT max(snapshot_ts) FROM ${V}bin_occupancy WHERE ${SCOPE})
+ORDER BY utilization DESC, location_id ASC
+LIMIT 20`),
 } satisfies Record<string, SmQueryDef>;
 
 export type SmQueryName = keyof typeof SM_QUERIES;

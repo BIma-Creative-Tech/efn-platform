@@ -69,6 +69,10 @@ freezer). Audit `efn_audit`: baris assortment, capability, override.
 - SEC-221 (G45 security, 19.0.1.3.0): lokasi antara juga mencakup lokasi `internal` tanpa gudang dan transit antar-PT
   (company kosong; kalimat "transit antar-PT dilewati" di atas tidak berlaku lagi). Sisa: mengubah `location_dest_id`
   setelah konfirmasi tidak dicek ulang (penegakan hanya di `_action_confirm`); laporan harian menangkap stoknya.
+- W-12 (fit-gap `G64_SMD_WMS.md`, 19.0.1.4.0): transfer **satu langkah outlet → outlet** (gudang non-DC → gudang
+  non-DC lain, PT yang sama) dicek terhadap assortment outlet tujuan (`stock.move._efn_outlet_to_outlet_target`),
+  hanya di PT yang punya gudang `efn_is_dc`. Retur outlet → DC tidak dinilai. Override Assortment Manager berlaku
+  sama seperti transfer DC (tidak untuk alkohol/non-halal). Mitigasi R-O14. Belum diuji di Odoo nyata.
 - Override wajib per transfer draft; transfer hasil procurement yang gagal karena restriksi harus dibuat ulang setelah
   data diperbaiki.
 - `efn.assortment.override.picking_id` wajib → transfer yang punya override tidak bisa dihapus (jejak audit).
