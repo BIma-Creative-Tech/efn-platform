@@ -138,6 +138,18 @@ const F_PCT = (num: string, den: string, cond: string): string =>
 const F_AVG_LEAD = (cond: string): string =>
   `if(sumIf(lead_days_n, ${cond}) = 0, NULL, toFloat64(sumIf(lead_days_sum, ${cond})) / toFloat64(sumIf(lead_days_n, ${cond})))`;
 
+// ---------- G71 (docs/04 §35.3-§35.4): Bahan & produksi CK. Wrapper `efn_insight.v_esb_mat_*` = kolom mart tanpa _version. ----------
+// L-288: kolom Rupiah (th_value, waste_value, value) HANYA ada di query berakhiran `_val`; halaman memilih query lewat
+// lib/bahan.ts `bahanQueryNames(canValue)` (peran exec saja). Query non-`_val` tidak boleh memuat ketiga kolom itu (diuji).
+// Cabang CK = param `branch` yang sudah ada (`<brand>:<branch_id>`, divalidasi parseFilters); kosong = semua cabang CK.
+/** 28 hari terakhir yang ada di data (sampai hari terbaru di view), mengikuti filter PT dan cabang CK. */
+const MAT_WINDOW = `day > (SELECT max(day) FROM efn_insight.v_esb_mat_daily WHERE ${PT} AND ${BR}) - 28`;
+const MAT_ITEM_COLS =
+  'brand, company_code, branch_id, period_start, period_end, material_code, material_name, uom, used_in_products, th_qty, avg_daily, cv_weekly, abc, xyz, delivered_qty, delivered_uom, ratio, implied_per_unit, status, waste_qty, lead_days, lead_src, safety_stock, rop, stock_qty, stock_date, cover_days';
+const MAT_CK_COLS =
+  'brand, company_code, branch_id, period_start, period_end, product_code, product_name, uom, ratio_src, produced, prod_days, avg_per_prod_day, cv_per_prod_day, delivered_out, outlets, internal_use, out_ratio, waste_qty';
+const MAT_ISSUE_COLS = 'brand, company_code, branch_id, kind, code, name, day, qty, ref_qty';
+
 export const QUERIES = {
   // ---------- filter global ----------
   list_branches: {
@@ -1582,6 +1594,120 @@ FROM efn_insight.v_esb_menu_cost_monthly
 WHERE ${PT}
 ORDER BY brand, menu_name, month
 LIMIT 30000`,
+  },
+
+  // ---------- Bahan & produksi CK (/bahan, G71, docs/04 §35; init/30-g71-esb-material.sql) ----------
+  mat_branches: {
+    // Opsi filter cabang CK dari data (tanpa filter cabang, agar daftar tidak menyempit saat satu cabang dipilih).
+    params: ['pt'],
+    sql: `SELECT brand, company_code, branch_id
+FROM efn_insight.v_esb_mat_item
+WHERE ${PT}
+GROUP BY brand, company_code, branch_id
+ORDER BY brand, branch_id
+LIMIT 100`,
+  },
+  mat_daily: {
+    // Pivot harian: qty teoretis per bahan x hari (dijumlah lintas cabang CK terpilih). Tanpa Rupiah (peran PP).
+    params: ['pt', 'branch'],
+    sql: `SELECT brand, company_code, material_code, any(material_name) AS name_text, uom, day, sum(th_qty) AS qty_sum
+FROM efn_insight.v_esb_mat_daily
+WHERE ${PT}
+  AND ${BR}
+  AND ${MAT_WINDOW}
+GROUP BY brand, company_code, material_code, uom, day
+ORDER BY material_code, day
+LIMIT 60000`,
+  },
+  mat_daily_val: {
+    // Sama dengan mat_daily + nilai teoretis (Rp, last_hpp x qty). HANYA exec (L-288).
+    params: ['pt', 'branch'],
+    sql: `SELECT brand, company_code, material_code, any(material_name) AS name_text, uom, day, sum(th_qty) AS qty_sum, sum(th_value) AS value_sum
+FROM efn_insight.v_esb_mat_daily
+WHERE ${PT}
+  AND ${BR}
+  AND ${MAT_WINDOW}
+GROUP BY brand, company_code, material_code, uom, day
+ORDER BY material_code, day
+LIMIT 60000`,
+  },
+  mat_monthly_val: {
+    // Garis bulanan Rp teoretis (tab 2, exec). Bulan pertama/terakhir di jendela bisa parsial. HANYA exec (L-288).
+    params: ['pt', 'branch'],
+    sql: `SELECT toStartOfMonth(day) AS month_start, sum(th_value) AS value_sum
+FROM efn_insight.v_esb_mat_daily
+WHERE ${PT}
+  AND ${BR}
+GROUP BY month_start
+ORDER BY month_start
+LIMIT 36`,
+  },
+  mat_item: {
+    // Per bahan x cabang CK, jendela statistik (default 12 minggu). Tanpa th_value/waste_value (peran PP).
+    params: ['pt', 'branch'],
+    sql: `SELECT ${MAT_ITEM_COLS}
+FROM efn_insight.v_esb_mat_item
+WHERE ${PT}
+  AND ${BR}
+ORDER BY brand, branch_id, material_code
+LIMIT 20000`,
+  },
+  mat_item_val: {
+    // Sama dengan mat_item + th_value, waste_value (Rp). HANYA exec (L-288).
+    params: ['pt', 'branch'],
+    sql: `SELECT ${MAT_ITEM_COLS}, th_value, waste_value
+FROM efn_insight.v_esb_mat_item
+WHERE ${PT}
+  AND ${BR}
+ORDER BY brand, branch_id, material_code
+LIMIT 20000`,
+  },
+  mat_ck_product: {
+    params: ['pt', 'branch'],
+    sql: `SELECT ${MAT_CK_COLS}, dow_avg
+FROM efn_insight.v_esb_ck_product
+WHERE ${PT}
+  AND ${BR}
+ORDER BY brand, branch_id, product_code
+LIMIT 5000`,
+  },
+  mat_ck_product_val: {
+    params: ['pt', 'branch'],
+    sql: `SELECT ${MAT_CK_COLS}, waste_value, dow_avg
+FROM efn_insight.v_esb_ck_product
+WHERE ${PT}
+  AND ${BR}
+ORDER BY brand, branch_id, product_code
+LIMIT 5000`,
+  },
+  mat_issue_count: {
+    // Jumlah isu per jenis (akurat walau daftar rinci dipotong); tidak memuat kolom Rupiah.
+    params: ['pt', 'branch'],
+    sql: `SELECT kind, toFloat64(count()) AS issues
+FROM efn_insight.v_esb_mat_issue
+WHERE ${PT}
+  AND ${BR}
+GROUP BY kind
+ORDER BY kind
+LIMIT 50`,
+  },
+  mat_issue: {
+    params: ['pt', 'branch'],
+    sql: `SELECT ${MAT_ISSUE_COLS}
+FROM efn_insight.v_esb_mat_issue
+WHERE ${PT}
+  AND ${BR}
+ORDER BY kind, branch_id, code, day
+LIMIT 3000`,
+  },
+  mat_issue_val: {
+    params: ['pt', 'branch'],
+    sql: `SELECT ${MAT_ISSUE_COLS}, value
+FROM efn_insight.v_esb_mat_issue
+WHERE ${PT}
+  AND ${BR}
+ORDER BY kind, branch_id, code, day
+LIMIT 3000`,
   },
 } as const satisfies Record<string, QueryDef>;
 

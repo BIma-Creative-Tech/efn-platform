@@ -46,6 +46,11 @@ PT_VIEWS = {
     "v_esb_fill_rate_daily",
     "v_esb_fill_rate_product_monthly",
     "v_esb_oms_recon_daily",  # G69 (memuat Σ pembayaran ESB Core)
+    # G71 §35.4 (30-g71-esb-material.sql): memuat nilai Rupiah HPP teoretis -> kelas PT
+    "v_esb_mat_daily",
+    "v_esb_mat_item",
+    "v_esb_ck_product",
+    "v_esb_mat_issue",
 }
 # G69 ESB OMS (26-g69-esb-oms.sql): view ber-cabang kelas BR (persona Toko F&B, §33.7).
 OMS_BR_VIEWS = {
@@ -198,7 +203,7 @@ def test_policy_manifest_classes() -> None:
     manifest = esb_policy_manifest()
     assert {v for v, c in manifest.items() if c == "PT"} == PT_VIEWS
     assert {v for v, c in manifest.items() if c == "BR"} == BR_VIEWS
-    assert len(PT_VIEWS) + len(BR_VIEWS) == 38
+    assert len(PT_VIEWS) + len(BR_VIEWS) == 42
     views = insight_views()
     # Kelas PT wajib untuk setiap view yang memuat cogs/mdr (Q-INS-F3).
     for name, (cols, _src) in views.items():

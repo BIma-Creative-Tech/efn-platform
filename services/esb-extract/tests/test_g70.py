@@ -385,8 +385,8 @@ def test_anomaly_wrappers_br_policy_and_count() -> None:
         assert views[name] == (columns, f"efn_dwh.{name}"), name
         assert policy[name] == "BR", name
     assert "v_esb_oms_anom_bill" not in views and "v_esb_oms_anom_bill" not in policy  # pembantu tidak di-wrap
-    assert "\nESB_POLICY_EXPECTED=38\n" in INIT_SH
-    assert sum(1 for c in policy.values() if c == "BR") == 17 and len(policy) == 38
+    assert "\nESB_POLICY_EXPECTED=42\n" in INIT_SH
+    assert sum(1 for c in policy.values() if c == "BR") == 17 and len(policy) == 42
     assert "GRANT SELECT ON efn_dwh.dim_esb_oms_retail_category TO efn_insight_definer;" in ACCESS
     for path in sorted((ROOT / "infra" / "clickhouse" / "access").glob("*.sql")):
         if path.name in ("esb-access.sql", "insight-access.sql"):

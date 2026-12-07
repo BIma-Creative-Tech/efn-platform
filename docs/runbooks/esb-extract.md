@@ -386,6 +386,78 @@ SQL
 - Refresh gagal di tengah INSERT (jarang; satu INSERT per tabel): versi terakhir ketiga tabel bisa berbeda sampai refresh `ok` berikutnya — jalankan `refresh-margin` manual.
 - Tidak ada refresh `ok` > 60 hari → TTL membuang semua versi, halaman kosong (sengaja, bukan data basi): jalankan `refresh-margin`.
 
+## 6c. Bahan & produksi CK (`refresh-material`, G71, docs/04 §35)
+
+Halaman Insight `/bahan` membaca `efn_insight.v_esb_mat_daily`, `v_esb_mat_item`, `v_esb_ck_product`, `v_esb_mat_issue` (DEFINER, row policy kelas PT) di atas view `efn_dwh.v_esb_*` = **versi refresh terakhir per brand** dari tabel `efn_dwh.mart_esb_mat_daily|mat_item|ck_product|mat_issue` (`infra/clickhouse/init/30-g71-esb-material.sql`; MergeTree, `storage_policy = 'encrypted'`, TTL 14 hari). Penulis tunggal: esb-extract (`efn_esb/material.py`), role esb_writer `SELECT, INSERT` saja. Algoritme: README esb-extract + docstring `material.py` (§35.2 langkah 1–10). Kolom Rupiah (`th_value`, `waste_value`, `value`) hanya untuk persona exec (L-288; disaring di insight-web).
+
+**Env** (overlay `docker-compose.esb.yml`, nilai di `.env`):
+
+| Env | Default | Catatan |
+|---|---|---|
+| `ESB_MATERIAL_BRANDS` | kosong = **fitur mati** | efn-prod: `pb` (L-286). Brand wajib ada di daftar brand ESB **dan** punya cabang CK di `ESB_CK_BRANCHES` — jika tidak, `run` gagal start dengan pesan jelas |
+| `ESB_MATERIAL_DAYS` | `182` | jendela harian = N hari s.d. kemarin WIB (28..400) |
+| `ESB_MATERIAL_WEEKS` | `12` | jendela statistik = N minggu penuh Senin–Minggu terakhir (4..26) |
+| `ESB_MATERIAL_HOUR_WIB` | `4` | jam WIB paling awal refresh harian (0..23), setelah ekstraksi produksi/kiriman malam |
+
+Menyalakan: tambahkan `ESB_MATERIAL_BRANDS=pb` ke `.env`, lalu `$DC up -d --no-deps esb-extract esb-extract-tls` (sidecar ikut recreate). Skema 30 dibuat oleh `clickhouse-init` (`$DC up -d --force-recreate clickhouse-init`) **sebelum** refresh pertama.
+
+**Jadwal (otomatis, loop `run`, L-291).** Di akhir setiap siklus, untuk setiap brand material: bila jam WIB ≥ `ESB_MATERIAL_HOUR_WIB` dan refresh `ok` terakhir > 20 jam → hitung + INSERT versi baru. Tanpa panggilan ESB (hanya ClickHouse). Paling banyak satu percobaan per brand per hari WIB (gagal → besok atau manual). Gagal hanya dicatat; ekstraksi harian tidak terpengaruh.
+
+**Refresh manual** (hanya ClickHouse, jalan juga dengan `ESB_ENABLED=false`):
+
+```bash
+$DC run --rm --no-deps esb-extract python -m efn_esb refresh-material --brand pb   # satu brand
+$DC run --rm --no-deps esb-extract python -m efn_esb refresh-material              # semua ESB_MATERIAL_BRANDS
+```
+
+Exit 0 = semua `ok` (atau fitur mati); 1 = ada `error`/`busy`; 2 = env tidak sah. Log: `material=material_<brand> status=ok|busy|error rows=<n> seconds=<n>` (tanpa isi data). Arti `error` (tidak ada tulisan; versi lama tetap tampil):
+
+| `error` | Penyebab | Tindakan |
+|---|---|---|
+| `no_ck` | brand tanpa cabang CK di `ESB_CK_BRANCHES` | perbaiki env (biasanya sudah ditolak saat start) |
+| `no_company` | brand tanpa cabang aktif ber-PT di `dim_esb_branch` | cek entitas `branch` |
+| `multi_company` | cabang aktif brand tersebar di > 1 PT | keputusan lead/pemilik proyek; mart ini satu PT per brand |
+| `no_production` | tidak ada `fact_esb_production` ber-checkpoint di cabang CK dalam jendela | cek entitas `production` / backfill |
+| `no_bom` | belum ada snapshot `bom_detail` brand itu | `snapshot --brand <b> --entity bom_detail` (§6b), lalu ulangi |
+| `no_material` | produksi ada tetapi tidak satu pun ter-explode ke bahan | cek tabel `mart_esb_mat_issue` versi sebelumnya / `bom_ratio`; biasanya BOM tidak cocok kode produk |
+| `busy` | refresh lain (aggregates / margin / material) memegang kunci | tunggu (maks 15 menit bila proses itu mati), ulangi |
+| `lock_lost` / `<Kelas> code=<n>` | kunci diambil alih / galat ClickHouse (159 timeout, 241 memori, 497 hak) | ulangi; 497 → cek grant `esb-access.sql` |
+
+**Kesegaran & verifikasi** (admin):
+
+```bash
+chq <<'SQL'
+SELECT name, status, finished_at, rows, error FROM efn_esb.aggregate_refresh
+WHERE startsWith(name, 'material_') ORDER BY finished_at DESC LIMIT 10;
+-- Versi yang tampil per brand (jangkar = tabel item, ditulis terakhir)
+SELECT brand, max(_version) AS v, count() FROM efn_dwh.mart_esb_mat_item GROUP BY brand;
+SELECT 'daily', count() FROM efn_dwh.v_esb_mat_daily UNION ALL
+SELECT 'item', count() FROM efn_dwh.v_esb_mat_item UNION ALL
+SELECT 'product', count() FROM efn_dwh.v_esb_ck_product UNION ALL
+SELECT 'issue', count() FROM efn_dwh.v_esb_mat_issue;
+-- Rasio total kiriman/teoretis per CK dan satuan (outlier dan uom_mismatch dikeluarkan; `none` ikut, sama dengan halaman /bahan)
+SELECT branch_id, uom, sum(delivered_qty) / nullIf(sum(th_qty), 0) AS total_ratio
+FROM efn_dwh.v_esb_mat_item WHERE brand = 'pb' AND status NOT IN ('outlier', 'uom_mismatch')
+GROUP BY branch_id, uom;
+-- Sebaran status & ABC, lalu isu per jenis
+SELECT status, abc, count() FROM efn_dwh.v_esb_mat_item WHERE brand = 'pb' GROUP BY status, abc ORDER BY status, abc;
+SELECT kind, count() FROM efn_dwh.v_esb_mat_issue WHERE brand = 'pb' GROUP BY kind ORDER BY kind;
+SQL
+```
+
+Rasio total jauh dari ±1 atau banyak `ratio_assumed`/`bom_excluded` → cek `bom_ratio` dan BOM Assembly di ESB sebelum halaman dipakai untuk keputusan (L-286: validasi dulu).
+
+**Perilaku yang perlu dipahami operator** (detail §35.2):
+- **Satuan BATCH diputuskan per produk, lintas semua cabang CK brand** (`production_result` sering mencatat `EA` untuk qty massa). Produk BATCH yang dikirim keluar CK dalam GR/ML dan punya massa BOM > 0 dinormalisasi `1/massa` (`ratio_src = batch_scaled_by_mass`, isu `bom_scaled`); selain itu **dikeluarkan** dari explosion (`excluded_batch_unknown`, isu `bom_excluded`). Produk tanpa BOM (`no_bom`) atau rasio ≤ 0 (`bad_ratio`) juga dikeluarkan dan dicatat sebagai `bom_excluded`. Banyaknya `bom_excluded` = kebutuhan bahan terhitung kurang dari sebenarnya.
+- **ABC** memakai porsi kumulatif nilai **sebelum** bahan itu (< 80 % → A, < 95 % → B, sisanya C); bahan dominan tunggal tetap A. Nilai ABC hanya usulan (L-290).
+- Nilai `ratio_src` di `mart_esb_ck_product`: `bom_ratio`, `assumed_1`, `batch_scaled_by_mass`, `excluded_batch_unknown`, `no_bom`, `bad_ratio`; `lead_src` di `mart_esb_mat_item`: `po_median` | `default`. Nilai di luar daftar ini = bug kontrak (tampil sebagai teks mentah di UI).
+
+**Pemulihan.**
+- Tabel `mart_esb_mat_*`/`mart_esb_ck_product` hilang / bukan MergeTree+encrypted → `clickhouse-init` GAGAL dan hak esb_writer pada tabel itu dicabut: admin `DROP TABLE IF EXISTS efn_dwh.<tabel> SYNC` → `$DC up -d --force-recreate clickhouse-init` → `refresh-material`.
+- Angka salah setelah koreksi sumber (produksi/BOM/kiriman dibetulkan di ESB): backfill/snapshot ulang sumbernya, lalu `refresh-material` (versi baru menggantikan tampilan; versi lama terbuang sendiri setelah 14 hari). Penghapusan versi tertentu = admin: `ALTER TABLE efn_dwh.<tabel> DELETE WHERE brand = 'pb' AND _version = '<v>'` pada keempat tabel.
+- Refresh gagal di tengah INSERT: tabel item ditulis terakhir, jadi view tetap menampilkan versi lama yang utuh (baris parsial versi baru tidak terlihat dan terbuang oleh TTL); ulangi `refresh-material`.
+- Tidak ada refresh `ok` > 14 hari → TTL membuang semua versi, halaman kosong (sengaja, bukan data basi): jalankan `refresh-material`.
+
 ## 7. ESB menolak permintaan
 
 | Respons | Perilaku klien (kontrak §25) | Tindakan operator |

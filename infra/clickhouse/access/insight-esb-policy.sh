@@ -2,7 +2,7 @@
 # G52 (docs/04 §28.15.6-§28.15.7 v21.1, L-243/L-244): row policy `efn_insight_scope` untuk view efn_insight.v_esb_*.
 # Pemilik isi: efn-data-ai-engineer. BUKAN dieksekusi loop access/*.sql (ekstensi .sh); DISOURCING clickhouse-init.sh:
 #
-#     ESB_POLICY_EXPECTED=38
+#     ESB_POLICY_EXPECTED=42
 #     . /init/access/insight-esb-policy.sh
 #
 # SETELAH validasi $INSIGHT_KEY (hex >= 64, beda dari text2sql_scope_key) dan SEBELUM `unset INSIGHT_KEY`; $CH = klien
@@ -63,6 +63,10 @@ v_esb_oms_anom_summary_gap BR
 v_esb_oms_anom_payment_gap BR
 v_esb_oms_anom_bill_seq_gap BR
 v_esb_oms_anomaly_daily BR
+v_esb_mat_daily PT
+v_esb_mat_item PT
+v_esb_ck_product PT
+v_esb_mat_issue PT
 "
 
 esb_policy_predicate() {

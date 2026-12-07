@@ -28,9 +28,10 @@ DDL26 = (CH / "init" / "26-g69-esb-oms.sql").read_text(encoding="utf-8")
 DDL27 = (CH / "init" / "27-esb-payment-oms-fallback.sql").read_text(encoding="utf-8")
 DDL28 = (CH / "init" / "28-esb-sales-oms-fallback.sql").read_text(encoding="utf-8")
 DDL29 = (CH / "init" / "29-g70-esb-oms-anomaly.sql").read_text(encoding="utf-8")
+DDL30 = (CH / "init" / "30-g71-esb-material.sql").read_text(encoding="utf-8")
 # G52 §28.15.7 + G53 + YoY 24 Nov 2026 + G67 margin bahan (+3) + G68 §32.7 (+5) + G69 OMS §33.5 (+7) + G70 anomali
-# §34.5 (+6 BR): jumlah policy ESB (21 PT + 17 BR); sama dengan ESB_POLICY_EXPECTED di init.
-ESB_POLICY_COUNT = 38
+# §34.5 (+6 BR) + G71 §35.4 (+4 PT): jumlah policy ESB (25 PT + 17 BR); sama dengan ESB_POLICY_EXPECTED di init.
+ESB_POLICY_COUNT = 42
 # G52: WHERE opsional satu baris (hanya v_esb_store_payment_daily: `WHERE branch_id != 0`).
 INSIGHT_VIEW_RE = re.compile(
     r"CREATE OR REPLACE VIEW efn_insight\.(\w+) DEFINER = efn_insight_definer SQL SECURITY DEFINER AS\n"
@@ -79,6 +80,10 @@ EXPECTED_INSIGHT_VIEWS = {
     "v_esb_oms_anom_payment_gap",
     "v_esb_oms_anom_bill_seq_gap",
     "v_esb_oms_anomaly_daily",
+    "v_esb_mat_daily",  # G71 bahan & produksi CK (30-g71-esb-material.sql), kelas PT
+    "v_esb_mat_item",
+    "v_esb_ck_product",
+    "v_esb_mat_issue",
 }
 REVIEW_DWH_VIEWS = {"v_esb_movement_daily", "v_esb_coverage"}
 YOY_DWH_VIEWS = {"v_esb_sales_done_day", "v_esb_menu_econ_daily"}
@@ -122,9 +127,9 @@ def strip_comments(sql: str) -> str:
 
 
 def dwh_view_body(name: str) -> str:
-    """Badan view efn_dwh.<name> (tanpa komentar) dari 12/13/19/20/21/22/23/24/25/26/27/28/29."""
+    """Badan view efn_dwh.<name> (tanpa komentar) dari 12/13/19/20/21/22/23/24/25/26/27/28/29/30."""
     header = f"CREATE OR REPLACE VIEW efn_dwh.{name} AS"
-    for ddl in (DDL29, DDL28, DDL27, DDL26, DDL25, DDL24, DDL23, DDL22, DDL21, DDL20, DDL19, DDL13, DDL12):
+    for ddl in (DDL30, DDL29, DDL28, DDL27, DDL26, DDL25, DDL24, DDL23, DDL22, DDL21, DDL20, DDL19, DDL13, DDL12):
         if header in ddl:
             return strip_comments(ddl.split(header, 1)[1].split(";", 1)[0])
     raise AssertionError(f"view efn_dwh.{name} tidak ditemukan")

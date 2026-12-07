@@ -166,3 +166,12 @@ Temuan:
 
 Belum terverifikasi: `git show 9a78f4b` tidak dijalankan (tanpa shell; file dibaca dari tree worktree); test/CI tidak dijalankan;
 performa nyata view di ClickHouse 24.8; isi ekspor CSV /payments.
+
+## 4 Des 2026 — G71 Bahan & produksi CK (`feat/insight-bahan`)
+
+Review: `docs/reviews/SECURITY_REVIEW_2026-12-04_g71-material.md`. 0 Critical/High/Medium; 2 Low (SEC-MAT-01 kolom
+Rupiah hanya dibatasi di lapisan aplikasi karena `insight_reader` dipakai bersama exec/PP — diterima, docs/04 §35.5;
+SEC-MAT-02 route CSV `/api/bahan/daily` tanpa test — ditutup di PR ini), 4 Info (ABC mengungkap urutan nilai, `/bahan`
+tidak ikut flag F&B, SEC-MB-04 warisan, ringkasan analisis klien di docs). Verdict: boleh merge. Belum terverifikasi:
+grant/row policy di ClickHouse nyata (gladi runbook §6c). (Ringkasan ditulis lead; reviewer hanya boleh menulis
+`docs/reviews/`.)

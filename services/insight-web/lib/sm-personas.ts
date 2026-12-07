@@ -5,6 +5,7 @@
  */
 import { esbCodesOf, isPersona, personasOf, smCodesOf, type Persona } from './claims';
 import { FNB_NAV, fnbExecOnlyNavItems, fnbNavItems, isBranchScoped } from './fnb-personas';
+import { bahanNavItems } from './bahan-access';
 import { g68NavItems } from './g68-access';
 import { g70NavItems } from './g70-access';
 import { ppNavItems } from './prodplan-access';
@@ -144,6 +145,7 @@ export function navGroups(
   ppEnabled = false,
   g68Enabled = false,
   g70Enabled = false,
+  materialEnabled = false,
 ): NavGroup[] {
   const esb = hasEsbAccess(s);
   const g70 = g70NavItems({ v: s.v ?? 3, roles: s.roles, codes: s.codes, brs: s.brs }, { g70Enabled });
@@ -167,7 +169,9 @@ export function navGroups(
     // G70 (§34): Anomali Penjualan menyusul setelah item G68, juga sebelum Forecast, hanya bila INSIGHT_G70_ENABLED aktif.
     const inserted = [...g68, ...g70];
     const withG68 = inserted.length === 0 || at < 0 ? base : [...base.slice(0, at), ...inserted, ...base.slice(at)];
-    const items = [...persona, ...withG68];
+    // G71 (§35.5): "Bahan & produksi CK" untuk exec atau peran PP, hanya bila INSIGHT_MATERIAL_ENABLED aktif (di akhir grup).
+    const bahan = materialEnabled ? bahanNavItems({ v: s.v ?? 3, roles: s.roles, codes: s.codes, brs: s.brs }, { materialEnabled }) : [];
+    const items = [...persona, ...withG68, ...bahan];
     groups.push(smd ? { id: 'fnb', title: 'Food & Beverage', items, esbCodes: esbCodesOf(s.codes).sort() } : { id: 'fnb', title: 'Food & Beverage', items });
   } else if (smd) {
     groups.push({ id: 'fnb', title: 'Food & Beverage', items: [{ ...NAV.distribution, label: 'Distribusi CK / DC' }] });

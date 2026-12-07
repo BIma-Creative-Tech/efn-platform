@@ -313,8 +313,12 @@ def _grants(text: str, role: str, privileges: str) -> set[str]:
 def test_esb_writer_select_insert_on_g68_tables_only() -> None:
     tables = {f"efn_dwh.{t}" for t in G68_TABLES}
     assert tables <= _grants(ESB_ACCESS, "esb_writer", "SELECT, INSERT")
-    views = {f"efn_dwh.{v}" for v in (*VIEW_COLUMNS, "v_esb_item_journal_line")}
+    views = {f"efn_dwh.{v}" for v in VIEW_COLUMNS}
     assert not views & set(re.findall(r"ON (efn_\w+\.\w+) TO esb_writer", ESB_ACCESS))
+    # G71 (docs/04 §35.1): refresh-material membaca waste lewat view INVOKER internal ini (satu sumber kelas waste);
+    # SELECT saja, tabel dasarnya sudah dapat dibaca esb_writer.
+    journal = [line for line in ESB_ACCESS.splitlines() if "efn_dwh.v_esb_item_journal_line " in line]
+    assert journal == ["GRANT SELECT ON efn_dwh.v_esb_item_journal_line TO esb_writer;"]
     assert "GRANT SELECT, INSERT ON efn_esb.raw_doc TO esb_writer;" in ESB_ACCESS  # retransform membaca raw_doc
 
 
@@ -326,9 +330,9 @@ def test_insight_wrappers_exact_columns_and_pt_policy() -> None:
         assert manifest[name] == "PT", name  # sesi ber-cabang -> 0 baris (§28.15.7)
     for name in INTERNAL:
         assert name not in views and name not in manifest, name  # tidak dibungkus efn_insight
-    # 12 PT dasar + 3 margin (§31.4) + 5 G68 + 1 G69 (recon) = 21 PT; + 5 BR + 6 BR G69 + 6 BR G70 = 38.
-    assert "\nESB_POLICY_EXPECTED=38\n" in INIT_SH
-    assert sum(1 for c in manifest.values() if c == "PT") == 21
+    # 12 PT dasar + 3 margin (§31.4) + 5 G68 + 1 G69 (recon) + 4 G71 (§35.4) = 25 PT; + 5 BR + 6 BR G69 + 6 BR G70 = 42.
+    assert "\nESB_POLICY_EXPECTED=42\n" in INIT_SH
+    assert sum(1 for c in manifest.values() if c == "PT") == 25
 
 
 def test_definer_reads_g68_objects_but_quality_view_is_admin_only() -> None:
