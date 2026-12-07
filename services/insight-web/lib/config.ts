@@ -38,6 +38,11 @@ export interface InsightConfig {
    */
   g68Enabled: boolean;
   /**
+   * INSIGHT_G70_ENABLED (docs/04 §34, G70): aktif hanya string persis "true"; default false. `false` -> /anomalies dialihkan (rewrite)
+   * ke halaman "Segera" dan item menu disembunyikan. Production tetap false sampai view anomali + QA + security review lulus.
+   */
+  g70Enabled: boolean;
+  /**
    * INSIGHT_MATERIAL_ENABLED (docs/04 §35.5, G71): aktif hanya string persis "true"; default false. `false` -> /bahan dialihkan
    * (rewrite) ke halaman "belum aktif" dan item menu disembunyikan. Production tetap false sampai QA + security review lulus.
    */
@@ -120,6 +125,7 @@ export function parseConfig(env: Env): InsightConfig {
     ppEnabled: env.INSIGHT_PRODPLAN_ENABLED === 'true' && ppUrl !== null,
     ppUrl,
     g68Enabled: env.INSIGHT_G68_ENABLED === 'true',
+    g70Enabled: env.INSIGHT_G70_ENABLED === 'true',
     materialEnabled: env.INSIGHT_MATERIAL_ENABLED === 'true',
     ppAssertKeyFile: (env.PRODPLAN_ASSERT_KEY_FILE || '/run/secrets/prodplan_assert_key').trim(),
     smEnabled: env.INSIGHT_SM_ENABLED === 'true',

@@ -19,7 +19,7 @@ KEY = "cd" * 32
 def test_defaults_and_blocked_list() -> None:
     s = MigSettings.from_env({"APP_ENV": "dev"})
     assert (s.legacy_days, s.sales_line_months, s.segment_max_rows) == (400, 24, 500_000)
-    assert s.saldo_blocked == frozenset({"IMD", "CUP"}) and not s.production
+    assert s.saldo_blocked == frozenset({"IMD", "CUP", "OK"}) and not s.production
     custom = MigSettings.from_env({"APP_ENV": "dev", "EFN_MIG_SALDO_BLOCKED": " imd , cup,wtz "})
     assert custom.saldo_blocked == frozenset({"IMD", "CUP", "WTZ"})
 

@@ -412,3 +412,28 @@ belum dibuktikan pada data nyata. Production sungguhan: terkunci (SEC-OMS-04, `E
 (izin beban intraday), Q-OMS3 (retensi) dan DPO. Bila `fact_esb_oms_bill` sudah dibuat dengan kolom `table_name` (DDL
 sebelum SEC-OMS-01), `CREATE IF NOT EXISTS` tidak menghapusnya: hapus tabel kosong itu manual (admin) lalu jalankan
 ulang `clickhouse-init`.
+
+
+## G70 — Brand Oriental Kopi + anomali penjualan OMS
+**Tujuan.** Brand keenam `ok` (PT placeholder `OK`, jalur normal Core + OMS) dan bahan halaman Insight "Anomali
+Penjualan" untuk semua brand ber-OMS. Kontrak: docs/04 §34; **ADR-040 §6d / ADR-041 §3.8 (amandemen, Proposed)**.
+Risiko: **R-L01** (PDP: tidak ada data pribadi baru; payload tetap lewat `strip_oms`), **R-S17** (akun ESB admin; sama
+dengan G69).
+
+**Kode.** `config.py` (`ok`/`OK`, `ESB_OMS_RETAIL_CATEGORIES` + `parse_retail_categories`, validasi fail closed),
+`oms_transform.py` (kolom `esb_sales_date`, `other_tax_pct/_value/_on_vat`, `vat_pct`; `retail_category_rows`),
+`oms_runner.py` (kategori retail di siklus master; `run_oms_reparse`), `__main__.py` (`oms-reparse`). DDL
+`infra/clickhouse/init/29-g70-esb-oms-anomaly.sql` (ALTER idempoten + `dim_esb_oms_retail_category` + 6 view + pembantu
+`v_esb_oms_anom_bill`); wrapper/row policy kelas BR di `access/insight-access.sql` + `insight-esb-policy.sh`
+(`ESB_POLICY_EXPECTED=38`). Harness perilaku: `tests/clickhouse/g70_anomaly_harness.sh`.
+
+**`oms-reparse --brand B --from D --to D`.** Tanpa login/panggilan ESB. Per slice `oms_sales` ber-checkpoint: baca
+`raw_doc` (`oms_sales_head`, `<hari>|<cabang>`) → transform ulang → mart dengan `_version` baru → checkpoint `oms_sales`
+baru (terakhir). `has_member` diambil dari mart (kunci member sudah dibuang dari raw). Raw hilang → `raw_missing`
+dicetak untuk `oms-backfill --force`. Ikut kill switch `ESB_ENABLED`/`ESB_OMS_ENABLED`; `--to` < hari ini WIB. Jangan
+jalankan bersamaan dengan `oms-backfill` brand yang sama atau untuk hari koreksi loop (H-1/H-7). Brand lama (`pb`,
+`imd`) wajib di-reparse sebelum halaman anomali dinyalakan (kolom baru kosong = anomali tidak terdeteksi).
+
+**Belum / belum diverifikasi.** Lihat laporan `docs/agent-reports/efn-data-ai-engineer.md` §G70: pytest/ruff dan harness
+ClickHouse belum dijalankan oleh penulis; [B] semantik `paymentTotal` (kembalian tunai, T-5 → `payment_gap` severity
+info), arti `otherTax*`, pola `billNum` brand selain `ok`.

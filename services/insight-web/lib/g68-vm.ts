@@ -111,7 +111,7 @@ export function parseUsageClasses(raw: Raw): { uclass: UsageClass[]; adjusted: b
 // ---------- pemasok (/fill-rate) ----------
 
 export const MAX_SUPPLIERS = 10;
-const SUPPLIER_RE = /^(pb|wtz|bacha|imd|cup):(\d{1,10})$/;
+const SUPPLIER_RE = /^(pb|wtz|bacha|imd|cup|ok):(\d{1,10})$/;
 
 /** `supplier` = `<brand>:<branch_id>` (maks 10, unik); entri tak sah dibuang (adjusted). */
 export function parseSuppliers(raw: Raw): { supplier: string[]; adjusted: boolean } {

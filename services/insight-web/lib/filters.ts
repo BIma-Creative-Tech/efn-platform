@@ -7,7 +7,7 @@
  *   from, to   YYYY-MM-DD; from <= to <= H-1 (WIB); rentang <= 366 hari; default 30 hari s.d. H-1
  *   pt         kode PT dipisah koma, dipotong ke kode dalam sesi; kosong = semua kode ESB sesi. `SMD` (G51) hanya bila
  *              `opts.smd` (sesi exec); SMD tidak pernah masuk `Filters.pt` melainkan `sel`
- *   branch     "<brand>:<branch_id>" dipisah koma (maks 50); brand dalam {pb,wtz,bacha,imd,cup}; `sm:<warehouse_id>` = outlet SMD
+ *   branch     "<brand>:<branch_id>" dipisah koma (maks 50); brand dalam {pb,wtz,bacha,imd,cup,ok}; `sm:<warehouse_id>` = outlet SMD
  *   cat        parameter BERULANG (?cat=A&cat=B; nama kategori boleh memuat koma), maks 20, <= 64 karakter
  *   product    "<brand>:<product_code>" dipisah koma (maks 20); termasuk "<brand>:NAME:<alias>"
  */
@@ -63,10 +63,10 @@ export const SMD_CODE = 'SMD';
 
 export type RawParams = URLSearchParams | Record<string, string | string[] | undefined>;
 
-const BRANCH_RE = /^(pb|wtz|bacha|imd|cup):(\d{1,10})$/;
+const BRANCH_RE = /^(pb|wtz|bacha|imd|cup|ok):(\d{1,10})$/;
 /** Outlet SMD: `sm:<warehouse_id>` (id warehouse Odoo, bukan id cabang ESB; nilai tidak bisa bentrok dengan BRANCH_RE). */
 const SM_BRANCH_RE = /^sm:(\d{1,10})$/;
-const PRODUCT_RE = /^(pb|wtz|bacha|imd|cup):[A-Za-z0-9:_ .-]{1,64}$/;
+const PRODUCT_RE = /^(pb|wtz|bacha|imd|cup|ok):[A-Za-z0-9:_ .-]{1,64}$/;
 const BAD_CAT_RE = /[\u0000-\u001f\u007f\\]/;
 
 function all(raw: RawParams, key: string): string[] {

@@ -360,7 +360,7 @@ services:
   # traefik, promtail, cadvisor).
   docker-socket-proxy:
     <<: *common
-    image: tecnativa/docker-socket-proxy:0.3.0@sha256:9e4b9e7517a6b660f2cc903a19b257b1852d5b3344794e3ea334ff00ae677ac2
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
     profiles: ["core"]
     environment:
       BIND_CONFIG: "127.0.0.1:2375"
@@ -416,7 +416,7 @@ services:
   traefik:
     <<: *common
     # >= v3.6.1 wajib: Docker Engine 29 menolak API < 1.44 (Traefik v3.2 gagal "Error response from daemon", gel. 7)
-    image: traefik:v3.7.18@sha256:9c437ac4f09ce6f4980a8544902d3475fdf70a1a7c578729581d2535dfa7d635
+    image: traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17
     profiles: ["core"]
     depends_on:
       docker-socket-proxy-tls:
@@ -511,7 +511,7 @@ services:
   # Runbook: docs/runbooks/acme-dns-token.md. Volume acme-dns-data (kunci akun ACME) hanya di sini.
   acme-dns-init:
     <<: *common
-    image: goacme/lego:v5.6.0@sha256:6f1583fc026a455ea46a7a5858c576105bb69c2e2de69db391cab7f14750350c
+    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
     profiles: ["core"]
     restart: "no"
     user: "0:0"
@@ -533,7 +533,7 @@ services:
 
   acme-dns:
     <<: *common
-    image: goacme/lego:v5.6.0@sha256:6f1583fc026a455ea46a7a5858c576105bb69c2e2de69db391cab7f14750350c
+    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
     profiles: ["core"]
     depends_on:
       acme-dns-init:
@@ -579,7 +579,7 @@ services:
   # -> idle sehat.
   acme-publish:
     <<: *common
-    image: goacme/lego:v5.6.0@sha256:6f1583fc026a455ea46a7a5858c576105bb69c2e2de69db391cab7f14750350c
+    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
     profiles: ["core"]
     depends_on:
       acme-dns-init:
@@ -875,7 +875,7 @@ services:
   # tanpa capability (port 9000 > 1024). PEM gabungan crt+key hanya di tmpfs /tmp.
   s3-gateway:
     <<: *common
-    image: haproxy:3.4.7-alpine@sha256:b9fe316f718d5015c5cfebd8ca019591f3e44656f61d93cb8b59a1028961e530
+    image: haproxy:3.4.8-alpine@sha256:8aa6458a9d22a8364a2d2ee9ce93de0cc4a2789e3cf63f0b44adc972863724d7
     profiles: ["core"]
     depends_on:
       minio:
@@ -1131,7 +1131,7 @@ services:
   # port host. Non-root (uid image haproxy), read_only, tanpa capability; PEM crt+key hanya di tmpfs /tmp.
   odoo-rpc-gateway:
     <<: *common
-    image: haproxy:3.4.7-alpine@sha256:b9fe316f718d5015c5cfebd8ca019591f3e44656f61d93cb8b59a1028961e530
+    image: haproxy:3.4.8-alpine@sha256:8aa6458a9d22a8364a2d2ee9ce93de0cc4a2789e3cf63f0b44adc972863724d7
     profiles: ["core"]
     depends_on:
       odoo:
@@ -1411,6 +1411,9 @@ services:
       # BEHAVIOR_TRACKING_ENABLED / PROMO_CAMPAIGN_ENABLED / WA_UNOFFICIAL_ENABLED = OFF; deploy-validate menolak true
       # tanpa ref persetujuan (+ izin Superadmin EFN_ALLOW_FEATURE_ON). Runbook: docs/runbooks/supermarket-campaign-channels.md
       BEHAVIOR_TRACKING_ENABLED: ${BEHAVIOR_TRACKING_ENABLED:-false}
+      # V-01 (keputusan pemilik proyek 23 Nov 2026): log kunjungan anonim tanpa consent; efektif hanya bila
+      # BEHAVIOR_TRACKING_ENABLED=true (GET /v1/config features.visit_log). Default false.
+      BEHAVIOR_ANON_VISIT_ENABLED: ${BEHAVIOR_ANON_VISIT_ENABLED:-false}
       BEHAVIOR_SUBJECT_PEPPER_FILE: /run/secrets/behavior_subject_pepper
       BEHAVIOR_DEVICE_PEPPER_FILE: /run/secrets/behavior_device_pepper
       BEHAVIOR_RL_DEVICE_PER_MIN: ${BEHAVIOR_RL_DEVICE_PER_MIN:-120}
@@ -1850,6 +1853,8 @@ services:
       INSIGHT_FNB_PERSONA_ENABLED: ${INSIGHT_FNB_PERSONA_ENABLED:-false}
       # G68 (docs/04 §32): halaman /pnl, /waste, /fill-rate; hanya "true" persis, default false.
       INSIGHT_G68_ENABLED: ${INSIGHT_G68_ENABLED:-false}
+      # G70 (docs/04 §34): halaman /anomalies; hanya "true" persis, default false.
+      INSIGHT_G70_ENABLED: ${INSIGHT_G70_ENABLED:-false}
       # G71 (docs/04 §35): halaman /bahan (Bahan & produksi CK); hanya "true" persis, default false.
       INSIGHT_MATERIAL_ENABLED: ${INSIGHT_MATERIAL_ENABLED:-false}
       # Forecast F&B: kode gudang pusat (agregat outlet; samakan dengan FORECAST_DC_CODES) dikeluarkan dari total; dipisah koma, default kosong.
@@ -2175,7 +2180,7 @@ services:
   # Network `egress` hanya untuk `ollama pull` model. Tidak read_only: runner diekstrak ke direktori tmp besar.
   ollama:
     <<: *common
-    image: ollama/ollama:0.40.16@sha256:910d0d8107b538fb0894e63163eb195de0cc7aefcbc666dc62d3b18f71124592
+    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
     profiles: ["ai"]
     # Ollama yang bind ke loopback menolak (403) Host selain localhost/os.Hostname()/*.local|.internal (proteksi DNS
     # rebinding). Klien datang lewat sidecar ollama-tls dengan `Host: ollama:11434`; tanpa hostname eksplisit
@@ -2467,7 +2472,7 @@ services:
   # Sertifikat klien lain (mis. ocr-worker, blackbox) ditolak -> log tidak bisa dibaca/dipalsukan dari sana.
   loki:
     <<: *common
-    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     profiles: ["observability"]
     command: -config.file=/etc/loki/loki.yml
     # Gelombang 11: ruler Loki mengirim alert sink audit Odoo (SEC-43) ke Alertmanager lewat mTLS (sertifikat loki,
@@ -2619,7 +2624,7 @@ services:
   # Cluster gossip (9094) dimatikan: single instance, tidak ada listener plaintext.
   alertmanager:
     <<: *common
-    image: prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     profiles: ["ops"]
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
@@ -2653,7 +2658,7 @@ services:
   # sertifikat internal (ditulis scripts/backup.sh, restore-test.sh, deploy.sh ke ${NODE_EXPORTER_TEXTFILE_DIR}).
   node-exporter:
     <<: *common
-    image: prom/node-exporter:v1.12.1@sha256:1b4e4438faca4dd7e001dd445d161a4a2091b0fededa84093b3a8dfeae1f1be0
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     profiles: ["ops"]
     command:
       - --path.rootfs=/host
@@ -2781,7 +2786,7 @@ services:
   # 127.0.0.1:9122 (pola E1) dan sidecar redis-exporter-tls (:9121) hanya menerima mTLS CN prometheus.
   redis-exporter:
     <<: *common
-    image: oliver006/redis_exporter:v1.97.0-alpine@sha256:ae30be386ab25600a8b222538a868d1b156b7e411073f7d2d5208fe79cc98d81
+    image: oliver006/redis_exporter:v1.99.0-alpine@sha256:7c3fbd30b73ffa151654f092713ff7b39a98dcbf35266439c4e8f08ad93b005e
     profiles: ["ops"]
     entrypoint: ["/bin/sh", "-c", "export REDIS_PASSWORD=\"$$(cat /run/secrets/redis_password_exporter)\"; exec /redis_exporter"]
     environment:

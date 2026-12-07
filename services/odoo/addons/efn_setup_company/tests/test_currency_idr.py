@@ -24,6 +24,7 @@ class TestCurrencyIdr(TransactionCase):
             "company_wtz",
             "company_imd",  # G43
             "company_cup",  # G43
+            "company_ok",  # G70
             "company_farm",
         ):
             with self.subTest(company=xmlid):

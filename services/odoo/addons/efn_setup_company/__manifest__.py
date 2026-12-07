@@ -1,9 +1,10 @@
 {
     "name": "EFN Setup - Company & Pajak",
     "summary": (
-        "Konfigurasi data-only: 9 company (Holding EFN, PT Grand Lucky, PT Paris Baguette, Bacha Coffee Retail, "
-        "Bacha Coffee F&B, PT Wetzel's Pretzels, PT Im Donut, PT Curry Up, FARM), IDR, CoA l10n_id; PB1 configurable "
-        "(grup + default + fiscal position per kota/layanan) di PT F&B; pembulatan pajak per dokumen."
+        "Konfigurasi data-only: 10 company (Holding EFN, PT Grand Lucky, PT Paris Baguette, Bacha Coffee Retail, "
+        "Bacha Coffee F&B, PT Wetzel's Pretzels, PT Im Donut, PT Curry Up, PT Oriental Kopi, FARM), IDR, "
+        "CoA l10n_id; PB1 configurable (grup + default + fiscal position per kota/layanan) di PT F&B; "
+        "pembulatan pajak per dokumen."
     ),
     # G20 (keputusan pemilik proyek 18 Okt 2026): 18-1 PB1 Non-Dine-in 0 %, 18-6 round_globally eksplisit,
     # 18-27 nama tampilan company. 19.0.1.7.0 = W-32/E-43 (docs/04 §12.1, L-48): kode GL/PB/BCR/BCF, company_bcr &
@@ -15,7 +16,11 @@
     # pola WTZ (root, IDR, l10n_id, PB1 + SC + FP dine-in/non-dine-in, sufiks _imd/_cup); data PT placeholder (Q-ESB5).
     # DB lama: company & pajak dibuat saat upgrade, CoA/PB1 default lewat blok noupdate=0 bersyarat, label/pembulatan/
     # akses admin lewat migrations/19.0.1.9.0/post-migrate.py. Butuh efn_core >= 19.0.1.9.0 (Selection IMD/CUP).
-    "version": "19.0.1.9.0",
+    # 19.0.1.10.0 = G70 (keputusan pemilik proyek 4 Des 2026, K-G70-1): company_ok (OK, PT Oriental Kopi),
+    # pola IMD/CUP (root, IDR, l10n_id, PB1 + SC + FP dine-in/non-dine-in, sufiks _ok); barang kemasan/merchandise =
+    # PPN template tax_ST4 di produk (tanpa record pajak baru). DB lama: blok noupdate=0 bersyarat + migrations/
+    # 19.0.1.10.0/post-migrate.py. Butuh efn_core dengan Selection `OK` (efn-odoo-engineer, G70) di PR yang sama.
+    "version": "19.0.1.10.0",
     "category": "EFN/Setup",
     "author": "Era Food and Nourishment",
     "license": "LGPL-3",

@@ -117,6 +117,7 @@ INSERT INTO ${DB}.fact_esb_item_journal_line (brand, company_code, journal_date,
     ('pb', 'PB', ${D30}, 'IJ1', 1, 0, 7, 1, 'L', 3, 'Authorized', '', 1, 'WASTE', 501, 1, 'Roti', 'EA', -2, 50, -100, ${V1}),
     ('pb', 'PB', ${D30}, 'IJ1', 2, 0, 7, 1, 'L', 3, 'Authorized', '', 1, ' Waste ', 502, 1, 'Kue', 'EA', -1, 10, -10, ${V1}),
     ('pb', 'PB', ${D30}, 'IJ2', 3, 0, 7, 1, 'L', 6, 'Finished', '', 2, 'PRODUCTION SUPPLIES', 501, 1, 'Roti', 'EA', -1, 30, -30, ${V1}),
+    ('pb', 'PB', ${D30}, 'IJ4', 6, 0, 7, 1, 'L', 3, 'Authorized', '', 3, 'DISPOSAL EXPIRED / DAMAGE', 501, 1, 'Roti', 'EA', -1, 20, -20, ${V1}),
     ('pb', 'PB', ${D30}, 'IJ3', 4, 0, 7, 1, 'L', 1, 'Draft', '', 1, 'WASTE', 501, 1, 'Roti', 'EA', -5, 100, -500, ${V1}),
     ('wtz', 'WTZ', ${D30}, 'IJW', 5, 0, 9, 1, 'L', 3, 'Authorized', '', 1, 'WASTE', 9, 1, 'X', 'EA', -1, 1, -1, ${V1});
 INSERT INTO ${DB}.dim_esb_product_id (brand, company_code, product_id, product_code, source, _version) VALUES
@@ -224,12 +225,15 @@ expect "waste: status Draft tidak dihitung, ' Waste ' dinormalkan (100 + 10)" \
   "$(a "SELECT concat(toString(toFloat64(value_net)), '|', toString(toFloat64(value_out)), '|',
         toString(toFloat64(value_in)), '|', toString(docs), '|', toString(lines)) FROM ${U}
         WHERE brand = 'pb' AND usage_class = 'waste' AND purpose_name = 'WASTE'")" "110|110|0|1|2"
-# Q-ESB30 (keputusan user 25 Nov 2026): PRODUCTION SUPPLIES dihitung waste, tidak ada lagi di internal_use.
-expect "waste: PRODUCTION SUPPLIES -> waste (Q-ESB30)" \
+# Q-ESB30 (revisi user 7 Des 2026): PRODUCTION SUPPLIES = internal_use (terpakai); DISPOSAL EXPIRED / DAMAGE = waste.
+expect "internal_use: PRODUCTION SUPPLIES -> internal_use (Q-ESB30 revisi 7 Des)" \
   "$(a "SELECT concat(usage_class, '|', toString(toFloat64(value_net))) FROM ${U}
-        WHERE brand = 'pb' AND purpose_name = 'PRODUCTION SUPPLIES'")" "waste|30"
-expect "waste: internal_use tanpa PRODUCTION SUPPLIES" \
-  "$(a "SELECT count() FROM ${U} WHERE brand = 'pb' AND usage_class = 'internal_use'")" 0
+        WHERE brand = 'pb' AND purpose_name = 'PRODUCTION SUPPLIES'")" "internal_use|30"
+expect "waste: DISPOSAL EXPIRED / DAMAGE -> waste" \
+  "$(a "SELECT concat(usage_class, '|', toString(toFloat64(value_net))) FROM ${U}
+        WHERE brand = 'pb' AND purpose_name = 'DISPOSAL EXPIRED / DAMAGE'")" "waste|20"
+expect "waste: total kelas waste PB = WASTE 110 + DISPOSAL 20" \
+  "$(a "SELECT toString(toFloat64(sum(value_net))) FROM ${U} WHERE brand = 'pb' AND usage_class = 'waste'")" "130"
 expect "waste: kode produk via dim_esb_product_id / ID:<product_id>" \
   "$(a "SELECT arrayStringConcat(arraySort(groupArray(product_code)), ',')
         FROM ${DB}.v_esb_item_usage_product_monthly WHERE brand = 'pb' AND usage_class = 'waste'

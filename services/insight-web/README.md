@@ -25,6 +25,7 @@ Mati secara default: `INSIGHT_ENABLED` harus tepat `true`. Bila tidak, semua hal
 | `GET /api/export/<tabel>?<filter>` | CSV (BOM, escape formula C3). Tabel: `branch-rank flow-outliers flow-products top-menu menu-mix-branch pay-methods pay-branches dist-matrix dist-gap mov-category dq-freshness dq-alias dq-no-sales dq-non-ea dq-last-run`. Cakupan = sesi, data = pemuat yang sama dengan halaman. 401/503/500 tanpa badan. |
 | `/`, `/flow`, `/sales`, `/payments`, `/yoy`, `/distribution`, `/data-quality`, `/forecast`, `/glosarium` | halaman F&B/gabungan (Forecast: ESB belum ada, SMD sudah). Path mengikuti §26.8; `/glosarium` = daftar istilah. |
 | `/exec`, `/store`, `/dc`, `/category`, `/marketing` | halaman Supermarket per persona |
+| `/visitors` | Pengunjung lintas PT (V-01): SMD + PT F&B sesi |
 | `/belum-aktif`, `/sesi-berakhir`, `/keluar` | halaman informasi publik |
 
 ## Navigasi (review pemilik proyek 21 Nov 2026)
@@ -66,6 +67,18 @@ Tiga halaman F&B dari data ESB di grup sidebar Food & Beverage (item teratas), a
 - YoY: "n/a" + catatan bila `first_day` penjualan PT > awal rentang tahun lalu (`fexec_yoy_coverage`, `lib/fnb-vm.ts yoyStatus`); gagal memuat cakupan juga "n/a".
 - Halaman penolakan baru `/fnb-belum-aktif`; `smRouteDenial` kini juga menolak sesi tanpa kode SM (kepala toko F&B tidak boleh membuka `/store` supermarket).
 
+## Pengunjung lintas PT (V-01, keputusan pemilik proyek 23 Nov 2026)
+Halaman `/visitors` (grup Ringkasan, item "Pengunjung"): log kunjungan web & aplikasi Super-App, **termasuk pengunjung anonim tanpa consent**,
+untuk demo SMD dan PB. Isi: pengunjung (perangkat-hari) & tampilan halaman per hari per PT, halaman teratas, funnel lihat produk -> keranjang ->
+checkout -> beli, produk paling dilihat vs dibeli (konversi), pencarian teratas & tanpa hasil; filter periode, PT, kanal web/app.
+- **Hak akses = aturan sesi yang ada, tanpa flag baru** (`lib/visitor.ts visitorCodes`): kode ESB sesi bila sesi tidak dibatasi cabang (`brs` kosong;
+  tidak bergantung `INSIGHT_FNB_PERSONA_ENABLED`) + `SMD` bila `INSIGHT_SM_ENABLED` dan persona category/exec/marketing. Tanpa kode -> `/tidak-berwenang`.
+- **Cakupan ClickHouse**: view `efn_insight.v_vis_*` (kunci `company_code`) dengan row policy sendiri: `SQL_efn_vcodes` (kode pengunjung sesi) +
+  `SQL_efn_vsig = SHA256(KEY|visitor|vcodes)` (`lib/scope.ts scopeSettingsVisitor`). Filter `pt` di URL hanya mempersempit (`company_code IN {codes}`).
+- Katalog `lib/queries-visitor.ts` (7 query `vis_*`), serializer `lib/ch-params-visitor.ts`, eksekusi `chQueryVis` (`lib/clickhouse.ts`).
+- k-anonim: produk dan kata kunci hanya bila >= `K_ANON` (10) perangkat (literal di SQL; kata kunci juga sudah >= k di agregat ETL).
+- Demo: lihat `services/etl/README.md` bagian V-01 (flag BFF + `ETL_ENABLE_BEHAVIOR=true` + `clickhouse-init`).
+- Belum: query belum dijalankan ke ClickHouse 24.8; satuan "unik" = perangkat-hari (bukan unik per periode); ekspor CSV halaman ini belum.
 ## Laba Rugi Outlet, Waste & Pemakaian Internal, Fill Rate Outlet ke CK (G68, docs/04 §32; ADR-040 amandemen G68, ADR-041, Proposed)
 Tiga halaman di grup sidebar Food & Beverage (disisipkan sebelum Forecast), aktif hanya bila **`INSIGHT_G68_ENABLED=true`** (default `false`).
 Data = view `efn_insight.v_esb_*` yang dibangun paket W-A (§32.6/§32.7; kelas PT, row policy `efn_insight_scope`); SQL belum dijalankan terhadap ClickHouse.
@@ -85,6 +98,16 @@ Data = view `efn_insight.v_esb_*` yang dibangun paket W-A (§32.6/§32.7; kelas 
 - Glosarium: entri baru laba kotor, EBITDA, laba bersih, tidak teralokasi, waste, pemakaian internal, `fill-rate-line` ("Fill rate outlet (baris)"), % permintaan penuh, waktu kirim, permintaan matang.
   Entri `fill-rate` (SMD) tidak diubah definisinya; pola deteksinya kini mengecualikan "Fill rate outlet".
 - Belum dibangun: ekspor CSV untuk tiga halaman (kontrak: `/pnl` hanya exec; lainnya mengikuti C3). Halaman info publik baru `/g68-belum-aktif`.
+
+## Anomali Penjualan (G70, docs/04 §34; ADR-040/041 amandemen G70, Proposed)
+Halaman `/anomalies` ("Anomali Penjualan") di grup F&B (setelah item G68, sebelum Forecast), aktif hanya bila **`INSIGHT_G70_ENABLED=true`** (default `false`; mati -> rewrite ke `/g70-belum-aktif`).
+Sumber = view `efn_insight.v_esb_oms_anom_*` + `v_esb_oms_anomaly_daily` (kelas BR; dibangun efn-data-ai-engineer, kontrak `docs/agent-reports/g70-contract.md` A.5); SQL belum dijalankan terhadap ClickHouse.
+
+- Isi: kartu per jenis (`date_shift`, `retail_sc`, `summary_gap`, `payment_gap`, `bill_seq_gap`) dengan jumlah item + nilai, penjelasan satu kalimat dan tindak lanjut; tabel per cabang-hari; rincian per jenis
+  (param `kind`, bawaan = jenis peringatan pertama yang punya item); ekspor CSV per tabel (`anom-*` di `lib/table-defs.ts`). `bill_seq_gap` ditandai **Info**, bukan peringatan.
+- Gerbang: `lib/g70-access.ts` (proxy.ts lapis 1, `lib/g70-page.ts` lapis 2, row policy kelas BR lapis 3). Beda dari G68: **sesi ber-cabang (kepala toko) boleh**; `lib/g70-page.ts` memotong filter `branch` ke `brs` sesi
+  dan ekspor `anom-*` juga memotongnya. Sesi ber-cabang tidak punya FilterBar global, jadi halaman memuat formulir tanggal sendiri. Eksekutif / Finance (semua sesi ber-kode ESB) melihat semua cabang dalam cakupan PT.
+- Brand `ok` (Oriental Kopi): `lib/brands.ts` (warna baru `--c8`, penanda `emptyCircle`), `lib/claims.ts` (`ESB_CODES`, `ESB_BRANDS`, `BRS_ITEM_RE`, batas `codes` v2 7 -> 12 = `MAX_CODES_V2`; v1 6 -> 7 = `MAX_CODES_V1`, jumlah `ESB_CODES`), regex cabang di `lib/filters.ts`.
 
 ## Filter (URL, divalidasi server; tidak valid -> bawaan + pemberitahuan)
 **Perilaku (21 Nov 2026): filter langsung berlaku**, tanpa tombol Terapkan. Chip brand ("Semua" eksplisit) dan preset tanggal memakai `router.push` seketika;
@@ -110,6 +133,7 @@ Halaman Penjualan juga memakai `sort` (`net|qty|margin`) dan `rank` (`top|bottom
 | `INSIGHT_FNB_PERSONA_ENABLED` | `false`; aktif hanya string persis `true` (G52, §28.15.10). Production `false` sampai pemetaan cabang dimuat + QA/security G52 lulus |
 | `INSIGHT_ACCEPT_EIT2` | `true` (rollout G52); bila diset hanya `true` persis yang menerima `eit2`/`eis2`. Set `false` setelah Odoo 19.0.3.0.0 di semua env |
 | `INSIGHT_G68_ENABLED` | `false`; aktif hanya string persis `true` (G68, §32.8). Mati -> `/pnl`, `/waste`, `/fill-rate` rewrite ke `/g68-belum-aktif` dan item menu tersembunyi. Production `false` sampai QA + security review G68 lulus dan backfill PB selesai |
+| `INSIGHT_G70_ENABLED` | `false`; aktif hanya string persis `true` (G70, §34). Mati -> `/anomalies` rewrite ke `/g70-belum-aktif`, item menu tersembunyi, ekspor `anom-*` 403. Production `false` sampai view anomali + QA + security review lulus |
 | `INSIGHT_MATERIAL_ENABLED` | `false`; aktif hanya string persis `true` (G71, §35.5). Mati -> `/bahan` rewrite ke `/bahan-belum-aktif`, item menu tersembunyi, `/api/bahan/daily` 404. Production `false` sampai QA + security review G71 lulus |
 | `INSIGHT_PRODPLAN_ENABLED` | `false`; aktif hanya string persis `true` (G66, §30.3). Mati -> `/produksi*` rewrite ke `/pp-belum-aktif` |
 | `PRODPLAN_URL` | `http://127.0.0.1:7443` (sidecar `insight-web-pp-tls`); nilai lain -> modul nonaktif (fail closed) |

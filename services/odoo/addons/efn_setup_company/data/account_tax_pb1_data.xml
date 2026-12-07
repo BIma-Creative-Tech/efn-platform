@@ -150,6 +150,34 @@
         <field name="account_sale_tax_id" ref="tax_pb1_10_cup"/>
     </record>
 
+    <!-- G70 (K-G70-1): PT Oriental Kopi (OK) = PT F&B keenam -> pola PB1 yang sama, record sendiri (sufiks _ok). Tarif
+         PLACEHOLDER sama (Q-22, Q-OK1, R-L03). PB1 default = pajak penjualan default (menu makanan/minuman). Barang
+         kemasan & merchandise (kategori ESB MERCHANDISE/PACKAGING) TIDAK memakai pajak ini: produknya diberi PPN template
+         `account.<cid>_tax_ST4` (label "PPN 11%") lewat UI/impor produk; fiscal position F&B tidak memetakan PPN, jadi
+         barang retail tetap PPN tanpa SC di dine-in maupun non-dine-in. -->
+    <record id="tax_group_pb1_ok" model="account.tax.group">
+        <field name="name">PB1 (Pajak Restoran / PBJT)</field>
+        <field name="company_id" ref="company_ok"/>
+        <field name="sequence">20</field>
+    </record>
+
+    <record id="tax_pb1_10_ok" model="account.tax">
+        <field name="name">PB1 Default 10% (PLACEHOLDER)</field>
+        <field name="invoice_label">PB1</field>
+        <field name="type_tax_use">sale</field>
+        <field name="amount_type">percent</field>
+        <field name="amount">10.0</field>
+        <field name="sequence">10</field>
+        <field name="is_base_affected" eval="True"/>
+        <field name="company_id" ref="company_ok"/>
+        <field name="tax_group_id" ref="tax_group_pb1_ok"/>
+        <field name="description">&lt;p&gt;PB1 default PT Oriental Kopi (menu makanan/minuman). Tarif 10% PLACEHOLDER (Q-22, Q-OK1, R-L03). Barang kemasan/merchandise memakai PPN (tax_ST4), bukan pajak ini. Tarif kota lain: buat pajak baru dengan "Replaces" = pajak ini, lalu masukkan ke fiscal position kota.&lt;/p&gt;</field>
+    </record>
+
+    <record id="company_ok" model="res.company">
+        <field name="account_sale_tax_id" ref="tax_pb1_10_ok"/>
+    </record>
+
     <!-- G24 W-40 (docs/04 §16.4): pada UPGRADE DB lama, record res.company noupdate di atas dilewati (xmlid company_wtz
          sudah dibuat res_company_data.xml) sehingga pajak penjualan default WTZ tetap PPN template (tax_ST4). Blok ini
          (noupdate=0) memasang PB1 default HANYA bila nilainya masih PPN template -> pilihan admin tidak ditimpa. -->
@@ -161,5 +189,8 @@
                   eval="[obj().env['res.company'].search([('id', '=', ref('company_imd')), ('account_sale_tax_id', '=', ref('account.%d_tax_ST4' % ref('company_imd')))]).ids, {'account_sale_tax_id': ref('tax_pb1_10_imd')}]"/>
         <function model="res.company" name="write"
                   eval="[obj().env['res.company'].search([('id', '=', ref('company_cup')), ('account_sale_tax_id', '=', ref('account.%d_tax_ST4' % ref('company_cup')))]).ids, {'account_sale_tax_id': ref('tax_pb1_10_cup')}]"/>
+        <!-- G70: pengaman upgrade yang sama untuk OK (DB versi < 19.0.1.10.0). -->
+        <function model="res.company" name="write"
+                  eval="[obj().env['res.company'].search([('id', '=', ref('company_ok')), ('account_sale_tax_id', '=', ref('account.%d_tax_ST4' % ref('company_ok')))]).ids, {'account_sale_tax_id': ref('tax_pb1_10_ok')}]"/>
     </data>
 </odoo>

@@ -11,6 +11,7 @@ COMPANIES = (
     "company_wtz",
     "company_imd",  # G43
     "company_cup",  # G43
+    "company_ok",  # G70
     "company_farm",
 )
 
@@ -63,6 +64,7 @@ class TestTaxLabels(TransactionCase):
             ("company_wtz", "PB1", "PB1 (Pajak Restoran / PBJT)"),  # G24 §16.1
             ("company_imd", "PB1", "PB1 (Pajak Restoran / PBJT)"),  # G43
             ("company_cup", "PB1", "PB1 (Pajak Restoran / PBJT)"),  # G43
+            ("company_ok", "PB1", "PB1 (Pajak Restoran / PBJT)"),  # G70
         ):
             with self.subTest(company=company):
                 tax = self.env.ref(f"efn_setup_company.{company}").account_sale_tax_id

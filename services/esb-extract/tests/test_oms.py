@@ -60,6 +60,7 @@ from efn_esb.oms_runner import (
     pull_day,
 )
 from efn_esb.oms_transform import (
+    G70_ADDED_COLUMNS,
     OMS_TABLES,
     BomHeaderRow,
     BomLine,
@@ -831,8 +832,10 @@ def _table_body(name: str) -> str:
 
 def test_ddl_tables_match_transform_columns() -> None:
     created = set(re.findall(r"CREATE TABLE IF NOT EXISTS efn_dwh\.(\w+)", DDL26))
-    assert created == set(OMS_TABLES)
-    for table, columns in OMS_TABLES.items():
+    # G70: dim_esb_oms_retail_category dibuat di 29-g70 (diuji test_g70.py); kolom G70 = ALTER ADD di 29-g70.
+    assert created == set(OMS_TABLES) - {"dim_esb_oms_retail_category"}
+    for table in created:
+        columns = tuple(c for c in OMS_TABLES[table] if c not in G70_ADDED_COLUMNS.get(table, ()))
         body = _table_body(table)
         head = body.split("ENGINE", 1)[0]
         assert re.findall(r"^\s{4}(\w+)\s", head, re.MULTILINE) == [*columns, "_loaded_at"], table
@@ -885,12 +888,15 @@ def test_insight_wrappers_and_row_policy_classes() -> None:
         assert policy[name] == ("PT" if name == "v_esb_oms_recon_daily" else "BR"), name
         if policy[name] == "BR":
             assert {"brand", "branch_id", "company_code"} <= set(cols)
-    assert "\nESB_POLICY_EXPECTED=36\n" in INIT_SH  # 25 setelah G68 (#167) + 7 view G69 OMS + 4 view G71
+    assert "\nESB_POLICY_EXPECTED=42\n" in INIT_SH  # 25 setelah G68 (#167) + 7 view G69 OMS + 6 view G70 + 4 view G71
     # Pembantu tidak di-wrap; raw_doc tidak pernah di-grant.
     for helper in ("v_esb_oms_line", "v_esb_oms_menu_fin", "v_esb_oms_fin_line"):
         assert f"efn_insight.{helper} " not in ACCESS
     assert "efn_esb.raw_doc" not in re.sub(r"--[^\n]*", "", ACCESS)
-    assert "fact_esb_oms_bill_payment" not in ACCESS
+    # Tabel pembayaran OMS: hanya definer (penutupan rujukan view cadangan pembayaran init/27), tidak pernah dibungkus.
+    pay_grants = re.findall(r"GRANT SELECT ON efn_dwh\.fact_esb_oms_bill_payment TO (\w+);", ACCESS)
+    assert pay_grants == ["efn_insight_definer"]
+    assert "FROM efn_dwh.fact_esb_oms_bill_payment" not in ACCESS
 
 
 # ---------------------------------------------------------------- perbaikan data nyata 25 Nov 2026

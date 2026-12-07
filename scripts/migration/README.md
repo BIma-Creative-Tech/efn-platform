@@ -37,7 +37,7 @@ sebagai kategori **tingkat atas** — Odoo 19 tidak memasang kategori "All"; (4)
 ## Env / secret (`esb-migrate`)
 `CH_HOST`=`clickhouse`, `CH_PORT`=`8443`, `CH_USER`=`efn_mig`, `CH_PASSWORD_FILE`=`/run/secrets/clickhouse_password_mig`,
 `CH_SECURE`=`true`, `CH_CA_FILE`=`/run/secrets/efn_ca_crt`, `MIG_BUNDLE_KEY_FILE`=`/run/secrets/migration_bundle_key`,
-`MIG_WORKDIR`=`/work` (tmpfs ≥ 768 MB), `MIG_OUT_DIR`=`/out`, `APP_ENV`, `EFN_MIG_SALDO_BLOCKED`=`IMD,CUP`,
+`MIG_WORKDIR`=`/work` (tmpfs ≥ 768 MB), `MIG_OUT_DIR`=`/out`, `APP_ENV`, `EFN_MIG_SALDO_BLOCKED`=`IMD,CUP,OK`,
 `EFN_MIG_LEGACY_DAYS`=`400` (1..730), `EFN_MIG_SALES_LINE_MONTHS`=`24` (0..24), `EFN_MIG_SEGMENT_MAX_ROWS`=`500000`
 (1000..5000000), `EFN_MIG_MAX_BUNDLE_BYTES`=`1073741824` (SEC-200; juga berlaku di importer Odoo),
 `EFN_ALLOW_PLAINTEXT`=`false`, `EFN_GIT_SHA` (opsional, masuk manifest). Production (APP_ENV kosong =

@@ -20,7 +20,7 @@ from typing import Any
 from efn_mig.category_roles import SEP, CategoryRole, CategoryRoleError, load_roles, path_chain, role_for
 from efn_mig.xmlid import xmlid
 
-COMPANY_CODES = frozenset({"EFN", "GL", "PB", "BCR", "BCF", "WTZ", "FARM", "IMD", "CUP"})
+COMPANY_CODES = frozenset({"EFN", "GL", "PB", "BCR", "BCF", "WTZ", "FARM", "IMD", "CUP", "OK"})
 BRANCH_TYPES = frozenset({"store", "ck", "warehouse", "location", "skip"})
 WAREHOUSE_TYPES = frozenset({"store", "ck", "warehouse"})
 ROW_TYPES = frozenset({"ALACARTE", "PACKAGE_HEADER", "PACKAGE_COMPONENT"})

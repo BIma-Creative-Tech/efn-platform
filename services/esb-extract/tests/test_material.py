@@ -852,7 +852,7 @@ def test_insight_wrappers_definer_grants_and_pt_policy() -> None:
     block = POLICY_SH.split('ESB_POLICY_VIEWS="\n', 1)[1].split('\n"\n', 1)[0]
     policy = dict(line.split() for line in block.splitlines() if line.strip())
     assert all(policy[table.replace("mart_esb_", "v_esb_")] == "PT" for table in MART_TABLES)
-    assert "\nESB_POLICY_EXPECTED=36\n" in INIT_SH  # 32 + 4 view G71 (§35.4)
+    assert "\nESB_POLICY_EXPECTED=42\n" in INIT_SH  # 38 + 4 view G71 (§35.4)
 
 
 def test_material_objects_not_granted_to_other_roles() -> None:

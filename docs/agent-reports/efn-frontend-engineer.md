@@ -1,5 +1,45 @@
 # Laporan efn-frontend-engineer
 
+## G70 — insight-web `/anomalies` + brand `ok` (4 Des 2026; kontrak `docs/agent-reports/g70-contract.md` bagian B-insight-web dan C)
+
+**STATUS VERIFIKASI: BELUM DIJALANKAN.** Sesi agent ini tidak punya tool shell (hanya baca/tulis/cari file), jadi `npm ci`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` TIDAK dijalankan. Semua kode ditinjau manual terhadap tipe dan test yang ada; efn-lead wajib menjalankan perintah verifikasi di container sebelum commit.
+
+Halaman dan gerbang
+- `/anomalies` ("Anomali Penjualan"): `app/(app)/anomalies/page.tsx`. Kartu per jenis (items + nilai, penjelasan, tindak lanjut, tautan rincian), tabel per cabang-hari, rincian per jenis (param `kind`), ekspor CSV per tabel. `bill_seq_gap` = pil "Info" (bukan peringatan) dan tidak dipilih otomatis sebagai rincian bawaan.
+- Flag `INSIGHT_G70_ENABLED` (`lib/config.ts` `g70Enabled`, string persis "true"). Mati -> proxy rewrite ke `/g70-belum-aktif` (`app/g70-belum-aktif/page.tsx`, publik), menu tersembunyi, ekspor `anom-*` 403.
+- Gerbang `lib/g70-access.ts` (proxy lapis 1), `lib/g70-page.ts` (lapis 2: potong filter `branch` ke `brs` sesi), row policy BR (lapis 3). Beda dari G68: sesi ber-cabang (kepala toko) boleh. Sesi ber-cabang tidak punya FilterBar global (layout minimal), jadi halaman memuat formulir tanggal sendiri.
+- Nav: `navGroups(..., g68Enabled, g70Enabled)`; item disisipkan setelah item G68 dan sebelum Forecast; sesi ber-cabang mendapat "Toko" + "Anomali Penjualan".
+- Query katalog (`lib/queries.ts`): `anom_summary`, `anom_branch_day`, `anom_date_shift`, `anom_retail_sc`, `anom_summary_gap`, `anom_payment_gap`, `anom_bill_seq_gap`. Hanya membaca `efn_insight.v_esb_oms_anom*`; parameter `from,to,pt,branch`.
+- Ekspor: enam tabel `anom-*` di `lib/table-defs.ts` + `lib/loaders.ts`; `app/api/export/[name]/route.ts` mengizinkan sesi ber-cabang hanya untuk `anom-*`, mensyaratkan flag + eis3, dan memotong filter cabang ke `brs`.
+- Logika murni + teks Indonesia: `lib/anomaly-vm.ts`.
+
+Brand `ok` / claims
+- `lib/claims.ts`: `ESB_CODES` + `OK`, `ESB_BRANDS` + `ok`, `BRS_ITEM_RE` + `ok`; v2 codes batas 7 -> 12 (`MAX_CODES_V2`); v1 dipatok eksplisit 6 (`MAX_CODES_V1`, sebelumnya `ESB_CODES.length` yang kini jadi 7).
+- Regex cabang/produk/pemasok juga menerima `ok`: `lib/filters.ts`, `lib/fnb-store.ts`, `lib/g68-vm.ts`.
+- `lib/brands.ts`: "Oriental Kopi", warna baru `c8` (`app/globals.css`: light `#7a4fb0`, dark `#b79cf0`; kontras terhitung manual ~5,9:1 dan ~6,2:1 terhadap permukaan, test `config-contrast` diperluas ke c8), penanda baru `emptyCircle` (`lib/brands.ts`, `chart-legend.ts`, `echart-option.ts`; `readTheme` membaca c1..c8). Nama PT placeholder: label UI "Oriental Kopi" tanpa nama PT.
+
+Test baru/diubah: `tests/g70-routing.test.ts`, `tests/g70-logic.test.ts`, `tests/export-route.test.ts` (blok G70), `tests/eit2-token.test.ts` (OK, batas 12, v1 tetap 6), `tests/eit3-token.test.ts` (brs `ok`), `tests/config-contrast.test.ts` (c8). Data sintetis saja.
+
+### Temuan untuk efn-lead
+1. Kolom view detail BELUM terverifikasi terhadap DDL (`29-g70-esb-oms-anomaly.sql` belum ada saat saya menulis). Kontrak A.5 hanya merinci kolom `date_shift` dan `retail_sc`. Asumsi saya, harus dicocokkan atau dikabari agar query diubah:
+   - `v_esb_oms_anomaly_daily`: brand, company_code, branch_id, branch_name, day, kind, severity, items, amount (sesuai kontrak).
+   - `v_esb_oms_anom_retail_sc`: kolom `esb_sales_date` (saya memfilter rentang dengan ini agar sama dengan `day` ringkasan), `sc_estimated`, `line_no`, dan semua kolom yang disebut kontrak. Bila view tidak memuat `esb_sales_date`, ganti ke `business_date`.
+   - `v_esb_oms_anom_summary_gap`: `sales_date`, `bills_oms`, `bills_summary`, `grand_total_oms`, `grand_total_summary` (nama diambil dari `v_esb_oms_recon_daily`, 26-g69).
+   - `v_esb_oms_anom_payment_gap`: `sales_date`, `parent_sales_num`, `bills_n`, `grand_total`, `payment_total` (TEBAKAN; kontrak tidak menyebut kolom).
+   - `bill_seq_gap` rincian saya baca dari `v_esb_oms_anomaly_daily` (kind = 'bill_seq_gap', `items` = jumlah nomor hilang) agar tidak bergantung pada kolom view detail yang belum ada.
+   Satu query yang salah nama kolom hanya membuat satu kartu galat (bukan halaman putih).
+2. Kontrak minta v1 `> 6` "tidak berubah", tetapi kode memakai `ESB_CODES.length` (jadi 7 setelah OK). Saya patok `MAX_CODES_V1 = 6`. Pastikan sisi Odoo `insight_token.py` v1 juga tetap 6 (parity).
+3. Penanda seri: c8 memakai simbol baru `emptyCircle` (lingkaran kosong) agar tidak bergantung pada warna saja; bila efn-uiux-designer ingin warna/bentuk lain, ubah `--c8` dan `MARKERS`.
+4. Konfigurasi di luar wewenang saya yang perlu `INSIGHT_G70_ENABLED`: `infra/compose/docker-compose.yml` (~1852), `scripts/deploy.sh` (~418), `scripts/lib/deploy-validate.sh` (baris 26, 80, 410) mengikuti pola `INSIGHT_G68_ENABLED`. Belum ditambahkan.
+5. Batas token: payload eit2/eit3 maksimum 3000 karakter base64url (`SSO_TOKEN_RE_V2/V3`); menaikkan `codes` ke 12 menambah paling banyak ~6 kode x ~7 karakter JSON, jadi masih jauh di bawah batas; ukuran cookie tetap perlu dipastikan efn-architect (instruksi kontrak).
+6. Kartu rincian `retail_sc` menyebut "Lebih tagih" = kolom `over_total` (SC + pajak atas SC, kontrak A.5); wording tindak lanjut (koreksi ke outlet) adalah usulan saya, mohon ditinjau Finance.
+7. Kepala toko yang `fnbEnabled=false`: navGroups mengembalikan menu kosong (perilaku lama), jadi item Anomali tidak tampil walau URL langsung berfungsi (proxy tidak mensyaratkan flag F&B untuk /anomalies).
+
+### Perintah verifikasi yang harus dijalankan (belum dijalankan)
+`cd services/insight-web && MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/app -w /app node:22-alpine sh -c "npm ci || npm install; npm test && npm run lint && npm run typecheck && npm run build"`
+
+Risiko kompilasi yang paling mungkin bila gagal: tipe `Record<EsbCode,...>` di tempat lain (sudah dicari: hanya `lib/brands.ts`), tes yang menghitung jumlah tabel/seri/kode secara literal, dan aturan lint `no-unused-vars`.
+
 ## Update 25 Nov 2026 — insight-web `/margin-bahan` (G67, docs/04 §31)
 
 - Halaman `services/insight-web/app/(app)/margin-bahan/page.tsx`; logika murni `lib/margin-bahan.ts`; tiga query katalog `mb_group_monthly`, `mb_price_monthly`, `mb_menu_monthly` di `lib/queries.ts` (hanya parameter `pt`, view wrapper `efn_insight.v_esb_*_monthly`).
@@ -741,6 +781,21 @@ Worktree `E:\Projects\efn-platform-nav`, branch `feat/insight-nav-dual-menu`. Li
 
 **Belum diverifikasi:** (1) tsc/eslint/vitest TIDAK dijalankan (sesi subagent tanpa akses shell/Docker); lead wajib menjalankannya. (2) SQL belum dijalankan terhadap ClickHouse; view `v_esb_forecast_daily` belum ada saat kode ditulis (nama kolom diasumsikan dari spesifikasi lead). (3) Typing `splitDc(Raw[])` dan `runEsb<Raw>` perlu typecheck. (4) Render halaman belum dilihat di browser. (5) `docs/design/insight-web-queries.md` tidak diubah: dokumen itu hanya mencakup kanonik G42, query F&B G52 juga tidak ada di sana; katalog sebenarnya `lib/queries.ts`. (6) Evaluasi aktual vs forecast (WAPE) F&B belum ada.
 
+## V-01 23 Nov 2026 — log kunjungan anonim di superapp-web (semua tenant)
+
+Kontrak: scratchpad `V01_CONTRACT.md` (keputusan pemilik proyek 23 Nov 2026). Hanya `services/superapp-web`.
+
+**Diubah:** `lib/tracking.ts` (enum `PAGES`, `pageForPath`, tipe `page_view`, `MEMBER_ONLY_EVENT_TYPES`, `Features.visitLog` dari `features.visit_log`, `VISIT_LOG_TEXT`); `lib/tracking-client.ts` (`setVisitLog`, `ensureDeviceId`, `trackEvent` anonim, `?link=1` hanya bila consent aktif, flush anonim, decline/grant tidak menyentuh ID anonim); `components/engage/BehaviorTrackers.tsx` (`PageViewTracker` baru; `SearchTracker` menunggu `ready`); `components/engage/EngageProvider.tsx` (set flag sebelum render, flush bila `visitLog`); `TrackingBanner.tsx`, `TrackingSettings.tsx`; `app/layout.tsx` (pasang `PageViewTracker brandCode`); `app/api/events/route.ts` & `app/api/config/route.ts` (hanya komentar; logika lewat `sanitizeEvents`/`parseFeatures`); `app/privasi/page.tsx` (seksi kunjungan anonim + retensi), `app/privasi/pelacakan/page.tsx`; `tests/g50-tracking.test.ts`; `README.md`. `tests/consent.test.ts` TIDAK diubah (menguji `lib/consent.ts` location/marketing, tidak tersentuh).
+
+**Pemetaan route -> `page`:** `/` home; `/belanja` category (search bila ada `?q=`); `/belanja/[id]` product; `/keranjang` cart; `/checkout*` checkout (cadangan, belum ada route); `/promo*` promo; `/pesanan*` order; `/akun*`, `/masuk`, `/keluar`, `/inbox`, `/wishlist` account; `/meja*`, `/reservasi*` store; lainnya (`/privasi*`, `/pantau-harga*`) other. Checkout saat ini di dalam `/keranjang` (event `checkout_start` mengisi funnel).
+
+**Perbaikan SEC-V01-01 (Medium) + catatan QA (23 Nov 2026):** ID anonim dipisah ke kunci `efn_vid` (cookie + localStorage, atribut sama dengan `efn_did`); `ensureDeviceId` diganti `readVisitorId`/`ensureVisitorId`. Pengirim memilih ID saat kirim (`currentSendId`): `isTrackingActive()` -> `efn_did`, selain itu `efn_vid` bila visit_log. Mode anonim tidak pernah memakai `efn_did` (termasuk versi teks naik / `efn_tc` hilang); `efn_vid` tidak pernah dijadikan `efn_did` (grant membuat ID baru). Klien membaca `mode` respons 202 (`parseMode`, `anonymousModeLeaked`): kirim anonim tetapi server `consented` -> `efn_vid` diganti UUID baru. Pemilihan kanal page_view dipindah ke fungsi murni `pickEventChannel(requested, brandChannels)` di `lib/tracking.ts` (menggantikan butir (c) di bawah: `?channel=` valid <= 8 karakter, selain itu hanya brand dengan tepat satu kanal via `channelsOfBrandCode`). Tes baru `tests/v01-visitor-id.test.ts` (stub `document`/`window`/`fetch` di Node): efn_vid vs efn_did, versi lama, efn_tc hilang, leak mode, grant/decline, pickEventChannel, parseMode. Belum dijalankan (tanpa shell); stub DOM-nya perlu dicek saat vitest pertama kali jalan. Catatan: respons `mode` kini DIBACA klien (menggantikan "diabaikan" di asumsi kontrak).
+
+**Keputusan desain:** (a) `TRACKING_TEXT` (versi `tracking@2026-11-20` + body) TIDAK diubah agar sha256 teks consent BFF tetap cocok; catatan anonim ada di `VISIT_LOG_TEXT` terpisah, tampil bila `features.visitLog`. (b) Saat setuju, ID consent selalu BARU kecuali sebelumnya memang consent; menolak tanpa consent sebelumnya tidak memanggil server dan ID anonim dipertahankan. (c) `channel_code` page_view = `?channel=` valid, selain itu `brand.brandCode`; holding `efn` tanpa `?channel=` TIDAK mengirim page_view. (d) `page_view` hanya dikirim bila `visit_log` true (tidak untuk consent-only).
+
+**Asumsi kontrak BFF:** `POST /v1/events` menerima `page_view` + field `page`, respons 202 (field `mode` diabaikan klien), `channel_code` = kode kanal/brand (`SMD`, `PB`, ...) diterima; `GET /v1/config` -> `features.visit_log: boolean`; 403 `tracking_consent_required` bila server `visit_log` mati.
+
+**Belum diverifikasi:** tsc/eslint/vitest TIDAK dijalankan (tanpa shell); lead wajib menjalankan. Perilaku browser/cookie/sendBeacon belum diuji. Apakah `brandCode` (mis. `SMD`) sama dengan `channel_code` kanal sebenarnya di BFF belum dipastikan (bila BFF memvalidasi channel_code terhadap kanal, page_view non-katalog bisa ditolak `rejected`). Teks banner/privasi = DRAFT menunggu DPO/Legal. Tidak ada uji unit untuk komponen React (runner Vitest hanya modul murni); `trackEvent` anonim/`ensureDeviceId` (butuh DOM) tidak ter-cover unit test.
 ## G66 — Modul "Production Order" di insight-web (`/produksi`, 24 Nov 2026)
 
 Acuan: docs/04 §30 (§30.5, §30.7, §30.8, §30.12), ADR-051 (Proposed), amandemen ADR-041 §3.7. Kode ditulis TANPA dijalankan (tanpa shell): Vitest, lint, typecheck, build wajib dijalankan lead di `node:22`.

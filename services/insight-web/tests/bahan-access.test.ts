@@ -102,7 +102,7 @@ describe('Rupiah hanya untuk exec (L-288)', () => {
 
 describe('menu "Bahan & produksi CK"', () => {
   const hrefs = (x: Parameters<typeof navGroups>[0], material: boolean) =>
-    navGroups(x, false, false, false, false, material).flatMap((gr) => gr.items.map((i) => i.href));
+    navGroups(x, false, false, false, false, false, material).flatMap((gr) => gr.items.map((i) => i.href));
 
   it('bahanNavItems konsisten dengan bahanRouteDenial', () => {
     expect(bahanNavItems(s3(['exec', 'user']), ON)).toEqual([BAHAN_NAV]);

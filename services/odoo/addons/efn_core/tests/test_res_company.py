@@ -21,7 +21,7 @@ class TestEfnResCompany(TransactionCase):
             Company.create({"name": "EFN Farm Uji B", "efn_brand_code": "FARM"})
 
     def test_business_type_derived_from_brand_code(self):
-        # G20 (docs/04 §12.1) + G24 (§16.1) + G43 + G44: GL,BCR,SMD -> retail; PB,BCF,WTZ,IMD,CUP -> fnb;
+        # G20 (docs/04 §12.1) + G24 (§16.1) + G43 + G44 + G70: GL,BCR,SMD -> retail; PB,BCF,WTZ,IMD,CUP,OK -> fnb;
         # EFN -> holding; FARM -> farm.
         Company = self.env["res.company"]
         expected = {
@@ -33,6 +33,7 @@ class TestEfnResCompany(TransactionCase):
             "WTZ": "fnb",
             "IMD": "fnb",
             "CUP": "fnb",
+            "OK": "fnb",
             "SMD": "retail",
             "FARM": "farm",
         }
@@ -47,21 +48,21 @@ class TestEfnResCompany(TransactionCase):
         self.assertFalse(company.efn_business_type)
 
     def test_selection_matches_contract_codes(self):
-        """W-32/E-43 + G24 + G43 + G44: Selection = 10 kode (§12.1/§16.1 + IMD/CUP + SMD).
+        """W-32/E-43 + G24 + G43 + G44 + G70: Selection = 11 kode (§12.1/§16.1 + IMD/CUP + OK + SMD).
 
         Kode lama RTL/FNB tidak lagi diterima.
         """
         field = self.env["res.company"]._fields["efn_brand_code"]
         codes = [value for value, _label in field.selection]
-        self.assertEqual(codes, ["EFN", "GL", "PB", "BCR", "BCF", "WTZ", "IMD", "CUP", "SMD", "FARM"])
+        self.assertEqual(codes, ["EFN", "GL", "PB", "BCR", "BCF", "WTZ", "IMD", "CUP", "OK", "SMD", "FARM"])
         self.assertEqual(len(codes), len(set(codes)))
         # Setiap kode punya jenis usaha (compute tidak boleh jatuh ke False untuk kode yang sah).
         self.assertEqual(set(codes), set(EFN_BRAND_BUSINESS_TYPE))
 
     def test_g43_codes_unique(self):
-        """G43: IMD/CUP tunduk pada UNIQUE(efn_brand_code) seperti kode lain."""
+        """G43 + G70: IMD/CUP/OK tunduk pada UNIQUE(efn_brand_code) seperti kode lain."""
         Company = self.env["res.company"]
-        for code in ("IMD", "CUP"):
+        for code in ("IMD", "CUP", "OK"):
             with self.subTest(code=code):
                 Company.with_context(active_test=False).search([("efn_brand_code", "=", code)]).write(
                     {"efn_brand_code": False}

@@ -55,7 +55,7 @@ services:
       ESB_ENABLED: ${ESB_ENABLED:-false}
       # URL tetap (bukan dari .env): satu-satunya host egress yang diizinkan (dicek scripts/check-encryption.sh).
       ESB_BASE_URL: https://services.esb.co.id/core
-      # Brand aktif (pb,wtz,bacha,imd,cup). Default pb saja: brand lain menyala setelah secret-nya diisi (runbook §2).
+      # Brand aktif (pb,wtz,bacha,imd,cup,ok; ok = Oriental Kopi G70). Default pb saja: brand lain menyala setelah secret-nya diisi (runbook §2).
       ESB_BRANDS: ${ESB_BRANDS:-pb}
       # Username API ESB per brand (SEC-180): bukan secret, tetapi TIDAK boleh di repo publik. Akun yang dipakai saat ini
       # berhak ADMIN di ESB; user teknis read-only = permintaan Q-ESB1 (belum tersedia). Nilai dari .env lokal/config
@@ -65,11 +65,13 @@ services:
       ESB_USER_BACHA: ${ESB_USER_BACHA:-}
       ESB_USER_IMD: ${ESB_USER_IMD:-}
       ESB_USER_CUP: ${ESB_USER_CUP:-}
+      ESB_USER_OK: ${ESB_USER_OK:-}
       ESB_PASSWORD_PB_FILE: /run/secrets/esb_core_password_pb
       ESB_PASSWORD_WTZ_FILE: /run/secrets/esb_core_password_wtz
       ESB_PASSWORD_BACHA_FILE: /run/secrets/esb_core_password_bacha
       ESB_PASSWORD_IMD_FILE: /run/secrets/esb_core_password_imd
       ESB_PASSWORD_CUP_FILE: /run/secrets/esb_core_password_cup
+      ESB_PASSWORD_OK_FILE: /run/secrets/esb_core_password_ok
       # Etika beban ke API produksi ESB (per brand): token bucket, paralel, batas panggilan per run.
       ESB_RATE_PER_SEC: ${ESB_RATE_PER_SEC:-2.0}
       ESB_WORKERS: ${ESB_WORKERS:-4}
@@ -135,6 +137,8 @@ services:
       ESB_OMS_BACKFILL_MAX_CALLS: ${ESB_OMS_BACKFILL_MAX_CALLS:-60000}
       # Batas keras halaman sales-head per slice (cabang × hari); slice yang menyentuhnya = partial, tanpa checkpoint.
       ESB_OMS_MAX_PAGES: ${ESB_OMS_MAX_PAGES:-500}
+      # G70 (docs/04 §34.2): kategori menu retail per brand (barang PPN tanpa SC) untuk anomali retail_sc.
+      ESB_OMS_RETAIL_CATEGORIES: ${ESB_OMS_RETAIL_CATEGORIES:-ok:MERCHANDISE|PACKAGING}
       # SEC-OMS-04: OMS aktif di APP_ENV production hanya bila true. HANYA di override lokal efn-prod pra-go-live
       # (keputusan pemilik proyek 25 Nov 2026); default false, check-encryption menolak nilai lain di render repo.
       ESB_OMS_ALLOW_PRODUCTION: ${ESB_OMS_ALLOW_PRODUCTION:-false}
@@ -152,6 +156,7 @@ services:
       - esb_core_password_bacha
       - esb_core_password_imd
       - esb_core_password_cup
+      - esb_core_password_ok
       - clickhouse_password_esb
       - efn_ca_crt
     networks: [esb, egress-esb]
@@ -217,7 +222,7 @@ services:
       MIG_OUT_DIR: /out
       TMPDIR: /work
       # Parameter docs/04 §27.2 (rentang ditegakkan efn_mig/settings.py; di luar rentang -> exit 2).
-      EFN_MIG_SALDO_BLOCKED: ${EFN_MIG_SALDO_BLOCKED:-IMD,CUP}
+      EFN_MIG_SALDO_BLOCKED: ${EFN_MIG_SALDO_BLOCKED:-IMD,CUP,OK}
       EFN_MIG_LEGACY_DAYS: ${EFN_MIG_LEGACY_DAYS:-400}
       EFN_MIG_SALES_LINE_MONTHS: ${EFN_MIG_SALES_LINE_MONTHS:-24}
       EFN_MIG_SEGMENT_MAX_ROWS: ${EFN_MIG_SEGMENT_MAX_ROWS:-500000}
@@ -285,3 +290,4 @@ secrets:
   esb_core_password_bacha: { file: ../../secrets/esb_core_password_bacha.txt }
   esb_core_password_imd: { file: ../../secrets/esb_core_password_imd.txt }
   esb_core_password_cup: { file: ../../secrets/esb_core_password_cup.txt }
+  esb_core_password_ok: { file: ../../secrets/esb_core_password_ok.txt }

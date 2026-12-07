@@ -5,7 +5,7 @@
 import { addDays, eachDay, isIsoDate } from './dates';
 
 /** `<esb_brand>:<branch_id>` (format filter `branch` §26.9 = klaim `brs`). */
-export const STORE_BRANCH_RE = /^(pb|wtz|bacha|imd|cup):[1-9][0-9]{0,9}$/;
+export const STORE_BRANCH_RE = /^(pb|wtz|bacha|imd|cup|ok):[1-9][0-9]{0,9}$/;
 export const MAX_STORE_BRANCH = 50;
 /** Hari acuan tidak boleh lebih dari 366 hari ke belakang (sama dengan batas rentang filter global). */
 export const MAX_DAY_BACK = 366;

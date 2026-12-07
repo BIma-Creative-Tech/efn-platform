@@ -1237,6 +1237,41 @@ Verifikasi hanya dengan membaca kode (tanpa runtime). Dikecualikan atas perminta
 
 ---
 
+## V-01 23 Nov 2026 — QA konsistensi log kunjungan anonim (BFF, PG, ETL, ClickHouse, web, Insight, mobile)
+
+Metode: baca kode saja (tanpa runtime; test tidak dijalankan ulang, hasil hijau diambil dari laporan pemanggil). Cakupan: worktree `E:\Projects\efn-platform-visitor` (feat/visitor-log) + `E:\Projects\efn-mobile\apps\superapp`.
+
+### A. Yang sudah cocok (terverifikasi dua sisi)
+- Enum `page` (11 nilai) identik di: BFF `dto/behavior.dto.ts:25` (PAGE_VALUES), CHECK PG `infra/postgres/init/20-platform-g50a.sql:114` dan `:160`, ETL `efn_etl/behavior.py:69`, web `lib/tracking.ts:194`, mobile `src/lib/visits.ts:31`, label Insight `lib/visitor.ts:25`. Baris `'*'` (semua visitor) bukan anggota enum dan disaring `page != '*'` di `queries-visitor.ts:68`.
+- Alur kolom `consented`/`page`: writer `behavior-writer.consumer.ts:74-106` (urutan `$6..$20` cocok dengan array params; `params[17]`=company, `[18]`=page, `[19]`=consented) → PG → grant kolom ETL `20-platform-g50a.sql:453` dan `services/etl/sql/platform-behavior-grants.sql:19` → SELECT ETL `behavior.py:94-96` → `EVENT_COLUMNS` (`:105`) → tabel CH `16-g50-behavior.sql:49-50` (+ ALTER idempoten `:64-65`). Tidak ada kolom SELECT yang tidak di-grant.
+- Pertahanan anonim berlapis konsisten: BFF `behavior.service.ts:119-126` (tipe member → `invalid`), `behavior-message.ts:81-109` (consumer DLQ), CHECK `event_raw_anon_check` (`20-platform-g50a.sql:165`), ETL `behavior.py:63-67,199` (ANON_FORBIDDEN_TYPES = 4 tipe member + cart_abandon + purchase = sama dengan CHECK PG). `cart_abandon` job memfilter `AND consented` (`behavior-jobs.service.ts:113`); `purchase` hanya untuk consent akun aktif (`purchase-events.service.ts:85`); segmen BFF `segment-ingest.service.ts:127` dan view `v_seg_*` (`16-g50-behavior.sql:195,212,222`) memfilter consented.
+- Agregat: `SQL_AGG_PAGE` (`behavior.py:312-324`) = tabel `agg_visitor_page_daily` (`16-g50-behavior.sql:147`) = view `efn_dwh.v_vis_page_daily` = view definer `efn_insight.v_vis_page_daily` (`insight-visitor-access.sql:25`) = `queries-visitor.ts` (kolom day/company_code/channel/page/visitors/views). Grant: `etl-access.sql:76` (INSERT agregat page) dan definer `insight-visitor-access.sql:14-22`. Seluruh kolom view v_vis_* yang dipakai query Insight ada. `channel` di view = `web|app` (bukan channel_code), sama dengan filter `VisitorChannel`.
+- Respons 202 `mode`: BFF `behavior.service.ts:129-130`; web `app/api/events/route.ts:65` hanya meneruskan `accepted`+`disabled` (tidak butuh `mode`), mobile tidak membaca `mode`. Tidak ada klien yang bergantung padanya, tidak ada mismatch.
+- 403: BFF → 403 hanya bila flag mati atau baris erasure (`behavior.service.ts:190,197`). Web: `tracking-client.ts:199-201` → `consent_required` (blokir sampai `resume()`; `setVisitLog` memanggil `resume`). Mobile: `state/visits.ts:63` memperlakukan 403 `tracking_consent_required` sebagai `disabled` (berhenti sesi ini). Perilaku klien konsisten dengan kontrak (dua penyebab di atas = berhenti).
+- `GET /v1/config`: BFF `behavior.controller.ts:98-107` (`features.visit_log`), web proxy `app/api/config/route.ts` → `parseFeatures` (`tracking.ts:145`) → `coerceFeatures` (`:165`) → `features.visitLog`; mobile `parseVisitLog` (`lib/visits.ts:23`) membaca `features.visit_log`. Cocok.
+- Mobile: basis URL dari `api` singleton (`src/api/index.ts`, wajib https), path `/v1/events` & `/v1/config` lolos `PATH_RE` (`client.ts:47`), `auth: 'none'` → tidak menempelkan Bearer (`client.ts:81`) sehingga tidak ada risiko 401 `optionalMember` (`behavior.controller.ts:16-25`) dan Bearer memang tidak dipakai di mode anonim. Body `{schema_version, device_id, channel:'app', events}` = `TOP_KEYS` BFF.
+- Kode kanal untuk `page_view` (poin 2): BFF memetakan via `online_catalog_sync.channel_data` (`channel-company.ts:17-27`, syarat `code=channel_code`, `active=true`, `last_ok_at` terisi, PT ∈ COMPANY_CODES). Aturan G20 = kode kanal = kode PT, jadi brandCode web `PB` dan `SMD` (`lib/brands.ts:68-74`) adalah kode kanal valid. Mobile memakai `channel_code` dari `loadChannels()` (katalog) atau konteks belanja, selalu kode kanal nyata.
+
+### B. Mismatch / temuan
+1. **[Diperbaiki] Web `page_view` brand Bacha = `unknown_channel`.** `components/engage/BehaviorTrackers.tsx` (baris ~27) memakai `brand.brandCode` mentah sebagai `channel_code`; untuk tenant Bacha nilainya `BACHA` (`brands.ts:71`: BACHA → kanal `BCR`+`BCF`), bukan kode kanal → BFF menolak `rejected unknown_channel` (`behavior.service.ts:237-240`) tiap navigasi. Perbaikan: pakai `channelsOfBrandCode(brandCode)` dan kirim hanya bila brand punya tepat SATU kanal (GL, PB, WTZ, SMD); Bacha tanpa `?channel=` tidak mengirim page_view (tidak menebak BCR/BCF). Demo SMD & PB tidak terpengaruh.
+2. **[Diperbaiki, dokumen] Prefix subject key anonim.** Kontrak `docs/04 §28.6.1` (baris 3880) menulis `"anon:" + device_id`, kode `subject-key.ts:21` memakai `"efn:anon:v1:" + device_id`. Kode dibiarkan (sudah ber-test), kontrak disamakan.
+3. **[Diperbaiki, UI] Funnel/produk Insight menyesatkan untuk "dibeli".** `purchase` hanya diterbitkan untuk member ber-consent `tracking` (`purchase-events.service.ts:85`) dan agregat funnel menghitung `purchasers` dari event itu, sedangkan `viewers/carters/checkout` kini berisi semua visitor (anonim + consent). `visitors/page.tsx:87-88` (`conv`) dan tabel produk "dilihat vs dibeli" jadi batas bawah tanpa peringatan. Ditambahkan satu kalimat catatan di `services/insight-web/app/(vis)/visitors/page.tsx` (note-block, setelah kalimat K_ANON). Keputusan desain yang tersisa: apakah `purchase` anonim perlu sumber lain (mis. dari order Odoo tanpa tautan device — mustahil tanpa tautan; jadi tetap batas bawah).
+4. **[Laporkan] Ketergantungan operasional: kanal harus ada di `ONLINE_CHANNELS`.** `resolveChannelCompanies` membaca `platform.online_catalog_sync` yang hanya diisi untuk `ONLINE_CHANNELS` ∪ PT QR (`app-config.ts:1472`; `docker-compose.yml:1281` default `GL`). Bila env demo menyalakan `BEHAVIOR_ANON_VISIT_ENABLED=true` tetapi `ONLINE_CHANNELS` tidak memuat `PB` dan `SMD`, SEMUA page_view/event ditolak `unknown_channel` (202 dengan `accepted:0`, klien diam) dan Insight kosong tanpa error. Wajib dicek di override env demo (efn-prod/efn-stg): `ONLINE_CHANNELS` ⊇ `SMD,PB` + overlay `docker-compose.online-smd.yml`/`online-pb.yml` + sinkron katalog sudah sukses sekali (`last_ok_at`).
+5. **[Laporkan, rendah] Device ber-consent dengan versi teks usang.** Web memakai `trackingActive()` (versi harus sama) untuk memutuskan "consent aktif"; bila versi teks naik, klien memperlakukan perangkat sebagai anonim tetapi `device_id` yang sama masih punya baris `device_consent granted=true` di server → BFF (`behavior.service.ts:196-211`) tetap menandainya `consented` (kunci device lama) dan masuk segmen tanpa persetujuan versi baru. Perilaku server tidak mengecek versi; sebelum V-01 klien tidak mengirim sama sekali. Saran: saat `needsDecision` (versi usang) klien membuat ID anonim baru (seperti `grantDeviceConsent`), atau server membandingkan `version` dengan teks aktif. Tidak diubah (perubahan desain).
+6. **[Laporkan, rendah] Kontrak vs kode urutan 403/erasure & Bearer.** Tabel §28.6.1 menaruh baris erasure paling atas; kode mengembalikan subject member lebih dulu bila Bearer + consent akun aktif (`behavior.service.ts:176`) sebelum cek erasure device. Aman (erasure akun mencabut consent akun). Juga tabel baris 2 menyebut "device consent granted + Bearer tanpa consent akun" = consented, kode memperlakukannya anonim (`:190-198`, sesuai ADR-047 §3.3: consent device tidak jadi consent akun). Web hanya mengirim Bearer lewat `?link=1` bila consent aktif, jadi tidak terjangkau; selaraskan teks kontrak saat ADR-047 §6b disetujui.
+7. **[Laporkan, kosmetik] Kunci `visit_log` tidak ada di contoh JSON §28.8a** (`docs/04:4157-4165`); hanya di teks. Tambahkan `"visit_log": false` ke contoh bila sempat.
+8. **[Catatan] Definisi pengunjung unik.** Perangkat yang memberi consent di tengah hari terhitung dua subject_key (anonim + consent) di `agg_visitor_page_daily` (sudah tertulis di `16-g50-behavior.sql:145`); label Insight "perangkat-hari" jujur. Tidak ada tindakan.
+
+### C. Perubahan kode/dokumen oleh QA
+- `E:\Projects\efn-platform-visitor\services\superapp-web\components\engage\BehaviorTrackers.tsx` (import `channelsOfBrandCode` dari `@/lib/brands` — modul murni tanpa import, aman di client; logika kanal di `PageViewTracker`).
+- `E:\Projects\efn-platform-visitor\services\insight-web\app\(vis)\visitors\page.tsx` (kalimat catatan pembelian).
+- `E:\Projects\efn-platform-visitor\docs\04_SERVICE_CONTRACTS.md` (§28.6.1 prefix subject key).
+Belum dijalankan (tanpa runtime): vitest web/insight setelah dua edit di atas; tidak ada test yang meng-assert teks catatan atau kode kanal brand di PageViewTracker (komponen React tanpa test). Test yang menyarankan ditambah: unit untuk fungsi murni "kode kanal dari brand" bila logika dipindah ke `lib/tracking.ts` (sekarang inline di komponen).
+
+### D. Sisa risiko
+- SQL ClickHouse (`SQL_AGG_PAGE` dengan `UNION ALL` + `FINAL` + parameter `{start:Date}`, view definer v_vis_*) belum dieksekusi di CH 24.8; header `queries-visitor.ts` sendiri menyatakan belum diverifikasi.
+- `ONLINE_CHANNELS` (butir B4) adalah risiko "data kosong diam-diam" terbesar saat gladi.
+- UAT V-01 belum ditulis di `docs/testing/UAT_SCENARIOS.md` dalam tugas ini (di luar permintaan); skenario yang perlu: flag mati → 403 & klien diam; anonim lalu consent (ID baru); tolak consent tetap anonim; wishlist anonim `invalid`; baris erasure → 403 & klien berhenti; kanal tidak terpetakan → `unknown_channel`; Bacha tanpa `?channel=` tidak mengirim.
 # Review QA G65 — histori pembelian, harga beli supplier, HPP cutover, stok awal (24 Nov 2026)
 
 Verifikasi hanya dengan membaca kode (tanpa runtime; pytest/ruff/Odoo test TIDAK dijalankan oleh saya). Cakupan: esb-extract, DDL 23-g65, akses CH, `scripts/migration`, `efn_legacy_history`.
@@ -1450,3 +1485,36 @@ Disarankan ditambah:
 
 ## G69.6 Sisa risiko
 Semua view belum dibaca terhadap data nyata (arti `subtotal` vs `discount_total`, `statusName`, `branchCode` OMS = `branch_code` Core, bentuk `packages[]/extras[]`); beban 15 menit belum diizinkan vendor (Q-OMS2); `vitest`/`ruff`/`pytest` tidak saya jalankan; tes baru `oms-edge.test.ts` belum dijalankan (cek lint non-null assertion/`as string`).
+
+---
+
+# G70 — QA lintas-lapisan (Oriental Kopi `ok`/`OK` + Anomali Penjualan), 4 Des 2026
+
+> Tidak ada yang dijalankan (tanpa runtime); semua dari membaca kode. Perbaikan di bawah belum diuji ulang oleh saya: jalankan ulang vitest insight-web + pytest segment-worker + migration.
+
+## G70.1 Temuan
+
+| # | Sev | Lokasi | Temuan | Status |
+|---|---|---|---|---|
+| 1 | Tinggi | `services/segment-worker/efn_segment/contract.py:44` vs `services/api-gateway/src/loyalty/loyalty.service.ts:22` | `COMPANY_CODES` segment-worker tanpa `OK` (10 kode), BFF/ETL/PG/deploy 11 kode. `tests/test_members_fixture.py:140-142` membandingkan keduanya -> merah; run segmen untuk PT OK ditolak. Lapisan ini tidak ada di `test_company_codes_layers.py` | DIPERBAIKI (+`OK`), + pagar di layers test |
+| 2 | Tinggi (tak terverifikasi runtime) | `services/insight-web/lib/queries.ts` `anom_branch_day`, `anom_bill_seq_gap` (`toString(day) AS day` + `WHERE day BETWEEN {from:Date}`), `anom_date_shift` (`toString(business_date) AS business_date` + `WHERE business_date BETWEEN`), `anom_summary_gap`/`anom_payment_gap` (`toString(sales_date) AS sales_date`) | Di ClickHouse alias SELECT menang atas kolom di WHERE: filter jadi String vs Date (error tipe atau perbandingan leksikal, tanpa pemakaian indeks). Pola ini tidak ada di query lama. Harness/view tidak menangkapnya karena hanya menguji view, bukan SQL halaman | DIPERBAIKI: alias `day_str`, `sales_date_str`, `business_date_str`, `esb_sales_date_str`; `lib/loaders.ts` ikut; test penjaga baru. Mohon uji sekali terhadap CH nyata |
+| 3 | Sedang | `services/insight-web/tests/g70-logic.test.ts:120` | Menegaskan `esb_sales_date BETWEEN` padahal query (setelah perbaikan lead) memakai `sales_date BETWEEN` -> test merah | DIPERBAIKI |
+| 4 | Rendah | `services/insight-web/lib/claims.ts:81` (komentar "1..6"), `services/insight-web/README.md:97` ("v1 tetap 6"), `services/odoo/addons/efn_insight/README.md:10-11` ("token ditolak, menunggu keputusan") | Dokumen/komentar basi: `MAX_CODES_V1` sudah 7 = jumlah `ESB_CODES`; Odoo v1 (`insight_token.py:170`) hanya mensyaratkan subset ESB_CODES tanpa batas -> konsisten | DIPERBAIKI (teks) |
+| 5 | Info | `services/prodplan/efn_prodplan/config.py:30-32`, `infra/postgres/init/23-prodplan-g66.sql` CHECK `esb_brand`/`company_code`, `scripts/migration/esb_to_odoo.py:47` | Tidak memuat `ok`. Wajar (prodplan/migrasi bukan lingkup OK; saldo OK diblokir), tetapi belum tertulis di dokumen G70 | Dilaporkan |
+
+## G70.2 Hasil pemeriksaan tanpa temuan
+1. Kode `OK` ada di: esb-extract `ALLOWED_COMPANY_CODES`/`KNOWN_BRANDS`/`DEFAULT_COMPANY`, ETL `entities.py`, Odoo `efn_core` (`EFN_BRAND_CODES`, business type), `efn_insight` (`ESB_CODES`, `ESB_BRANDS`, `BRAND_COMPANY_CODES`, `_BRS_RE`, Selection), BFF `COMPANY_CODES` + metrics, PG `19-platform-g44.sql:46`, CH `08-g20`, `22-g53`, `insight-esb-policy.sh:77` (regex brs), deploy `EFN_COMPANY_CODES`, compose esb (`EFN_MIG_SALDO_BLOCKED`), insight-web (`ESB_CODES`, `ESB_BRANDS`, `BRS_ITEM_RE`, `filters.ts`, `fnb-store.ts`, `g68-vm.ts`, `brands.ts`).
+2. `MAX_CODES_V2 = 12` identik (`insight_token.py:64`, `claims.ts:109`); 8 kode ESB ∪ SM muat; v1 7 = ESB_CODES (`claims.ts:79`).
+3. Semua kolom query anomali ada di wrapper `efn_insight.*` (`insight-access.sql:337-366`) dan view sumber (`29-g70-esb-oms-anomaly.sql`); alias retail_sc/payment_gap/summary_gap cocok dengan `table-defs`/loader. GRANT definer untuk 7 view + dimensi kategori lengkap (`insight-access.sql:137-144`).
+4. `ESB_POLICY_VIEWS` = 38 baris (21 PT + 17 BR) = `ESB_POLICY_EXPECTED=38` (`clickhouse-init.sh:484`); 6 view anomali kelas BR (sesuai kontrak, sesi kepala toko boleh).
+5. `INSIGHT_G70_ENABLED`: compose `docker-compose.yml:1854` (default false), `deploy.sh:419`, `deploy-validate.sh` (daftar env, daftar bool, validator ketat tiga tempat, sama dengan G68), `config.ts:123` (hanya string `true`), `proxy.ts:101-103`, `export/[name]/route.ts:47`, `sm-personas.ts:167`.
+
+## G70.3 Test ditambah/diubah
+- `services/insight-web/tests/g70-logic.test.ts`: penjaga "alias SELECT tidak menimpa kolom tanggal WHERE" (per query), perbaikan asersi retail_sc.
+- `scripts/migration/tests/test_company_codes_layers.py`: + `segment-worker COMPANY_CODES == EXPECTED`.
+
+## G70.4 Celah test yang belum ditambah / sisa risiko
+1. Tidak ada tes yang menjalankan SQL halaman (`QUERIES.anom_*`) terhadap ClickHouse: harness g70 hanya view. Disarankan satu pass `clickhouse-client --param_*` per query di harness.
+2. `view v_esb_oms_anom_bill_seq_gap` memakai `range(...)` hingga 100000 elemen per grup: beban memori pada cabang-hari dengan gap besar belum diukur.
+3. `anom_summary_gap.diff` dihitung di loader (bills_oms - bills_summary) bukan dari kolom `diff_*` view; konsisten selama definisi sama.
+4. UAT G70 (Given/When/Then) belum ditulis oleh saya; tidak diminta pada pass ini.

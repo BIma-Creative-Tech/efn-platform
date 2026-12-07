@@ -72,6 +72,25 @@ company_code `v_esb_movement_daily` = PT cabang asal (alternatif dua baris asal/
 - 21 Nov 2026 — konsolidasi worktree; review Insight 11 poin (`fix/insight-review`).
 - 20–21 Nov 2026 — adopsi Claude Standard Kit (#120), gitleaks main hijau (#129).
 
+## V-01 log kunjungan visitor anonim (23 Nov 2026)
+
+- Keputusan pemilik proyek: kunjungan web+app dicatat tanpa banner (anonim), tampil di Insight; demo SMD + PB; kanal online
+  PB diaktifkan di efn-prod lokal; Insight diisi data kunjungan DEMO. Amandemen ADR-047 §6b, docs/04 v21.4 (L-286..L-291).
+- Branch `feat/visitor-log` (worktree `efn-platform-visitor`) + efn-mobile `feat/visitor-tracking` (apps/superapp). Belum
+  di-push/PR.
+- Verifikasi: jest BFF 1153 (fixture lintas service hijau dgn repo lengkap), vitest web 630, vitest insight 911, pytest ETL
+  hijau + ruff, jest mobile 153 + tsc; DDL ClickHouse 24.8 idempoten (2x) + SQL agregat diuji di container sekali pakai.
+- Review: QA (3 perbaikan kecil), security (0 High, SEC-V01-01 Medium diperbaiki: ID anonim `efn_vid` terpisah + server
+  hanya mengakui consent versi teks aktif; SEC-V01-05 filter segmen dihapus). Sisa Low: SEC-V01-03 rotasi ID harian,
+  -04 k-anon bisa dipalsukan, -06 pemberitahuan app/label store, -07 IPv6 /64.
+- efn-prod: smd = merge lokal `b4a3a7c` (a03d89f + V-01). Migrasi PG 20, clickhouse-init, image `:e2e` baru (rollback
+  `:pre-v01`), flag di `prod-local.overrides` (backup `.bak-20261123`): ONLINE_CHANNELS=SMD,PB, BEHAVIOR_TRACKING_ENABLED,
+  BEHAVIOR_ANON_VISIT_ENABLED, ETL_ENABLE_BEHAVIOR, ETL_BEHAVIOR_AGG_INTERVAL_SECONDS=900. Kanal PB Odoo id 6 (298 menu = semua menu POS terjual sejak 1 Agu 2026,
+  harga median ESB di pricelist demo, `stock_check=none`), user `efn_online_pb` + key 30 hari (rotasi manual ±23 Des).
+- Data demo: `scripts/dev/seed_demo_visitors.py` (14 hari, `subject_key` `demo:`, consented=0). WAJIB cleanup 3 langkah
+  (docstring skrip) sebelum gladi data nyata. Rekening transfer PB = PLACEHOLDER.
+- Belum: APK app belum dibangun ulang; UI `/visitors` belum dilihat dengan login; segment-worker tidak dinyalakan (tidak
+  ada data consented); DPO/Legal Q-SM48.
 ### G65 — migrasi ESB → Odoo PB: pembelian, harga beli supplier, HPP cutover, stok awal (24 Nov 2026)
 - Keputusan user 24 Nov: semua yang mungkin termasuk histori pembelian; PB saja; gladi efn-prod; cutover uji
   2026-12-01; saldo awal = stok awal saja (TB & AR/AP tetap NOT_BUILT, Q-ESB21).
@@ -187,3 +206,35 @@ ketidakcocokan dokumen/desain diperbaiki), UAT `docs/testing/UAT_G69_ESB_OMS.md`
 
 **Berikutnya:** merge → deploy ke efn-prod (clickhouse-init + esb-extract, flag override) → backfill PB jendela malam → UAT
 pemilik bisnis; minta static token (Q-OMS1) dan izin beban intraday (Q-OMS2).
+
+## G70 — Brand Oriental Kopi (`ok` / PT `OK`) + Insight Anomali Penjualan (4 Des 2026, branch `feat/g70-oriental-kopi-anomaly`)
+
+**Permintaan pemilik proyek:** tarikan sales Oriental Kopi menunjukkan closing day (EOD) menumpuk dan barang retail terkena
+service charge; minta Insight agar mudah dilihat + deteksi anomali (salah SC dll). Keputusan 4 Des: kode PT `OK` dengan
+nama placeholder; anomali untuk semua brand ber-OMS (pb, imd, ok). Login ESB Core akun Oriental Kopi terverifikasi
+(probe pemilik proyek) → brand normal Core + OMS. Angka/nama akun klien tidak ditulis di repo.
+
+**Kontrak:** `docs/agent-reports/g70-contract.md` → docs/04 §34 (L-279..L-285, Q-OMS4..Q-OMS7), ADR-040 §6d, ADR-041 §3.8
+(`MAX_CODES_V2` = 12).
+
+**Hasil:** kode `OK` di semua lapisan (Odoo `efn_setup_company` 19.0.1.10.0 + pajak PB1/SC, efn_core, efn_insight token,
+efn_esb_identity, efn_legacy_history, ETL, api-gateway, segment-worker, PG CHECK 19, deploy-validate, migrasi saldo
+diblokir `IMD,CUP,OK`); esb-extract kolom baru SC/PB1/tanggal ESB + `ESB_OMS_RETAIL_CATEGORIES` + `oms-reparse`; DDL
+`29-g70-esb-oms-anomaly.sql` (6 view, policy ESB 38); halaman `/anomalies` + 6 ekspor di balik `INSIGHT_G70_ENABLED`
+(compose/deploy default `false`); insight-web `MAX_CODES_V1` = 7.
+
+**Verifikasi (lead, container):** esb-extract ruff + pytest; harness ClickHouse G70 (CH 24.8, semua kasus + row policy BR);
+validasi view terhadap tarikan nyata lokal (retail SC, tanggal bergeser, selisih ringkasan cocok dengan laporan Excel
+pemilik proyek; data tidak disimpan); 7 query halaman `anom_*` dijalankan ke ClickHouse; insight-web vitest 1.399, lint
+0 error, typecheck, build; api-gateway jest; ETL, migrasi (183), segment-worker (130) pytest; `docker compose config`;
+gerbang dependency Odoo 0 terlarang; Odoo `--test-tags efn` (5 modul + dependensi) 402 test, 0 gagal.
+
+**Review:** QA 5 temuan (segment-worker tanpa `OK`, alias SELECT menimpa filter WHERE, test basi, teks batas v1 — diperbaiki;
+prodplan/esb_to_odoo tanpa `ok` = di luar lingkup, dicatat §34.6). Security: tidak memblokir (2 Low: beban view atas
+seluruh histori, gerbang tanpa cek persona — dicatat §34.6, diputuskan sebelum flag production; 4 Info).
+
+**Belum terverifikasi:** data nyata pb/imd setelah `oms-reparse`; beban query di efn-prod; UAT pemilik bisnis.
+
+**Berikutnya:** merge → (dengan persetujuan) deploy efn-prod: build esb-extract + insight-web, Odoo `-u` (renew anon
+volumes), clickhouse-init, secret `esb_core_password_ok`, `ESB_BRANDS`/`ESB_OMS_BRANDS` + `ok`, `oms-backfill ok
+--from 2026-11-26`, `oms-reparse` pb/imd, flag ON di override lokal.

@@ -22,6 +22,9 @@
 --    tidak (mis. G43 `18-platform-g43.sql` sudah menambah IMD/CUP dan file ini belum diperbarui) migrasi GAGAL
 --    (RAISE EXCEPTION, transaksi dibatalkan) alih-alih diam-diam MENYEMPITKAN daftar. `code_list`
 --    di bawah sudah diperbarui saat merge G43 + G44 (19 Nov 2026): 10 kode EFN/GL/PB/BCR/BCF/WTZ/IMD/CUP/FARM/SMD.
+--    G70 (docs/04 §34, 4 Des 2026): + OK (PT Oriental Kopi, placeholder) = 11 kode. Ditambahkan DI SINI, bukan file baru:
+--    deploy.sh menjalankan ulang 18 dan 19 setiap rilis, jadi pagar (3) di file ini akan membatalkan migrasi bila
+--    constraint sudah memuat 'OK' tetapi code_list belum.
 -- TIDAK diubah: CHECK `company_code IN ('PB','BCF')` tabel QR meja (11) dan reservasi (12) — SMD tidak memakainya.
 -- PII: tidak ada kolom baru. Risiko: R-T01 (kode PT konsisten antar-service: efn_core, BFF, DB, ETL, deploy-validate).
 
@@ -40,7 +43,7 @@ DECLARE
   col text;
   cname text;
   -- Daftar kode PT §12.1 (sama dengan scripts/lib/deploy-validate.sh EFN_COMPANY_CODES). Ubah keduanya bersamaan.
-  code_list constant text[] := ARRAY['EFN', 'GL', 'PB', 'BCR', 'BCF', 'WTZ', 'IMD', 'CUP', 'FARM', 'SMD'];
+  code_list constant text[] := ARRAY['EFN', 'GL', 'PB', 'BCR', 'BCF', 'WTZ', 'IMD', 'CUP', 'OK', 'FARM', 'SMD'];
   codes text;
   cond text;
   stale boolean;

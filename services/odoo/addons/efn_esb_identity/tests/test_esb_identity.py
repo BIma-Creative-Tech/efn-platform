@@ -311,6 +311,19 @@ class TestEsbIdentity(TransactionCase):
         self.assertNotEqual(first["identity_id"], other["identity_id"])
         self.assertTrue(other["created"])
 
+    def test_13a_oriental_kopi_account(self):
+        # G70 (K-G70-1): akun ESB `ok` -> PT ber-kode OK lewat cabang efn.insight.esb.branch.
+        ok_company = self.env["res.company"].create({"name": "PT Uji ESB-ID OK", "efn_brand_code": "OK"})
+        self._branch(ok_company, "ok", 9721)
+        payload = self._payload(esb_account="ok", username="uji.ok", company_code="OK", branch_ids=[9721])
+        identity = self._identity(self._provision(payload))
+        self.assertEqual((identity.esb_account, identity.company_id), ("ok", ok_company))
+        self.assertEqual(self._user(identity).login, "esb:ok:uji.ok")
+        # Cabang PB tidak membuka PT untuk akun ok (cabang dicari per akun ESB).
+        with self.assertRaises(UserError) as cm:
+            self._provision(self._payload(esb_account="ok", username="uji.ok2", branch_ids=[9701]))
+        self.assertEqual(cm.exception.args[0], "efn_esb_identity:esb_provision_no_company")
+
     # ================================================================== autentikasi
     def test_14_shadow_user_cannot_authenticate(self):
         identity = self._identity(self._provision(self._payload()))

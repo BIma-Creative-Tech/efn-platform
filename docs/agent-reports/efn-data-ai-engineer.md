@@ -5,6 +5,133 @@ ADR terkait (semua `Proposed`): ADR-003, ADR-006, ADR-007, ADR-008, ADR-010, ADR
 
 **Tidak ada yang dijalankan.** Mesin penulis tidak punya Python; semua kode, test, dan SQL belum pernah dieksekusi. Validasi pertama terjadi di CI / oleh QA.
 
+## V-01 23 Nov 2026 — log kunjungan anonim: ClickHouse, ETL, halaman Insight "Pengunjung" (SMD + PB)
+
+Branch `feat/visitor-log` (worktree `efn-platform-visitor`). Keputusan pemilik proyek 23 Nov 2026 (kontrak lead V-01): kunjungan web &
+app dicatat tanpa consent, tampil di Insight. BFF/web/PG dikerjakan agent lain paralel (PG `behavior.event_raw.consented/page` +
+`page_view` sudah ada di `infra/postgres/init/20-platform-g50a.sql`, grant ETL kolom sudah di sana dan di
+`services/etl/sql/platform-behavior-grants.sql` — tidak saya ubah). `docs/04` tidak diubah. **Tidak ada yang dijalankan** (tanpa shell).
+
+### File
+- `infra/clickhouse/init/16-g50-behavior.sql`: `fact_visitor_event.consented UInt8 DEFAULT 1` + `page LowCardinality(String) DEFAULT ''`
+  (di CREATE + `ALTER ... ADD COLUMN IF NOT EXISTS ... AFTER`), tabel baru `agg_visitor_page_daily` (TTL 2 th, tanpa subject_key),
+  `v_seg_subject_product_daily` / `v_seg_subject_search_daily` / `v_seg_product` memfilter `consented = 1`.
+- `infra/clickhouse/init/23-v01-visitor-insight.sql` (baru): view `efn_dwh.v_vis_page_daily|funnel_daily|product_daily|search_daily`
+  (kunci `company_code`, hanya agregat anonim).
+- `infra/clickhouse/access/insight-visitor-access.sql` (baru): grant definer minimum + `efn_insight.v_vis_*` (DEFINER, kolom eksplisit).
+- `infra/clickhouse/access/insight-visitor-policy.sh` (baru) + 3 baris di `clickhouse-init.sh` (disourcing setelah policy SM, sebelum
+  `unset INSIGHT_KEY`): row policy `efn_insight_scope` 4 view, predikat `company_code ∈ SQL_efn_vcodes` + `SQL_efn_vsig =
+  SHA256(KEY|visitor|vcodes)`, `--log_queries=0`, jumlah dikunci 4.
+- `infra/clickhouse/access/etl-access.sql`: `GRANT SELECT, INSERT ON agg_visitor_page_daily TO etl_writer` (tanpa ALTER DELETE).
+  `segment-access.sql`: komentar saja (filter ada di view sumber).
+- `services/etl/efn_etl/behavior.py`: baca `e.consented, e.page`; `page_view` di tipe klien; fail closed: anonim + `member` / fitur member /
+  `cart_abandon`/`purchase` (cermin `event_raw_anon_check` PG) / `page` di luar enum; `product_id` page_view hanya untuk `page=product`;
+  `consented_flag` (NULL -> 0, bukan boolean -> galat); agregat `SQL_AGG_PAGE` (per halaman + baris `page='*'` semua visitor).
+- `services/etl/tests/test_behavior.py` (diperbarui + kasus negatif V-01), `services/etl/tests/test_insight_visitor_access.py` (baru: kolom,
+  closure grant, sumber anonim, predikat + cermin Python dan negatif: PT lain, kode dipalsukan, sig3/kunci lain, kode non-kanonik,
+  setting hilang).
+- Insight: `lib/visitor.ts` (baru, murni: `visitorCodes`, `withVisitorNav`, `parseVisitorFilters`, view-model), `lib/queries-visitor.ts`
+  (7 query `vis_*`), `lib/ch-params-visitor.ts`, `lib/scope.ts` (`scopeSettingsVisitor`), `lib/clickhouse.ts` (`chQueryVis`),
+  `app/(vis)/layout.tsx` + `app/(vis)/visitors/page.tsx`, `(app)`/`(sm)` layout memakai `withVisitorNav`, ikon `users`,
+  `tests/visitor.test.ts`. Teks "hanya pengunjung ber-consent" di Marketing/Kategori SM + caption FunnelBars dikoreksi (agregat kini
+  semua visitor).
+- README: `services/etl/README.md` (bagian V-01 + langkah demo), `services/insight-web/README.md` (bagian Pengunjung + tabel rute).
+
+### Flag / env untuk demo
+Tidak ada env baru di ETL/Insight. Nyalakan: BFF `BEHAVIOR_TRACKING_ENABLED=true` + `BEHAVIOR_ANON_VISIT_ENABLED=true`; ETL
+`ETL_ENABLE_BEHAVIOR=true` (opsional `ETL_BEHAVIOR_AGG_INTERVAL_SECONDS=900` agar agregat cepat terlihat); Insight `INSIGHT_ENABLED=true`
+(+ `INSIGHT_SM_ENABLED=true` untuk SMD). Jalankan ulang `clickhouse-init` dan migrasi PG 20 sebelum ETL versi ini.
+
+### Keputusan kecil
+1. **PB tanpa bergantung `INSIGHT_FNB_PERSONA_ENABLED`**: satu halaman lintas PT `/visitors` di grup Ringkasan; PT yang boleh = kode ESB sesi
+   bila `brs` kosong (= hak halaman F&B tingkat PT yang sudah ada) + `SMD` bila `INSIGHT_SM_ENABLED` dan persona category/exec/marketing (=
+   persona `v_sm_visitor_funnel_daily`). Kepala toko F&B ber-cabang dan persona store/dc SMD tidak melihat.
+2. **Family view + tanda tangan sendiri** (`v_vis_*`, `SQL_efn_vcodes/vsig`) alih-alih menambah ke manifest ESB/SM: tidak mengubah jumlah policy
+   ESB (15) / SM (33) dan test lintas-tim yang menguncinya (branch `feat/esb-daily-aggregates` sedang mengubah file ESB yang sama), dan satu
+   katalog query cukup untuk PB + SMD. Domain tanda tangan berbeda ("visitor", setting lain) -> tidak bisa dipakai lintas view.
+3. Satuan "pengunjung" = **perangkat-hari** (Σ per hari; funnel/produk juga Σ per outlet), label jujur di UI (pola Q-SM41). "Pengunjung unik
+   per hari" diambil dari baris `page='*'` agar tidak menjumlah halaman. Perangkat yang memberi consent di tengah hari terhitung dua (kunci
+   `anon:` != kunci consent).
+4. k-anonim: produk `HAVING viewers_n >= 10`, kata kunci `HAVING subjects_n >= 10` (literal `K_ANON`), di atas k-anonim agregat ETL.
+5. Baris lama `fact_visitor_event` = `consented 1` (DEFAULT), sesuai kontrak PG `DEFAULT true`.
+
+### Belum terverifikasi
+- pytest/ruff (ETL), vitest/tsc/eslint/build (Insight) belum dijalankan; DDL 16/23 + access + policy belum dijalankan ke ClickHouse 24.8
+  (terutama `ADD COLUMN IF NOT EXISTS ... AFTER`, `INSERT ... SELECT ... UNION ALL` dengan parameter `{start:Date}` berulang, alias
+  `toString(p.cc) AS company_code`, `LEFT JOIN` nama produk, `HAVING` alias di query Insight). Harness perilaku row policy v_vis_* belum
+  dibuat (hanya cermin Python).
+- Paritas DTO BFF (`CLIENT_EVENT_TYPES` + `page_view`) vs CHECK PG diuji `test_behavior_pg_ddl_parity.py`; bergantung pekerjaan BFF.
+- UI halaman `/visitors` belum dilihat di browser/pembaca layar; ekspor CSV halaman ini belum; nama produk PB bergantung `dim_product`
+  (produk online PB harus ada di Odoo/ETL dims).
+- Unik per periode (bukan perangkat-hari) dan pemetaan outlet untuk PB belum.
+## G70 — Brand Oriental Kopi (`ok`/`OK`) + anomali penjualan OMS, sisi data (4 Des 2026)
+
+Worktree `E:\Projects\efn-platform-g70`, branch `feat/g70-oriental-kopi-anomaly`. Kontrak: `docs/agent-reports/g70-contract.md`
+§A + bagian ClickHouse §B, lalu `docs/04` §34 + keputusan efn-lead T-0..T-9 (4 Des). Tidak di-commit.
+
+**TIDAK ADA YANG DIJALANKAN.** Sesi ini tidak punya alat shell (hanya baca/tulis file), jadi pytest, ruff, dan harness
+ClickHouse **belum dieksekusi sama sekali**. Semua di bawah = hasil penulisan + pemeriksaan manual.
+
+### File
+- `services/esb-extract/efn_esb/config.py` — `ok` di `KNOWN_BRANDS`, `DEFAULT_COMPANY ok→OK`, `OK` di
+  `ALLOWED_COMPANY_CODES` (tanpa CK default); `ESB_OMS_RETAIL_CATEGORIES` + `parse_retail_categories` (fail closed:
+  brand dikenal, tidak ganda, kategori `^[A-Z0-9 &/._-]{1,64}$`); `OmsSettings.retail_categories`.
+- `efn_esb/oms_transform.py` — kolom `esb_sales_date` (struk), `other_tax_pct/_value/_on_vat`, `vat_pct` (baris;
+  `other_tax_value` NULL bila tak dikirim, mis. extras); `G70_ADDED_COLUMNS`; tabel `dim_esb_oms_retail_category` +
+  `retail_category_rows` (penanda `''` untuk brand tanpa kategori). Urutan `line_no` tidak berubah.
+- `efn_esb/oms_runner.py` — kategori retail ditulis di siklus master; `run_oms_reparse` (raw_doc → mart `_version` baru →
+  checkpoint `oms_sales` baru terakhir; `has_member` dari mart; `raw_missing` dikembalikan).
+- `efn_esb/__main__.py` — perintah `oms-reparse` (kill switch OMS, `--to` < hari ini WIB → exit 2).
+- `infra/clickhouse/init/29-g70-esb-oms-anomaly.sql` — baru: 5 ALTER ADD COLUMN IF NOT EXISTS, dimensi kategori retail,
+  pembantu `v_esb_oms_anom_bill`, 6 view §34.4.
+- `infra/clickhouse/access/insight-access.sql` (6 wrapper + grant penutupan), `insight-esb-policy.sh` (6 baris BR, regex
+  `brs` + `ok`), `clickhouse-init.sh` (`ESB_POLICY_EXPECTED=38`), `esb-access.sql` (writer tabel baru),
+  `init/08-g20-entities.sql` + `init/22-g53-insight-fnb-forecast.sql` (kode `OK`).
+- `infra/compose/docker-compose.esb.yml`, `infra/compose/.env.example`, `scripts/secrets.list` — `ESB_USER_OK` (kosong),
+  `ESB_PASSWORD_OK_FILE`, secret `esb_core_password_ok` (`host:disabled`), `ESB_OMS_RETAIL_CATEGORIES`.
+- Test: baru `tests/test_g70.py`, `tests/clickhouse/g70_anomaly_harness.sh`; diubah `test_oms.py`, `test_ddl.py`,
+  `test_insight_access.py`, `test_insight_fnb_access.py`, `test_g68_ddl.py`, `test_margin.py` (32 → 38, regex `ok`).
+- `services/esb-extract/README.md` — bagian G70.
+
+### Keputusan lead yang diterapkan
+T-0 regex `ok`; T-reparse checkpoint baru terakhir; T-1 `tax_on_sc = 0` bila `other_tax_on_vat = 0`; T-2
+`hidden_tax = total − (price×qty − discount_value) − sc_value − vat_value` (sc_value termasuk estimasi); T-3
+summary_gap hanya cabang-hari ber-checkpoint `oms_sales`; T-4 hari berjalan dikecualikan (filter di pembantu, view
+baris retail, summary_gap); T-5 payment_gap severity `info` di ringkasan; T-6 kategori versi terbaru + penanda `''` +
+`upper(trimBoth())`; T-9 angka 38 di 4 file test + init.
+
+### Asumsi skema
+- raw_doc sales-head: `endpoint='oms_sales_head'`, `doc_key='<YYYY-MM-DD>|<branch_code>'`, payload = list struk ter-strip
+  (G69). Kunci `salesDate`, `otherTax*`, `vat` tidak terkena denylist `strip_oms`/L-110 (diperiksa terhadap daftar kunci).
+- `is_cancelled` sudah 1 untuk `Print Cancelled` (penanda `cancel`), jadi tidak ada aturan baru.
+- `grand_total_oms` di `v_esb_oms_recon_daily` = 0 (bukan NULL) bila tanpa struk (LEFT JOIN, `join_use_nulls=0`).
+- Hitungan desimal: Decimal128 lalu `round(…, 2)` → `toDecimal64(…, 2)`; perbandingan ambang pajak lewat `toFloat64`.
+
+### Temuan untuk efn-lead
+1. `scripts/migration/tests/test_company_codes_layers.py::test_esb_extract_default_company_matches_importer_targets`
+   akan MERAH sampai `efn_legacy_history/esb_import/importer.py` `BRAND_COMPANIES` memuat `ok` → `{"OK"}` dan
+   `ESB_COMPANIES`/`ESB_CODES` di test & Odoo memuat `OK` (lingkup agent Odoo/lead, tidak saya sentuh).
+2. docs/04 §34.2 menyebut "Raw tidak ada → `raw_missing`": diimplementasikan untuk slice ber-checkpoint tanpa raw.
+   Raw tanpa checkpoint sengaja **dilewati** (slice gagal tidak dihidupkan) — mohon dikonfirmasi.
+3. `oms-reparse` membaca raw yang mungkin lebih lama dari tarikan loop OMS bila dijalankan untuk hari koreksi (H-1/H-7)
+   saat loop hidup; versi reparse (lebih baru) akan menang. Mitigasi = prosedur (README/docstring), bukan kunci kode.
+4. bill_seq_gap: rentang `missing_seqs` dibatasi 100.000 nomor dan sisa digit ≤ 17 (anti ledakan `range`); di luar itu
+   struk dihitung `nonstandard_bills`.
+5. `README` G69 masih menyebut `ESB_POLICY_EXPECTED=27` (basi sejak G69); tidak saya ubah.
+
+### Perintah verifikasi (belum dijalankan) + hasil
+- `docker run --rm -v "$(pwd -W)":/w -w /w/services/esb-extract python:3.12 sh -c "pip install -q -r requirements-dev.txt && ruff check . --config /w/ruff.toml && pytest -q"` → **belum dijalankan** (tanpa shell di sesi ini).
+- `tests/clickhouse/g70_anomaly_harness.sh` (cara pakai di header; container clickhouse-init) → **belum dijalankan**.
+  Mencakup: date_shift 03:59 vs 04:00, retail_sc (SC nyata/estimasi, Print Cancelled, kategori lama, hidden 0,50 vs 0,51,
+  T-1, T-2), summary_gap 999 vs 1000 + tanpa checkpoint, payment_gap gabungan lunas / 100 vs 101 / anak tanpa induk,
+  bill_seq_gap (lubang, void, non-standar), hari ini tidak muncul, row policy BR (`ok:3`, scope PB).
+
+### Belum / risiko terbuka
+- Semua test & SQL belum dieksekusi; kemungkinan galat tipe ClickHouse (Decimal campuran di `if`, `range` UInt64) baru
+  terlihat saat harness dijalankan.
+- [B] `paymentTotal` vs kembalian tunai (T-5), arti `otherTax*`, pola `billNum` brand selain `ok`.
+- Brand `pb`/`imd` wajib `oms-reparse` sebelum halaman anomali dinyalakan; `ok` via `oms-backfill --from 2026-11-26`.
+
 ## Rekonsiliasi merge #165 + penomoran ulang G67 → G68 (25 Nov 2026)
 
 Worktree `efn-platform-g67`, branch `feat/esb-insight-pl-waste-fillrate`, saat lead menjalankan `git merge origin/main`

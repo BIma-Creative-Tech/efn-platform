@@ -232,6 +232,19 @@ class TestInsightTokenV3(TransactionCase):
             _build("D", brs=many)
         self.assertEqual(len(_build("D", brs=many[:50])["brs"]), 50)
 
+    def test_g70_ok_brand_branches(self):
+        # G70: akun ESB `ok` -> PT OK; `brs` "ok:<id>" sah dan diurutkan ASCII (imd < ok < pb).
+        self.assertIn("ok", it.ESB_BRANDS)
+        self.assertEqual(it.BRAND_COMPANY_CODES["ok"], frozenset({"OK"}))
+        payload = _build("D", codes=["OK"], cids=[8], brs=["ok:9"])
+        token = it.encode_token_v3(payload, VECTOR_KEY)
+        self.assertEqual(it.verify_token_v3(token, VECTOR_KEY, now=NOW)["brs"], ["ok:9"])
+        mixed = _build("D", codes=["OK", "PB"], cids=[5, 8], brs=["pb:7", "ok:9", "imd:3"])
+        self.assertEqual(mixed["brs"], ["imd:3", "ok:9", "pb:7"])
+        for brs in (["OK:9"], ["ok:09"], ["oke:9"], ["ok:0"]):
+            with self.subTest(brs=brs), self.assertRaisesRegex(ValueError, "bad_brs"):
+                it.validate_claims_v3({**payload, "brs": brs})
+
     def test_size_limit_t8(self):
         payload = _build("D", brs=[f"bacha:{4294967295 - i}" for i in range(50)], codes=["BCF", "BCR"], cids=[4, 5])
         token = it.encode_token_v3(payload, VECTOR_KEY)

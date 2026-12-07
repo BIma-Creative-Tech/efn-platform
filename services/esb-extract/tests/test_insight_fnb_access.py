@@ -61,14 +61,27 @@ OMS_BR_VIEWS = {
     "v_esb_oms_fin_mapping_quality",
     "v_esb_oms_freshness",
 }
-BR_VIEWS = {
-    "v_esb_branch_list",
-    "v_esb_store_sales_daily",
-    "v_esb_store_menu_daily",
-    "v_esb_store_payment_daily",
-    "v_esb_store_receipt_daily",
-} | OMS_BR_VIEWS
-STORE_VIEWS = BR_VIEWS - {"v_esb_branch_list"} - OMS_BR_VIEWS
+# G70 anomali OMS (29-g70-esb-oms-anomaly.sql, docs/04 §34.5): kelas BR.
+ANOM_BR_VIEWS = {
+    "v_esb_oms_anom_date_shift",
+    "v_esb_oms_anom_retail_sc",
+    "v_esb_oms_anom_summary_gap",
+    "v_esb_oms_anom_payment_gap",
+    "v_esb_oms_anom_bill_seq_gap",
+    "v_esb_oms_anomaly_daily",
+}
+BR_VIEWS = (
+    {
+        "v_esb_branch_list",
+        "v_esb_store_sales_daily",
+        "v_esb_store_menu_daily",
+        "v_esb_store_payment_daily",
+        "v_esb_store_receipt_daily",
+    }
+    | OMS_BR_VIEWS
+    | ANOM_BR_VIEWS
+)
+STORE_VIEWS = BR_VIEWS - {"v_esb_branch_list"} - OMS_BR_VIEWS - ANOM_BR_VIEWS
 # Kontrak kolom §28.15.8 (urutan tetap; frontend menulis query fstore_* terhadap daftar ini).
 STORE_COLUMNS = {
     "v_esb_store_sales_daily": (
@@ -128,7 +141,7 @@ def test_store_views_share_source_with_pt_pair() -> None:
 
 def test_store_payment_drops_branch_zero() -> None:
     stmt = _view_stmt("v_esb_store_payment_daily")
-    assert stmt.rstrip().endswith("FROM efn_dwh.v_esb_payment_daily\nWHERE branch_id != 0")
+    assert stmt.rstrip().endswith("FROM efn_dwh.v_esb_payment_daily_fb\nWHERE branch_id != 0")
     # Hanya view ini yang ber-WHERE (wrapper lain = kolom polos dari satu sumber).
     assert strip_comments(ACCESS).count("\nWHERE ") == 1
 
@@ -174,7 +187,7 @@ SHARED_CLAUSES = (
     r"match(getSetting('SQL_efn_codes'), '^[A-Z]{2,8}(,[A-Z]{2,8})*\$')",
     r"match(getSetting('SQL_efn_cids'), '^([0-9]{1,10}(,[0-9]{1,10})*)?\$')",
     r"match(getSetting('SQL_efn_brs'), "
-    r"'^((bacha|cup|imd|pb|wtz):[1-9][0-9]{0,9}(,(bacha|cup|imd|pb|wtz):[1-9][0-9]{0,9})*)?\$')",
+    r"'^((bacha|cup|imd|ok|pb|wtz):[1-9][0-9]{0,9}(,(bacha|cup|imd|ok|pb|wtz):[1-9][0-9]{0,9})*)?\$')",
     "has(splitByChar(',', getSetting('SQL_efn_codes')), company_code)",
     "getSetting('SQL_efn_sig3') = lower(hex(SHA256(concat('$1', '|', getSetting('SQL_efn_cids'), '|', "
     "getSetting('SQL_efn_codes'), '|', getSetting('SQL_efn_brs')))))",
@@ -190,7 +203,7 @@ def test_policy_manifest_classes() -> None:
     manifest = esb_policy_manifest()
     assert {v for v, c in manifest.items() if c == "PT"} == PT_VIEWS
     assert {v for v, c in manifest.items() if c == "BR"} == BR_VIEWS
-    assert len(PT_VIEWS) + len(BR_VIEWS) == 36
+    assert len(PT_VIEWS) + len(BR_VIEWS) == 42
     views = insight_views()
     # Kelas PT wajib untuk setiap view yang memuat cogs/mdr (Q-INS-F3).
     for name, (cols, _src) in views.items():
@@ -287,6 +300,15 @@ BAD_BRS = [
     "pb:12345678901",
     "pb:７",
 ]
+
+
+def test_g70_ok_brand_branch_scope_accepted_and_isolated() -> None:
+    ok_store = scope("12", "OK", "ok:3")
+    for view in ANOM_BR_VIEWS:
+        assert policy_allows(view, ok_store, row("ok", "OK", 3)), view
+        assert not policy_allows(view, ok_store, row("ok", "OK", 4)), view
+        assert not policy_allows(view, ok_store, row("pb", "PB", 3)), view
+    assert not policy_allows("v_esb_oms_anomaly_daily", scope("12", "OK", "OK:3"), row("ok", "OK", 3))
 
 
 def test_sig3_vector_strings() -> None:

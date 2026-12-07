@@ -19,6 +19,7 @@ Urutan tulis per slice = pola §25.4: raw_doc -> mart -> extract_checkpoint (ter
 halaman (`ESB_OMS_MAX_PAGES`) = gagal (`partial`), tanpa checkpoint (§33.4 butir 4).
 """
 
+import json
 import logging
 import threading
 import time
@@ -55,6 +56,7 @@ from efn_esb.oms_transform import (
     oms_rows,
     parse_day,
     prepare_bill,
+    retail_category_rows,
     strip_oms,
     transform_bills,
     transform_branch_daily,
@@ -349,6 +351,10 @@ def run_master(ctx: OmsContext, today: date) -> Outcome:
     result.tables = {
         "dim_esb_oms_visit_purpose": transform_visit_purposes(visits, cfg.key, cfg.company_code, version),
         "dim_esb_oms_payment_method": transform_payment_methods(methods, cfg.key, cfg.company_code, version),
+        # G70: kategori retail dari konfigurasi (ESB_OMS_RETAIL_CATEGORIES), tanpa panggilan ESB.
+        "dim_esb_oms_retail_category": retail_category_rows(
+            cfg.key, ctx.oms.retail_categories.get(cfg.key, ()), version
+        ),
     }
     key = today.isoformat()
     result.raw = [RawDoc(EP_VISIT, key, today, visits), RawDoc(EP_PAYMENT, key, today, methods)]
@@ -506,6 +512,124 @@ def run_oms_backfill(
         log.error("brand=%s oms-backfill gagal error=%s", cfg.key, type(exc).__name__)
         run.status = "error"
     return _finish(run, api.calls, outcome, store, started)  # type: ignore[arg-type]
+
+
+# ================================================================== G70 oms-reparse (tanpa panggilan ESB)
+RAW_SALES_SQL = """
+SELECT doc_key, doc_date, payload
+FROM $raw.raw_doc FINAL
+WHERE brand = {brand:String} AND endpoint = {endpoint:String}
+  AND doc_date >= {start:Date} AND doc_date <= {end:Date}
+"""
+# has_member TIDAK bisa diturunkan ulang dari raw_doc (kunci member dibuang sebelum raw, §33.6) -> diambil dari mart
+# (nilai per struk tidak berubah antar-versi; max lintas versi = 1 bila pernah ber-member).
+HAS_MEMBER_SQL = """
+SELECT branch_code, sales_date, sales_num, max(has_member)
+FROM $mart.fact_esb_oms_bill
+WHERE brand = {brand:String} AND sales_date >= {start:Date} AND sales_date <= {end:Date}
+GROUP BY branch_code, sales_date, sales_num
+"""
+
+
+def parse_sales_doc_key(doc_key: str) -> tuple[date, str] | None:
+    """`<YYYY-MM-DD>|<branch_code>` (doc_key raw sales-head G69) -> (hari, kode cabang); bentuk lain -> None."""
+    day_text, sep, code = doc_key.partition("|")
+    if not sep or not code:
+        return None
+    try:
+        return date.fromisoformat(day_text), code
+    except ValueError:
+        return None
+
+
+def reparse_slice(
+    cfg: BrandConfig,
+    branch_code: str,
+    branch_id: int,
+    day: date,
+    payload: Any,
+    has_member: Mapping[str, int],
+    version: datetime,
+) -> OmsSlice:
+    """Payload raw_doc (sudah di-strip) -> slice `oms_sales` versi baru, TANPA raw baru. Payload bukan list -> error."""
+    if not isinstance(payload, list):
+        raise OmsParseError("raw_doc sales-head bukan list struk")
+    bills = [
+        OmsBill(row, has_member.get(str(row.get("salesNum") or "").strip(), 0))
+        for row in payload
+        if isinstance(row, dict)
+    ]
+    key = SliceKey(cfg.key, cfg.company_for(branch_id), branch_id, branch_code, day, version)
+    tables = transform_bills(bills, key)
+    result = OmsSlice(SliceTask(day, E_SALES, branch_code), version, errors=tables.errors)
+    result.tables = tables.tables
+    return result
+
+
+def run_oms_reparse(
+    cfg: BrandConfig,
+    store: OmsStore,
+    start: date,
+    end: date,
+    stop: threading.Event,
+) -> tuple[RunRecord, list[tuple[date, str]]]:
+    """G70 (docs/04 §34.2): isi ulang mart struk/baris/pembayaran OMS dari `efn_esb.raw_doc` (payload ter-strip; kolom
+    otherTax*/vat/salesDate masih ada) dengan `_version` baru -> kolom G70 terisi untuk slice lama. Tanpa login/API
+    ESB. Hanya slice yang SUDAH punya checkpoint `oms_sales` (raw tanpa checkpoint = slice gagal, tidak dihidupkan).
+    Urutan tulis: mart -> checkpoint `oms_sales` baru (TERAKHIR; tanpa itu view menyembunyikan slice). Slice
+    ber-checkpoint tanpa raw -> dilewati, error `raw_missing`, dikembalikan (hari, cabang) untuk `oms-backfill --force`.
+    Mode extract_run `oms_reparse`."""
+    started = time.monotonic()
+    run = RunRecord(cfg.key, "oms_reparse", datetime.now(UTC), uuid.uuid4())
+    outcome = Outcome()
+    missing: list[tuple[date, str]] = []
+    try:
+        params = {"brand": cfg.key, "start": start, "end": end}
+        done = {
+            (scope, day)
+            for (entity, scope, day) in store.checkpoints(cfg.key, start)
+            if entity == E_SALES and start <= day <= end
+        }
+        branch_ids = load_branch_ids(store, cfg.key)
+        members: dict[tuple[str, date], dict[str, int]] = {}
+        for code, day, num, member in store.query_rows(render(HAS_MEMBER_SQL, store), params):
+            members.setdefault((str(code), day), {})[str(num)] = int(member)
+        raw = store.query_rows(render(RAW_SALES_SQL, store), {**params, "endpoint": EP_SALES})
+        payloads: dict[tuple[str, date], str] = {}
+        for doc_key, _doc_date, payload_text in raw:
+            parsed = parse_sales_doc_key(str(doc_key))
+            if parsed is not None:
+                payloads[(parsed[1], parsed[0])] = str(payload_text)
+        for code, day in sorted(done, key=lambda item: (item[1], item[0])):
+            if stop.is_set():
+                break
+            payload_text = payloads.get((code, day))
+            if payload_text is None:
+                outcome.errors += 1
+                missing.append((day, code))
+                log.warning("brand=%s entity=%s day=%s status=error reason=raw_missing", cfg.key, E_SALES, day)
+                continue
+            try:
+                result = reparse_slice(
+                    cfg, code, branch_ids.get(code, 0), day, json.loads(payload_text),
+                    members.get((code, day), {}), version_now(),
+                )  # fmt: skip
+            except Exception as exc:  # satu slice rusak -> dicatat, slice lain lanjut; versi lama tetap terbaca
+                outcome.errors += 1
+                name = type(exc).__name__
+                log.error("brand=%s entity=%s day=%s status=error error=%s", cfg.key, E_SALES, day, name)
+                continue
+            for table, rows in result.tables.items():
+                store.insert(table, OMS_TABLES[table], rows)
+            marker = checkpoint_row(cfg.key, result.task, result.version, result.rows, 0)
+            store.insert_control("extract_checkpoint", CHECKPOINT_COLUMNS, [marker])
+            outcome.slices += 1
+            outcome.rows += result.rows
+            outcome.errors += result.errors
+    except Exception as exc:
+        log.error("brand=%s oms-reparse gagal error=%s", cfg.key, type(exc).__name__)
+        run.status = "error"
+    return _finish(run, 0, outcome, store, started), missing  # type: ignore[arg-type]
 
 
 def oms_loop(
