@@ -443,3 +443,50 @@ rencana lama yang dilanjutkan dengan identitas berbeda. Urutan (§30.17.16):
 4. Pasang rilis A1 **prodplan + insight-web bersamaan** (§3 langkah 3); flag tetap `false` sampai keduanya hidup.
 5. Hapus secret & env lama (§2.1).
 6. Uji login ESB staging (§4), hitung rencana, posting transfer; approve/SoD menunggu akun ESB kedua (Q-PP17).
+
+## 13. Stack uji staging terpisah `efn-pps` + persetujuan satu orang (amandemen A2, §30.18)
+
+Tujuan: menguji modul Produksi terhadap **ESB staging** di URL sendiri tanpa menyentuh efn-prod (keputusan pemilik
+proyek 4 Des 2026). Stack hanya berisi postgres, prodplan (+ `prodplan-tls`), insight-web (+ 2 sidecar), Traefik, dan
+docker-socket-proxy; ±0,6 GB RAM. Odoo, ClickHouse, dan observability tidak ikut: halaman Insight lain tidak berfungsi di
+host ini, hanya `/produksi` (gerbangnya login ESB, bukan SSO Odoo).
+
+**URL:** `https://insight-stg.efn.local:9445/produksi`. Host berbeda dari efn-prod (`insight.efn.local`) supaya cookie
+`__Host-epp` tidak bertabrakan (cookie tidak membedakan port). Hosts Windows (admin): `127.0.0.1 insight-stg.efn.local`.
+Sertifikat edge = self-signed dev worktree ini → browser memberi peringatan sekali.
+
+```bash
+git worktree add ../efn-platform-ppstg <branch>        # satu worktree = secret + CA sendiri
+cd ../efn-platform-ppstg && APP_ENV=dev bash scripts/gen-secrets.sh
+# infra/compose/.env (tidak di-commit), nilai non-rahasia:
+#   EFN_STACK=efn-pps  COMPOSE_PROJECT_NAME=efn-pps  EFN_SUBNET_BASE=10.253  APP_ENV=staging  TRAEFIK_DOMAIN=efn.local
+#   EFN_PUBLIC_BIND=127.0.0.1  EFN_HTTP_PORT=8088  EFN_HTTPS_PORT=8445  EFN_WG_BIND=127.0.0.1  EFN_WG_HTTPS_PORT=9445
+#   EFN_INTERNAL_EXTRA_CIDR=10.253.0.0/24  EFN_INSIGHT_ODOO_URL=https://erp.efn.local:9443
+#   INSIGHT_PRODPLAN_ENABLED=true  PRODPLAN_ENABLED=true  PRODPLAN_WRITE_ENABLED=true  PRODPLAN_STAGING_SELF_APPROVE=true
+#   PRODPLAN_ESB_BASE_URL=https://stg7.esb.co.id/core-stg  PRODPLAN_ESB_COMPANY_CODES=pb=<companyCode staging>
+#   PRODPLAN_BRANDS=pb  PRODPLAN_CK_BRANCHES=pb:4=7
+# infra/compose/ppstg.override.local.yml (di-exclude git) menimpa label router:
+#   services: { insight-web: { labels: { traefik.http.routers.insight.rule: "Host(`insight-stg.efn.local`)" } } }
+cd infra/compose
+dc() { docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.local-edge.yml \
+  -f docker-compose.prodplan.yml -f ppstg.override.local.yml --env-file .env --profile '*' "$@"; }
+dc build postgres prodplan insight-web
+dc up -d postgres                                           # volume baru: 00-roles + migrasi 23..25 otomatis
+dc up -d --no-deps docker-socket-proxy docker-socket-proxy-tls acme-dns-init
+dc up -d --no-deps prodplan prodplan-tls insight-web insight-web-tls insight-web-pp-tls traefik
+```
+
+- Persetujuan satu orang hanya aktif karena `PRODPLAN_STAGING_SELF_APPROVE=true` + base URL staging; dengan base URL
+  production proses menolak start (`self_approve_not_staging`). Banner modul menampilkan "Mode uji satu orang"; log
+  audit server (`prodplan.audit_event`, detail `self_approved`) mencatat setiap persetujuan seperti ini, dan log start
+  memuat `prodplan_staging_self_approve_on` (WARNING).
+- Akun ESB staging yang dipakai login harus punya izin peran planner **dan** kepala gudang (§30.17.6), supaya satu orang
+  bisa membuat, memutuskan transfer, menyetujui, dan memposting.
+- Volume PostgreSQL baru wajib `chown 999:999` sekali (gejala: `mkdir .../pgdata: Permission denied`, restart terus):
+  `MSYS_NO_PATHCONV=1 docker run --rm -v efn-pps_pg-data:/d alpine:3 chown 999:999 /d`.
+- 404 dari Traefik tepat setelah container insight-web dibuat ulang = router belum termuat (container masih
+  `starting`); tunggu ±30 detik atau `docker restart efn-pps-traefik-1`.
+- Mematikan: `dc stop` (data tetap di volume `efn-pps_*`). Menghapus: `dc down -v`, lalu `git worktree remove`.
+- Stack ini **tidak** membuktikan alur dua orang. Uji dua akun tetap syarat §10 sebelum tulis production, dan uji itu
+  **wajib dengan `PRODPLAN_STAGING_SELF_APPROVE=false`** (SEC-PPS-05).
+- Baris staging hanya dijaga pengecekan SoD aplikasi (CHECK DB v2 melonggarkan staging di semua stack, SEC-PPS-04).

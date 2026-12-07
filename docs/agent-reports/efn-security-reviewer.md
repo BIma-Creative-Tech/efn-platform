@@ -166,3 +166,73 @@ Temuan:
 
 Belum terverifikasi: `git show 9a78f4b` tidak dijalankan (tanpa shell; file dibaca dari tree worktree); test/CI tidak dijalankan;
 performa nyata view di ClickHouse 24.8; isi ekspor CSV /payments.
+
+## 4 Des 2026 — G66 amandemen A2 persetujuan satu orang khusus ESB staging (`feat/prodplan-staging-self-approve`)
+
+**Verdict: boleh merge.** 0 blocker / 0 major / 3 minor / 3 info. Pengecualian SoD tidak bisa menyentuh data atau proses
+production: dijaga tiga lapis independen (start proses, filter env rencana, CHECK DB). Setiap persetujuan yang memakai
+pengecualian tercatat di `audit_event` yang append-only, dalam transaksi yang sama. Migrasi 25 aman untuk DB production yang sudah ada.
+
+**(1) Bisakah pengecualian berlaku untuk production? Tidak.**
+- Proses: `config.py:116-119` `check_self_approve` dipanggil di `preflight()` (`:128`, jalan juga saat `PRODPLAN_ENABLED=false`)
+  dan di `Settings.from_env()` (`:313-314`). Keduanya membaca env yang sama (`os.environ`) lewat `validate_base_url` yang sama,
+  jadi tidak ada beda jalur. `esb_env` hanya diturunkan dari allowlist dua URL persis (`:28-31`, `:100-106`); tidak ada env
+  terpisah untuk "env" yang bisa diakali. Flag hanya `"true"` persis (`_flag`). `__main__.py:86-101`: kedua cek -> exit 2.
+- Rencana: `service.py:326` mensyaratkan flag **dan** `plan["esb_env"] == "staging"`. Lapis tambahan yang sudah ada:
+  `_visible` (`service.py:343-349`) membalas 404 untuk rencana yang `esb_env`-nya beda dengan proses. Jadi proses staging tidak
+  pernah memuat baris production, dan proses production tidak bisa menyalakan flag.
+- `esb_env` baris ditulis dari settings proses, bukan input klien. Jadi proses production tidak bisa membuat baris berlabel staging.
+- DB: `25-...sql:36-39` `plan_sod_check_v2` tetap menjaga baris `esb_env='production'` persis seperti CHECK di 23.
+- `plan_transfer` sejak awal tidak punya CHECK SoD di DB (tidak berubah). Untuk keputusan transfer, pengecualian hanya dijaga
+  di aplikasi (dua lapis di atas). Ini memadai.
+
+**(2) Auditabilitas: ya, di DB.** `service.py:937,958` (transfer approve/reject) dan `:971,984` (plan_approved) menambahkan
+`self_approved: true` hanya bila `check_sod` mengembalikan True (`workflow.py:235-238`). Ini juga mencakup kasus kontributor,
+bukan hanya pembuat/pengaju. Audit ditulis dalam transaksi yang sama dengan UPDATE. `audit_event` append-only untuk role
+aplikasi (`23-prodplan-g66.sql:215`, REVOKE UPDATE/DELETE/TRUNCATE); purge hanya lewat fungsi setelah 1825 hari. Kekurangannya
+ada di tampilan (lihat SEC-PPS-03).
+
+**(3) Keamanan migrasi pada DB production yang sudah ada: aman.**
+- `\connect efn_prodplan` aman karena 23 selalu membuat DB lebih dulu (`\gexec`), dengan urutan yang sama di initdb dan di loop `deploy.sh:740-747`.
+- Pencarian constraint lewat `pg_get_constraintdef(...) LIKE '%approved_by_sub <> created_by_sub%'` cocok dengan bentuk
+  keluaran PG (`((approved_by_sub <> created_by_sub) AND ...)`). v2 dikecualikan lewat nama. DROP dan ADD terjadi dalam satu
+  `BEGIN/COMMIT`, jadi tidak ada jendela tanpa constraint. Baris lama memenuhi CHECK lama, sehingga otomatis memenuhi v2 yang
+  lebih longgar; validasi ADD tidak bisa gagal. Migrasi idempoten: pada jalan ulang, loop kosong dan `IF NOT EXISTS` melewati ADD.
+- Bila pola LIKE tidak cocok (format tak terduga), CHECK lama tetap ada. Akibatnya persetujuan satu orang di staging ditolak DB,
+  jadi tetap fail-closed dan tidak berbahaya. Rollback kode ke versi lama dengan v2 terpasang juga aman, karena app lama tetap
+  menegakkan SoD. Kunci ACCESS EXCLUSIVE berlangsung singkat (tabel kecil).
+
+**Temuan**
+- **SEC-PPS-01 (minor, defense-in-depth):** `scripts/check-encryption.sh:1072-1073` (daftar flag default `false` untuk render
+  prod-prodplan / prod-prodplan-odoo / prod-stack) dan `:896-899` (cek format boolean) tidak memuat `PRODPLAN_STAGING_SELF_APPROVE`.
+  Compose sudah memberi default `false` (`docker-compose.prodplan.yml:69`) dan runtime menolak URL production. Namun gerbang CI
+  tidak akan menangkap regresi seperti default compose diubah ke `true` atau nilai non-boolean. Saran: tambahkan
+  `prodplan:PRODPLAN_STAGING_SELF_APPROVE` ke loop default-false. Opsional, meniru pola `:839-845`: tolak render `prod*` dengan
+  base URL staging + flag `true`, kecuali stack uji `efn-pps` memakai label non-prod.
+- **SEC-PPS-02 (minor, observabilitas):** `__main__.py:115-116` mengekspor `WRITE_ENABLED` dan `INFO(esb_env, mfg_mode)`, tetapi
+  tidak ada metrik maupun `log_event` saat start yang menyatakan pengecualian SoD aktif. Dengan begitu operator dan Grafana tidak
+  bisa mendeteksi flag yang tertinggal menyala. Saran: `metrics.SELF_APPROVE.set(...)` atau label di `INFO`, plus log
+  `prodplan_staging_self_approve_enabled` (WARNING) saat start.
+- **SEC-PPS-03 (minor, akurasi klaim audit):** `components/pp/EnvBanner.tsx:30-31` ("setiap persetujuan seperti ini tercatat di
+  Riwayat") dan ringkasan manajemen ADR-051 `:368-370` melebihkan kenyataan. `HistoryPanel` (`components/pp/PlanFlow.tsx:561-568`)
+  hanya menampilkan nama pembuat/pengaju/penyetuju. Penanda `self_approved` dan keputusan transfer tidak tampil; detailnya hanya
+  ada di `prodplan.audit_event` (perlu akses DB). Saran: tampilkan lencana "disetujui sendiri (uji staging)" dari audit, atau ubah
+  teks menjadi "tercatat di log audit server".
+- **SEC-PPS-04 (info):** sejak migrasi 25, baris staging di DB mana pun, termasuk stack yang flag-nya OFF, hanya dijaga SoD
+  aplikasi, tidak lagi oleh CHECK. Ini dapat diterima karena production tetap dijaga DB, dan efn-prod (ESB production EBP) tidak
+  bisa menyalakan flag. Perlu dicatat agar tidak ada yang mengandalkan CHECK DB untuk baris staging.
+- **SEC-PPS-05 (info):** syarat buka kunci §30.17.12 ("uji dua akun") harus dijalankan dengan flag **OFF**. Bila flag ON, SoD tidak
+  pernah menolak, sehingga uji itu tidak membuktikan apa-apa. Saran: tambahkan satu kalimat eksplisit di runbook prodplan §13
+  dan di checklist PR pembuka kunci L-250.
+- **SEC-PPS-06 (info):** `/v1/meta` hanya mengekspos `staging_self_approve` untuk sesi (`service.py:400-424`), bukan untuk
+  pemanggil anonim. Ini benar. `sodSubject()` (`lib/prodplan-format.ts:202-209`) hanya meniadakan petunjuk di UI; keputusan tetap
+  di server.
+
+**Kontrol yang sudah benar:** flag fail-closed (`true` persis, default `false` di compose); cek di preflight dan di from_env;
+tidak ada konstanta kode yang membuka pengecualian untuk production; `PROD_WRITE_UNLOCKED=False` tidak tersentuh; filter env di
+`_visible`; audit append-only dalam transaksi yang sama; CHECK DB production tidak berubah; tidak ada secret, PII, atau log baru.
+
+**Belum terverifikasi:** `git diff` tidak dijalankan (reviewer tanpa shell; file dibaca dari tree worktree). Runbook §13, path
+filter CI, dan `prodplan-types.ts` hanya dicek sekilas. Test tidak dijalankan ulang oleh reviewer (mengandalkan laporan lead:
+pytest 436 lulus termasuk integrasi PG 16 migrasi 23-25). Kecocokan pola LIKE dengan `pg_get_constraintdef` diverifikasi secara
+penalaran, dan dikonfirmasi tidak langsung oleh test integrasi tersebut.

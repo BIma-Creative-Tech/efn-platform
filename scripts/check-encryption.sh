@@ -896,7 +896,8 @@ check_compose() {
              and ((($w.environment // {}).PRODPLAN_ESB_BASE_URL // "")
                   | IN("https://services.esb.co.id/core", "https://stg7.esb.co.id/core-stg"))
              and ((($w.environment // {}).PRODPLAN_ENABLED // "") | tostring | test("^(true|false)$"))
-             and ((($w.environment // {}).PRODPLAN_WRITE_ENABLED // "") | tostring | test("^(true|false)$")))' \
+             and ((($w.environment // {}).PRODPLAN_WRITE_ENABLED // "") | tostring | test("^(true|false)$"))
+             and ((($w.environment // {}).PRODPLAN_STAGING_SELF_APPROVE // "") | tostring | test("^(true|false)$")))' \
       <<< "$json" > /dev/null \
     || err "[$label] prodplan: wajib hanya network prodplan-db+insight-plan+egress-prodplan (+prodplan-rpc overlay prodplan-odoo), read_only, cap_drop ALL tanpa cap_add, tanpa port/Traefik, profil data, user non-root uid, PG_SSLMODE verify-full, PRODPLAN_ESB_BASE_URL salah satu dari dua URL ESB, flag boolean (docs/04 §30.1/§30.3)"
   #      (e) sidecar: namespace benar, CN/listen/target persis (tanpa --disable-authentication sudah dicek langkah 3)
@@ -1070,7 +1071,7 @@ check_compose() {
         <<< "$json" > /dev/null \
       || err "[$label] prodplan/prodplan-tls/insight-web-pp-tls tidak ter-render (overlay docker-compose.prodplan.yml / profil data)"
     for ks in prodplan:PRODPLAN_ENABLED prodplan:PRODPLAN_WRITE_ENABLED insight-web:INSIGHT_PRODPLAN_ENABLED \
-              prodplan:PRODPLAN_ODOO_PROVISION_ENABLED; do
+              prodplan:PRODPLAN_ODOO_PROVISION_ENABLED prodplan:PRODPLAN_STAGING_SELF_APPROVE; do
       jq -e --arg s "${ks%%:*}" --arg k "${ks#*:}" '(.services[$s].environment[$k] // "") == "false"' <<< "$json" > /dev/null \
         || err "[$label] ${ks%%:*}: ${ks#*:} harus diteruskan dengan default false di render prod (docs/04 §30.3/§30.17.11)"
     done

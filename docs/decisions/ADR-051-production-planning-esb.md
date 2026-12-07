@@ -5,6 +5,7 @@
   (bukan env). **Amandemen A1 (25 Nov 2026, §8):** Q-PP2 **disetujui pemilik proyek** (penyimpangan §3.4 diterima);
   Q-PP1 **diganti** keputusan pemilik proyek "login per pengguna ke ESB" (disetujui); syarat membuka kunci tulis production
   kini = akun ESB **perorangan non-admin** per planner/kepala gudang + PR terpisah (§8.6). Rincian teknis A1 tetap Proposed.
+  **Amandemen A2 (4 Des 2026, §9):** persetujuan satu orang **khusus ESB staging** untuk pengujian (disetujui pemilik proyek).
 - **Tanggal:** 2026-11-24 (Gelombang 66) · revisi 2026-11-24 (hasil uji tulis staging ESB, §1.3 butir 5–7, §3.4) ·
   amandemen A1 2026-11-25 (identitas per pengguna ESB, §8)
 - **Pemutus:** pemilik proyek (lingkup, penyimpangan draft §3.4), IT klien (akun API non-admin, staging ESB), kepala
@@ -359,3 +360,38 @@ kunci identitas, cakupan JIT vs impor batch, retensi shadow user, cabang per use
   service non-admin).
 - Akun ESB perorangan non-admin production tersedia (PR pembuka kunci §8.6).
 - Fit-gap `efn-odoo-functional` untuk provisioning selesai; cutover PB (G43).
+
+---
+
+## 9. Amandemen A2 — persetujuan satu orang khusus ESB staging (4 Des 2026)
+
+> **Ringkasan manajemen.** Untuk menguji modul Produksi di ESB staging, satu orang boleh membuat **dan** menyetujui
+> rencananya sendiri. Ini hanya berlaku untuk staging: dengan ESB production layanan menolak menyala, dan database tetap
+> menolak persetujuan oleh pembuat. Setiap persetujuan semacam itu tercatat di log audit server (`audit_event`). Biaya ±1 hari, Rp0 lisensi.
+
+### 9.1 Keputusan pemilik proyek 4 Des 2026
+| # | Keputusan | Status |
+|---|---|---|
+| 1 | Pengujian staging memakai satu akun ESB (akun kedua tidak dibuat); persetujuan satu orang diizinkan **khusus staging** | **Disetujui** |
+| 2 | URL uji staging terpisah dari efn-prod (stack lokal `efn-pps`, runbook prodplan §13) | **Disetujui** |
+
+### 9.2 Keputusan teknis (rinci `docs/04` §30.18)
+1. Flag `PRODPLAN_STAGING_SELF_APPROVE` (default `false`, hanya string `true` persis). Bersama base URL ESB production →
+   `ConfigError self_approve_not_staging`, proses tidak start (dicek juga di `preflight` saat `PRODPLAN_ENABLED=false`).
+   Tidak ada konstanta kode yang membukanya untuk production.
+2. `check_sod` tidak menolak pembuat/pengaju/kontributor bila flag aktif **dan** `plan.esb_env = 'staging'`; aksi
+   `plan_approved` / `transfer_approve|reject` mencatat `self_approved: true` di `audit_event`.
+3. CHECK DB `plan_sod_check_v2` (migrasi `25-prodplan-staging-self-approve.sql`) menggantikan CHECK lama: baris production
+   tetap dijaga persis seperti 23; baris staging dilonggarkan.
+4. `/v1/meta` memuat `staging_self_approve`; insight-web menampilkan "Mode uji satu orang" di banner staging dan tidak
+   memblokir tombol Setujui untuk rencana staging (server tetap memutuskan).
+
+### 9.3 Konsekuensi dan risiko
+- Uji staging tidak membuktikan alur dua orang. **Uji penerimaan dengan dua akun tetap syarat** membuka tulis production
+  (§8.6 tidak berubah).
+- R-O15 tidak naik untuk production: jalur kode production tidak berubah, dan DB menjaga baris production.
+- Sisa risiko: operator menyalakan flag di stack yang menunjuk production → ditolak saat start (test
+  `test_staging_self_approve.py`).
+
+### 9.4 Kapan ditinjau ulang
+Akun ESB staging kedua tersedia (flag dimatikan), atau sebelum PR pembuka kunci tulis production.

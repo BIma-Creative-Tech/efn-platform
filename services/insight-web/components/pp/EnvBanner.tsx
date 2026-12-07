@@ -25,6 +25,12 @@ export function EnvBanner({ meta, errorText }: { meta: PpMeta | null; errorText?
         : known
           ? ': dokumen yang diposting dibuat di lingkungan uji (staging) ESB.'
           : '.'}{' '}
+      {meta.staging_self_approve && !prod ? (
+        <span>
+          <strong>Mode uji satu orang:</strong> pembuat rencana boleh menyetujuinya sendiri; setiap persetujuan seperti ini
+          tercatat di log audit server.{' '}
+        </span>
+      ) : null}
       {meta.write_enabled ? (
         <span>
           Penulisan ke ESB: <strong>AKTIF</strong>.

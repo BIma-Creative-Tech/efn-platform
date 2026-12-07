@@ -224,11 +224,19 @@ def check_sod(
     created_by_sub: int | None,
     submitted_by_sub: int | None,
     contributors: Iterable[int | None] = (),
-) -> None:
+    *,
+    staging_self_approve: bool = False,
+) -> bool:
     """Penyetuju rencana/transfer ≠ pembuat ≠ pengaju ≠ siapa pun yang pernah mengubah isi rencana (SEC-227:
-    `contributors` = aktor audit `CONTENT_ACTIONS`). CHECK DB di tabel plan hanya menjaga dua kolom pertama."""
+    `contributors` = aktor audit `CONTENT_ACTIONS`). CHECK DB di tabel plan hanya menjaga dua kolom pertama.
+
+    A2 (§30.18): `staging_self_approve` (hanya True bila ESB staging, dijaga config) -> pelanggaran tidak ditolak tetapi
+    dikembalikan `True` agar pemanggil mencatat `self_approved` di audit. Tanpa pelanggaran -> `False`."""
     if actor_sub in {created_by_sub, submitted_by_sub} or actor_sub in set(contributors):
+        if staging_self_approve:
+            return True
         raise ApiError(403, "sod_violation")
+    return False
 
 
 def posting_state(rows: Iterable[Mapping[str, Any]]) -> str:
