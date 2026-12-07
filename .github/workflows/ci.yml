@@ -80,7 +80,7 @@ jobs:
             login-gateway: ['services/login-gateway/**', '.github/workflows/ci.yml']   # G62 halaman masuk staf (ADR-050)
             wa-unofficial: ['services/wa-unofficial/**', '.github/workflows/ci.yml']   # G50 WA tidak resmi (ADR-044)
             odoo:   ['services/odoo/**', 'scripts/check-odoo-deps.sh', '.github/workflows/ci.yml']
-            python: ['services/ai-ocr-worker/**', 'services/etl/**', 'services/text2sql/**', 'services/esb-extract/**', 'infra/clickhouse/**', 'services/forecast-worker/**', 'scripts/migration/**', 'scripts/check-py-lock.sh', 'scripts/lock-python-deps.sh', 'services/segment-worker/**', 'services/odoo/addons/efn_campaign/**', 'services/api-gateway/src/behavior/dto/**', 'infra/postgres/init/20-platform-g50a.sql', 'services/prodplan/**', 'infra/postgres/init/23-prodplan-g66.sql', 'infra/postgres/init/24-prodplan-esb-login.sql', '.github/workflows/ci.yml']
+            python: ['services/ai-ocr-worker/**', 'services/etl/**', 'services/text2sql/**', 'services/esb-extract/**', 'infra/clickhouse/**', 'services/forecast-worker/**', 'scripts/migration/**', 'scripts/check-py-lock.sh', 'scripts/lock-python-deps.sh', 'services/segment-worker/**', 'services/odoo/addons/efn_campaign/**', 'services/api-gateway/src/behavior/dto/**', 'infra/postgres/init/20-platform-g50a.sql', 'services/prodplan/**', 'infra/postgres/init/23-prodplan-g66.sql', 'infra/postgres/init/24-prodplan-esb-login.sql', 'infra/postgres/init/25-prodplan-staging-self-approve.sql', '.github/workflows/ci.yml']
             ai-ocr-worker: ['services/ai-ocr-worker/**', '.github/workflows/ci.yml']
             etl:           ['services/etl/**', 'services/api-gateway/src/behavior/dto/**', 'infra/postgres/init/20-platform-g50a.sql', '.github/workflows/ci.yml']
             text2sql:      ['services/text2sql/**', '.github/workflows/ci.yml']
@@ -88,7 +88,7 @@ jobs:
             segment-worker: ['services/segment-worker/**', 'services/odoo/addons/efn_campaign/**', '.github/workflows/ci.yml']     # G50 (docs/04 §28.7, ADR-047)
             esb-migrate:   ['scripts/migration/**', '.github/workflows/ci.yml']      # G43 (docs/04 §27.2)
             forecast-worker: ['services/forecast-worker/**', 'scripts/check-py-lock.sh', '.github/workflows/ci.yml']   # G44 (docs/04 §28.2, ADR-046); SEC-214 lock
-            prodplan:      ['services/prodplan/**', 'infra/postgres/init/23-prodplan-g66.sql', 'infra/postgres/init/24-prodplan-esb-login.sql', '.github/workflows/ci.yml']   # G66 (docs/04 §30, ADR-051; A1 §30.17)
+            prodplan:      ['services/prodplan/**', 'infra/postgres/init/23-prodplan-g66.sql', 'infra/postgres/init/24-prodplan-esb-login.sql', 'infra/postgres/init/25-prodplan-staging-self-approve.sql', '.github/workflows/ci.yml']   # G66 (docs/04 §30, ADR-051; A1 §30.17)
             infra:  ['infra/**', 'services/**/Dockerfile', '.github/workflows/**', 'scripts/**', 'Makefile']
 
   node:

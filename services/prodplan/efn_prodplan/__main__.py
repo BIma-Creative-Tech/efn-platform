@@ -113,6 +113,8 @@ def cmd_serve() -> int:
     from efn_prodplan.store import Database, PgActorStore, PgJobStore, PgOutboxStore
 
     metrics.WRITE_ENABLED.set(1 if settings.write_enabled else 0)
+    if settings.staging_self_approve:  # A2 (§30.18, SEC-PPS-02): flag yang lupa dimatikan harus terlihat di log
+        log_event("prodplan_staging_self_approve_on", logging.WARNING, esb_env=settings.esb_env)
     metrics.INFO.set(1, settings.esb_env, settings.mfg_mode)
     db = Database(settings.pg)
     # §30.17: tidak ada akun service ESB; semua klien bertoken sesi pengguna (memori proses ini saja).

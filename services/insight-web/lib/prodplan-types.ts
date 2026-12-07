@@ -29,6 +29,8 @@ export type PostPhase = 'transfers' | 'production';
 export interface PpMeta {
   esb_env: 'staging' | 'production' | string;
   write_enabled: boolean;
+  /** A2 (docs/04 §30.18): persetujuan satu orang aktif (prodplan hanya mengizinkannya untuk ESB staging). */
+  staging_self_approve: boolean;
   mfg_mode: string;
   brands: PpMetaBrand[];
 }
@@ -273,6 +275,7 @@ export function parseMeta(raw: unknown): PpMeta | null {
   return {
     esb_env: str(raw.esb_env, 'unknown'),
     write_enabled: bool(raw.write_enabled),
+    staging_self_approve: bool(raw.staging_self_approve),
     mfg_mode: str(raw.mfg_mode),
     brands: objs(raw.brands).map((b) => ({
       esb_brand: str(b.esb_brand),

@@ -65,6 +65,8 @@ services:
       # false = POST /v1/plans/{id}/post 409 write_disabled, worker outbox tidak mengirim. Tulis ke ESB PRODUCTION tetap
       # terkunci konstanta kode PROD_WRITE_UNLOCKED=False (L-250), bukan env.
       PRODPLAN_WRITE_ENABLED: ${PRODPLAN_WRITE_ENABLED:-false}
+      # A2 (docs/04 §30.18): persetujuan satu orang KHUSUS ESB staging. true + base URL production = exit 2 di kode.
+      PRODPLAN_STAGING_SELF_APPROVE: ${PRODPLAN_STAGING_SELF_APPROVE:-false}
       # Hanya dua nilai sah (dicek check-encryption + exit 2 di kode): https://stg7.esb.co.id/core-stg (staging, default)
       # atau https://services.esb.co.id/core (production).
       PRODPLAN_ESB_BASE_URL: ${PRODPLAN_ESB_BASE_URL:-https://stg7.esb.co.id/core-stg}

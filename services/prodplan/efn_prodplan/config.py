@@ -4,6 +4,9 @@
 - Base URL ESB hanya salah satu dari dua nilai di `ESB_BASE_URLS`; nilai lain -> `ConfigError` (exit 2).
 - L-250: tulis ke ESB production terkunci konstanta kode `PROD_WRITE_UNLOCKED` (BUKAN env). Mengubahnya = PR terpisah
   dengan review security setelah ADR-051 Accepted + Q-PP1.
+- Amandemen A2 ADR-051 (§30.18): `PRODPLAN_STAGING_SELF_APPROVE=true` mengizinkan satu orang menyetujui rencana/transfer
+  miliknya sendiri HANYA bila base URL = ESB staging. Dengan base URL production -> `ConfigError` (exit 2), tidak ada
+  konstanta yang membukanya.
 - Password PG, kunci asersi, dan API key provisioning Odoo hanya dari file `/run/secrets/*`; tidak pernah masuk
   repr/log/pesan exception.
 - §30.17 (amandemen A1 ADR-051): TIDAK ada lagi akun service ESB (`PRODPLAN_ESB_USER_<BRAND>`,
@@ -110,11 +113,19 @@ def check_write_lock(write_enabled: bool, esb_env: str, unlocked: bool | None = 
         raise ConfigError("prod_write_locked", "tulis ke ESB production terkunci di kode (L-250)")
 
 
+def check_self_approve(self_approve: bool, esb_env: str) -> None:
+    """A2 (§30.18): persetujuan satu orang hanya untuk ESB staging. Production -> `self_approve_not_staging`."""
+    if self_approve and esb_env != "staging":
+        raise ConfigError("self_approve_not_staging", "PRODPLAN_STAGING_SELF_APPROVE hanya boleh untuk ESB staging")
+
+
 def preflight(env: Mapping[str, str] | None = None) -> tuple[str, str]:
-    """Cek murah tanpa secret, dijalankan juga saat PRODPLAN_ENABLED=false: base URL + kunci tulis production."""
+    """Cek murah tanpa secret, dijalankan juga saat PRODPLAN_ENABLED=false: base URL + kunci tulis production +
+    persetujuan satu orang (A2)."""
     e: Mapping[str, str] = os.environ if env is None else env
     base_url, esb_env = validate_base_url(_str(e, "PRODPLAN_ESB_BASE_URL", DEFAULT_BASE_URL))
     check_write_lock(_flag(e, "PRODPLAN_WRITE_ENABLED"), esb_env)
+    check_self_approve(_flag(e, "PRODPLAN_STAGING_SELF_APPROVE"), esb_env)
     return base_url, esb_env
 
 
@@ -270,6 +281,8 @@ class Settings:
     pg: PgSettings
     app_env: str = "production"
     apply_yield: bool = False
+    # A2 (§30.18): True hanya bila esb_env == "staging" (dijaga `check_self_approve` di from_env).
+    staging_self_approve: bool = False
     stock_max_age_minutes: int = 30
     post_max_docs: int = 60
     date_window: tuple[int, int] = (-1, 7)
@@ -297,6 +310,8 @@ class Settings:
         base_url, esb_env = validate_base_url(_str(e, "PRODPLAN_ESB_BASE_URL", DEFAULT_BASE_URL))
         write_enabled = _flag(e, "PRODPLAN_WRITE_ENABLED")
         check_write_lock(write_enabled, esb_env)
+        staging_self_approve = _flag(e, "PRODPLAN_STAGING_SELF_APPROVE")
+        check_self_approve(staging_self_approve, esb_env)
         mfg_mode = _str(e, "PRODPLAN_ESB_MFG_MODE", "actual")
         if mfg_mode not in MFG_MODES:
             raise ConfigError("invalid_mfg_mode", "PRODPLAN_ESB_MFG_MODE wajib actual atau standard")
@@ -340,6 +355,7 @@ class Settings:
             pg=PgSettings.from_env(e),
             app_env=_str(e, "APP_ENV", "production"),
             apply_yield=_flag(e, "PRODPLAN_APPLY_YIELD"),
+            staging_self_approve=staging_self_approve,
             stock_max_age_minutes=_int_range(e, "PRODPLAN_STOCK_MAX_AGE_MINUTES", 30, 5, 240),
             post_max_docs=_int_range(e, "PRODPLAN_POST_MAX_DOCS", 60, 1, 200),
             date_window=parse_date_window(_str(e, "PRODPLAN_POST_DATE_WINDOW_DAYS", "-1,7")),

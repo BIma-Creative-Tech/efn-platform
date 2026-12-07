@@ -23,6 +23,7 @@ import {
   fmtPpQty,
   parsePhase,
   parseTab,
+  sodSubject,
   undecidedTransfers,
   type PlanTab,
 } from '@/lib/prodplan-format';
@@ -87,6 +88,7 @@ export default async function PlanDetailPage({
     posting: plan.outbox.length,
   };
   const undecided = undecidedTransfers(plan.transfers);
+  const sodSub = sodSubject(meta, plan, view.actor_id);
   const draftPlanner = plan.status === 'draft' && caps.planner;
 
   return (
@@ -103,7 +105,7 @@ export default async function PlanDetailPage({
       <Section>
         <StatusSteps status={plan.status} />
         <PlanHeaderInfo plan={plan} />
-        <WorkflowBar plan={plan} caps={caps} sub={view.actor_id} />
+        <WorkflowBar plan={plan} caps={caps} sub={sodSub} />
         {plan.status === 'submitted' && undecided > 0 ? (
           <p className="muted small" role="status">
             {undecided} usulan transfer menunggu keputusan Kepala gudang (tab Transfer).
@@ -206,7 +208,7 @@ export default async function PlanDetailPage({
             Sumber dipilih dari stok terbesar (bukan FEFO) di lokasi yang diizinkan. Kepala gudang menyetujui atau menolak tiap transfer; pembuat dan pengaju rencana tidak boleh menyetujui.
           </p>
           <ShortageNotice reqs={plan.requirements} />
-          <TransfersPanel plan={plan} caps={caps} sub={view.actor_id} />
+          <TransfersPanel plan={plan} caps={caps} sub={sodSub} />
         </Section>
       ) : null}
 

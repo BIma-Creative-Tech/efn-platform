@@ -316,6 +316,16 @@ class Service:
         )
         return {int(r["actor_sub"]) for r in rows}
 
+    def _sod(self, tx: Tx, actor: Actor, plan: Mapping[str, Any]) -> bool:
+        """Pemisahan tugas; True = persetujuan satu orang yang diizinkan A2 (staging saja, wajib diaudit)."""
+        return check_sod(
+            actor.sub,
+            plan["created_by_sub"],
+            plan["submitted_by_sub"],
+            self._contributors(tx, plan["id"]),
+            staging_self_approve=self.settings.staging_self_approve and plan["esb_env"] == "staging",
+        )
+
     # ------------------------------------------------------------------ util
     def _brand_ok(self, actor: Actor, brand: str) -> None:
         require_brand(actor, brand, [b.key for b in self.settings.brands])
@@ -408,6 +418,7 @@ class Service:
         return {
             "esb_env": self.settings.esb_env,
             "write_enabled": self.settings.write_enabled,
+            "staging_self_approve": self.settings.staging_self_approve,
             "mfg_mode": self.settings.mfg_mode,
             "brands": brands,
         }
@@ -923,7 +934,7 @@ class Service:
             plan = self._plan_for_update(tx, actor, plan_id)
             require_status(plan["status"], {"submitted"})
             check_version(int(plan["row_version"]), body.get("row_version"))
-            check_sod(actor.sub, plan["created_by_sub"], plan["submitted_by_sub"], self._contributors(tx, plan["id"]))
+            self_approved = self._sod(tx, actor, plan)
             row = tx.one(
                 "SELECT id, origin_branch_id, dest_branch_id FROM prodplan.plan_transfer"
                 " WHERE id = %s AND plan_id = %s FOR UPDATE",
@@ -944,7 +955,10 @@ class Service:
                 ),
             )
             self._bump(tx, plan["id"])
-            self._audit(tx, plan, actor, f"transfer_{decision}", rid, transfer_id=int(row["id"]), reason=reason)
+            extra = {"self_approved": True} if self_approved else {}
+            self._audit(
+                tx, plan, actor, f"transfer_{decision}", rid, transfer_id=int(row["id"]), reason=reason, **extra
+            )
             return self._plan_view(tx, plan["id"])
 
     def approve(self, actor: Actor, plan_id: str, body: Mapping[str, Any], rid: str) -> Any:
@@ -954,7 +968,7 @@ class Service:
             target = transition("approve", plan["status"])
             check_version(int(plan["row_version"]), body.get("row_version"))
             require_branches(actor, (plan["branch_id"],))
-            check_sod(actor.sub, plan["created_by_sub"], plan["submitted_by_sub"], self._contributors(tx, plan["id"]))
+            self_approved = self._sod(tx, actor, plan)
             pending = tx.one(
                 "SELECT count(*) AS n FROM prodplan.plan_transfer WHERE plan_id = %s AND status = 'proposed'",
                 (plan["id"],),
@@ -967,7 +981,7 @@ class Service:
                 ", status = %s, approved_by_sub = %s, approved_by_name = %s, approved_at = now()",
                 (target, actor.sub, actor.name),
             )
-            self._audit(tx, plan, actor, "plan_approved", rid)
+            self._audit(tx, plan, actor, "plan_approved", rid, **({"self_approved": True} if self_approved else {}))
             return self._plan_view(tx, plan["id"])
 
     def return_to_draft(self, actor: Actor, plan_id: str, body: Mapping[str, Any], rid: str) -> Any:

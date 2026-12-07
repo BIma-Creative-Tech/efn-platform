@@ -7277,6 +7277,18 @@ Teks di atas dikoreksi agar cocok dengan implementasi yang sudah benar (QA G66b;
 - **Uji staging ulang setelah perbaikan:** login, peran, cabang, SoD, logout, alur web, lockout per sumber (sumber lain
   tidak ikut terkunci); log prodplan tanpa password, token, username, maupun `c`.
 
+### 30.18 Persetujuan satu orang khusus ESB staging (amandemen A2 ADR-051, 4 Des 2026) — menang atas §30.7 dan §30.17 bila berbeda
+
+| Butir | Kontrak |
+|---|---|
+| Env | `PRODPLAN_STAGING_SELF_APPROVE` (default `false`; hanya `true` persis). Base URL production + `true` → exit 2 `self_approve_not_staging` (juga di preflight). |
+| SoD | `check_sod(..., staging_self_approve=True)` mengembalikan `True` alih-alih 403 bila aktor = pembuat/pengaju/kontributor; diaktifkan hanya bila flag aktif **dan** `plan.esb_env = 'staging'`. |
+| Audit | `plan_approved`, `transfer_approve`, `transfer_reject` menambah detail `{"self_approved": true}` bila pengecualian dipakai. |
+| DB | `prodplan.plan` CHECK `plan_sod_check_v2`: `approved_by_sub IS NULL OR esb_env = 'staging' OR (approved_by_sub <> created_by_sub AND approved_by_sub <> submitted_by_sub)` (migrasi 25, idempoten). |
+| `/v1/meta` | + `staging_self_approve: bool` (hanya untuk sesi; tanpa sesi tetap `{esb_env}`). |
+| insight-web | Banner staging menampilkan "Mode uji satu orang"; `sodSubject()` meniadakan petunjuk blokir SoD untuk rencana staging saat flag aktif. |
+| Tidak berubah | Tulis ke ESB production tetap terkunci (`PROD_WRITE_UNLOCKED=False`); syarat §30.17.12 termasuk uji dua akun. |
+
 ## 31. Insight "Margin bahan" — indeks harga bahan & atribusi margin (G67)
 
 Status: **kontrak, belum dibangun** (25 Nov 2026). Tidak ada ADR baru: turunan baca di atas ADR-040 (ESB → datamart) dan

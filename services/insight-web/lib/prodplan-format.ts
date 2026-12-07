@@ -11,6 +11,7 @@ import type {
   OutboxItem,
   OutboxStatus,
   Plan,
+  PpMeta,
   PlanStatus,
   PostPhase,
   PostingState,
@@ -192,6 +193,19 @@ export function sodBlock(plan: Pick<Plan, 'created_by_sub' | 'submitted_by_sub'>
   if (plan.created_by_sub === sub) return 'Anda pembuat rencana ini; pemisahan tugas melarang pembuat menyetujui.';
   if (plan.submitted_by_sub === sub) return 'Anda pengaju rencana ini; pemisahan tugas melarang pengaju menyetujui.';
   return null;
+}
+
+/**
+ * Id aktor untuk petunjuk SoD di UI. A2 (docs/04 §30.18): bila prodplan melaporkan persetujuan satu orang aktif DAN
+ * rencana milik ESB staging -> null (tanpa petunjuk blokir); server tetap memutuskan dan mencatat `self_approved`.
+ */
+export function sodSubject(
+  meta: Pick<PpMeta, 'esb_env' | 'staging_self_approve'> | null,
+  plan: Pick<Plan, 'esb_env'>,
+  sub: number | null,
+): number | null {
+  if (meta?.staging_self_approve && meta.esb_env === 'staging' && plan.esb_env === 'staging') return null;
+  return sub;
 }
 
 /** Kode galat dokumen `failed` (tanpa nomor ESB) yang boleh dikirim ulang oleh planner (§30.8, revisi G66). */

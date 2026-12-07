@@ -1,6 +1,6 @@
 """Integrasi PostgreSQL nyata (di-skip tanpa `PRODPLAN_TEST_DSN`).
 
-Prasyarat: DB sudah dimigrasi `infra/postgres/init/23-prodplan-g66.sql` dan DSN memakai role `efn_prodplan` (DML saja).
+Prasyarat: DB sudah dimigrasi `infra/postgres/init/23..25-prodplan-*.sql`; DSN memakai role `efn_prodplan` (DML).
 Contoh: PRODPLAN_TEST_DSN="host=postgres dbname=efn_prodplan user=efn_prodplan password=... sslmode=verify-full
 sslrootcert=/run/secrets/efn_ca_crt". Data uji dibuat dan dihapus sendiri (esb_env staging, plan_no PP-TEST-*).
 """
@@ -37,13 +37,13 @@ def db():
     return DsnDatabase(PgSettings())
 
 
-def _plan(db, created_by=1):
+def _plan(db, created_by=1, esb_env="staging"):
     with db.tx() as tx:
         row = tx.one(
             "INSERT INTO prodplan.plan (plan_no, company_code, esb_brand, esb_env, branch_id, production_location_id,"
-            " production_date, created_by_sub, created_by_name) VALUES (%s,'PB','pb','staging',4,7,%s,%s,'Uji')"
+            " production_date, created_by_sub, created_by_name) VALUES (%s,'PB','pb',%s,4,7,%s,%s,'Uji')"
             " RETURNING id",
-            (f"PP-TEST-{uuid.uuid4().hex[:8]}", date(2026, 11, 25), created_by),
+            (f"PP-TEST-{uuid.uuid4().hex[:8]}", esb_env, date(2026, 11, 25), created_by),
         )
     return row["id"]
 
@@ -55,9 +55,10 @@ def _cleanup(db, plan_id):
 
 
 def test_sod_check_constraint(db):
+    """Baris production tetap dijaga DB (25-prodplan-staging-self-approve.sql hanya melonggarkan staging)."""
     import psycopg
 
-    plan_id = _plan(db, created_by=1)
+    plan_id = _plan(db, created_by=1, esb_env="production")
     try:
         with pytest.raises(psycopg.errors.CheckViolation), db.tx() as tx:
             tx.exec("UPDATE prodplan.plan SET submitted_by_sub = 2, approved_by_sub = 1 WHERE id = %s", (plan_id,))
@@ -65,6 +66,16 @@ def test_sod_check_constraint(db):
             tx.exec("UPDATE prodplan.plan SET submitted_by_sub = 2, approved_by_sub = 2 WHERE id = %s", (plan_id,))
         with db.tx() as tx:
             tx.exec("UPDATE prodplan.plan SET submitted_by_sub = 2, approved_by_sub = 3 WHERE id = %s", (plan_id,))
+    finally:
+        _cleanup(db, plan_id)
+
+
+def test_sod_check_constraint_allows_staging_self_approval(db):
+    """A2 (§30.18): baris staging boleh disetujui pembuatnya (dijaga flag + audit di aplikasi)."""
+    plan_id = _plan(db, created_by=1, esb_env="staging")
+    try:
+        with db.tx() as tx:
+            tx.exec("UPDATE prodplan.plan SET submitted_by_sub = 1, approved_by_sub = 1 WHERE id = %s", (plan_id,))
     finally:
         _cleanup(db, plan_id)
 
