@@ -283,9 +283,7 @@ def parse_forecast_lines(body: Mapping[str, Any], today: date) -> list[dict[str,
     return out
 
 
-def aggregate_forecast(
-    lines: list[dict[str, Any]], moq: Mapping[str, int]
-) -> tuple[dict[str, dict[str, Any]], int]:
+def aggregate_forecast(lines: list[dict[str, Any]], moq: Mapping[str, int]) -> tuple[dict[str, dict[str, Any]], int]:
     """Per baris `qty_eff = ceil(qty/moq)·moq` (MOQ ada) lalu dijumlah per produk (murni). Kembalikan
     ({kode: {qty, forecast_lines}}, jumlah baris yang dibulatkan)."""
     out: dict[str, dict[str, Any]] = {}

@@ -28,10 +28,12 @@ from test_jobs import FakeReader
 NOW = datetime(2026, 12, 7, 3, 0, tzinfo=UTC)  # WIB 7 Des 2026
 T = date(2026, 12, 7)
 PB = BrandConfig(key="pb", company_code="PB", esb_company_code="CORP-UJI", ck={4: (7,), 38: (99,)})
-PLANNER = Actor(sub=2_000_000, name="Planner", roles=frozenset({"pp_planner"}), brand="pb",
-                branch_ids=frozenset({4, 12, 38}))
-WAREHOUSE = Actor(sub=2_000_001, name="Gudang", roles=frozenset({"pp_warehouse"}), brand="pb",
-                  branch_ids=frozenset({4, 12, 38}))
+PLANNER = Actor(
+    sub=2_000_000, name="Planner", roles=frozenset({"pp_planner"}), brand="pb", branch_ids=frozenset({4, 12, 38})
+)
+WAREHOUSE = Actor(
+    sub=2_000_001, name="Gudang", roles=frozenset({"pp_warehouse"}), brand="pb", branch_ids=frozenset({4, 12, 38})
+)
 
 
 def settings(mode="insight"):
@@ -50,12 +52,27 @@ def settings(mode="insight"):
 def esb_routes():
     return {
         "/product/bom": {"data": [{"bomID": 201}, {"bomID": 202}, {"bomID": 301}]},
-        "/product/bom/201": {"bomID": 201, "productDetailID": 2001, "productCode": "KOPI-SUSU",
-                             "productName": "Kopi Susu", "uomName": "PORSI"},
-        "/product/bom/202": {"bomID": 202, "productDetailID": 2002, "productCode": "ESPRESSO",
-                             "productName": "Espresso", "uomName": "SHOT"},
-        "/product/bom/301": {"bomID": 301, "productDetailID": 3001, "productCode": "ROTI-A",
-                             "productName": "Roti A", "uomName": "PCS"},
+        "/product/bom/201": {
+            "bomID": 201,
+            "productDetailID": 2001,
+            "productCode": "KOPI-SUSU",
+            "productName": "Kopi Susu",
+            "uomName": "PORSI",
+        },
+        "/product/bom/202": {
+            "bomID": 202,
+            "productDetailID": 2002,
+            "productCode": "ESPRESSO",
+            "productName": "Espresso",
+            "uomName": "SHOT",
+        },
+        "/product/bom/301": {
+            "bomID": 301,
+            "productDetailID": 3001,
+            "productCode": "ROTI-A",
+            "productName": "Roti A",
+            "uomName": "PCS",
+        },
         "/product/bom/detail/201": [
             {"productDetailID": 2002, "productCode": "ESPRESSO", "uomName": "SHOT", "qty": 1},
             {"productDetailID": 5001, "productCode": "SUSU", "uomName": "ML", "qty": 50},
@@ -65,12 +82,14 @@ def esb_routes():
             {"productDetailID": 5002, "productCode": "KOPI", "uomName": "GR", "qty": 15},
             {"productDetailID": 5004, "productCode": "AIR", "uomName": "ML", "qty": 30},
         ],
-        "/product": {"data": [
-            {"productCode": "SUSU", "uomName": "ML"},
-            {"productCode": "KOPI", "uomName": "GR"},
-            {"productCode": "ES-BATU", "uomName": "GR"},
-            {"productCode": "AIR", "uomName": "ML"},
-        ]},
+        "/product": {
+            "data": [
+                {"productCode": "SUSU", "uomName": "ML"},
+                {"productCode": "KOPI", "uomName": "GR"},
+                {"productCode": "ES-BATU", "uomName": "GR"},
+                {"productCode": "AIR", "uomName": "ML"},
+            ]
+        },
     }
 
 
@@ -108,8 +127,17 @@ def test_esb_writes_are_403_preview_mode_without_db(method, args):
 
 def test_cancel_needing_delete_is_403_preview_mode():
     db = ScriptDb()
-    db.outbox = [{"id": "o1", "status": "confirmed", "doc_kind": "simple_transfer", "attempts": 1,
-                  "esb_doc_number": "ST1", "origin_branch_id": 4, "dest_branch_id": 4}]
+    db.outbox = [
+        {
+            "id": "o1",
+            "status": "confirmed",
+            "doc_kind": "simple_transfer",
+            "attempts": 1,
+            "esb_doc_number": "ST1",
+            "origin_branch_id": 4,
+            "dest_branch_id": 4,
+        }
+    ]
     body = {"reason": "uji", "row_version": 1}
     assert code_of(service(db).cancel, PLANNER, PLAN_ID, body, "rid") == (403, "preview_mode")
 
@@ -287,8 +315,13 @@ def test_order_moq_put_and_delete():
     assert "A/B" in db.order_moq
     assert svc.put_order_moq(PLANNER, "pb", "KOPI-SUSU", {"moq": None}, "rid") == {"deleted": True}
     assert "KOPI-SUSU" not in db.order_moq
-    for body in ({"moq": 0, "source": "manual"}, {"moq": 1001, "source": "manual"}, {"moq": 5, "source": "import"},
-                 {"moq": True, "source": "manual"}, {"moq": 5, "source": "manual", "x": 1}):
+    for body in (
+        {"moq": 0, "source": "manual"},
+        {"moq": 1001, "source": "manual"},
+        {"moq": 5, "source": "import"},
+        {"moq": True, "source": "manual"},
+        {"moq": 5, "source": "manual", "x": 1},
+    ):
         assert code_of(svc.put_order_moq, PLANNER, "pb", "KOPI-SUSU", body, "rid") == (422, "bad_input"), body
     assert code_of(svc.put_order_moq, WAREHOUSE, "pb", "KOPI-SUSU", {"moq": 5, "source": "manual"}, "rid") == (
         403,
@@ -340,11 +373,27 @@ def test_moq_suggestions_uom_mismatch_flag():
 def test_pack_rules_list_has_advice():
     db = ScriptDb()
     db.pack_rule_rows = [
-        {"id": 1, "company_code": "PB", "esb_brand": "pb", "product_code": "SUSU", "product_detail_id": None,
-         "base_uom": "ML", "pack_qty": D("1000"), "opened_shelf_life_hours": 48, "notes": None, "active": True,
-         "created_by_name": "cli:import-attributes", "created_at": NOW, "updated_at": NOW, "row_version": 1,
-         "closed_shelf_life_days": 10, "temperature": "chiller", "daily_use_per_store": D("200"),
-         "repack_override": None, "attr_source": "import"},
+        {
+            "id": 1,
+            "company_code": "PB",
+            "esb_brand": "pb",
+            "product_code": "SUSU",
+            "product_detail_id": None,
+            "base_uom": "ML",
+            "pack_qty": D("1000"),
+            "opened_shelf_life_hours": 48,
+            "notes": None,
+            "active": True,
+            "created_by_name": "cli:import-attributes",
+            "created_at": NOW,
+            "updated_at": NOW,
+            "row_version": 1,
+            "closed_shelf_life_days": 10,
+            "temperature": "chiller",
+            "daily_use_per_store": D("200"),
+            "repack_override": None,
+            "attr_source": "import",
+        },
     ]
     item = service(db).list_pack_rules(PLANNER, {"brand": "pb"})["items"][0]
     assert item["advice"] == {

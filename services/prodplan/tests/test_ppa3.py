@@ -85,7 +85,7 @@ def test_shared_vector_with_insight_web():
     """VEKTOR BERSAMA FE <-> BE.
     Salinan identik: services/insight-web/tests/prodplan-token-v3.test.ts ('vektor bersama').
     Ubah KEDUANYA bersamaan. Kunci = byte ASCII string hex (bukan hasil hex-decode); HMAC atas "ppa3." + payload."""
-    key_text = "0123456789abcdef" * 4
+    key_text = "0123456789abcdef" * 4  # sintetis, bukan secret — gitleaks:allow
     expected = (
         '{"aud":"prodplan","bh":"47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU","codes":["IMD","PB"],"exp":1795000060,'
         '"iat":1795000000,"jti":"AAAAAAAAAAAAAAAAAAAAAA","m":"GET","name":"Rina Pünner",'
@@ -206,15 +206,28 @@ def test_jti_format():
 
 def test_ppa2_and_ppa3_cross_rejected_by_regex():
     ppa2 = make_header(
-        {"aud": "prodplan", "bh": body_hash(b""), "exp": NOW + 60, "iat": NOW, "jti": "j" * 22, "m": "GET",
-         "p": "/v1/meta", "sid": "s" * 43},
+        {
+            "aud": "prodplan",
+            "bh": body_hash(b""),
+            "exp": NOW + 60,
+            "iat": NOW,
+            "jti": "j" * 22,
+            "m": "GET",
+            "p": "/v1/meta",
+            "sid": "s" * 43,
+        },
         KEY,
     )
     assert reason(ppa2) == "format"
     with pytest.raises(ActorInvalid) as exc:
         verify_assertion(
-            make_header_ppa3(claims(), KEY), method="GET", path="/v1/meta", body=b"", key=KEY,
-            jti_cache=JtiCache(), now=NOW,
+            make_header_ppa3(claims(), KEY),
+            method="GET",
+            path="/v1/meta",
+            body=b"",
+            key=KEY,
+            jti_cache=JtiCache(),
+            now=NOW,
         )
     assert exc.value.reason == "format"
     assert reason("ppa3." + "a" * 1801 + "." + "b" * 43) == "format"
@@ -313,8 +326,16 @@ def test_insight_app_accepts_ppa3_and_passes_actor():
 def test_insight_app_rejects_ppa2_and_session_routes_404():
     a = app()
     ppa2 = make_header(
-        {"aud": "prodplan", "bh": body_hash(b""), "exp": NOW + 60, "iat": NOW, "jti": "k" * 22, "m": "GET",
-         "p": "/v1/meta", "sid": "s" * 43},
+        {
+            "aud": "prodplan",
+            "bh": body_hash(b""),
+            "exp": NOW + 60,
+            "iat": NOW,
+            "jti": "k" * 22,
+            "m": "GET",
+            "p": "/v1/meta",
+            "sid": "s" * 43,
+        },
         KEY,
     )
     assert call(a, "GET", "/v1/meta", header=ppa2) == (
@@ -337,8 +358,15 @@ def test_insight_app_codes_without_pb_403_and_without_identity_503():
 def test_esb_app_rejects_ppa3():
     from efn_prodplan.session import SessionStore
 
-    a = App(enabled=True, assert_key=KEY, service=Stub(), ready_check=lambda: True, sessions=SessionStore(),
-            login=object(), clock=lambda: NOW)
+    a = App(
+        enabled=True,
+        assert_key=KEY,
+        service=Stub(),
+        ready_check=lambda: True,
+        sessions=SessionStore(),
+        login=object(),
+        clock=lambda: NOW,
+    )
     assert call(a, "GET", "/v1/meta", header=make_header_ppa3(claims(), KEY))[0] == 401
 
 

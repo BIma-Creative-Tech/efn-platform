@@ -91,7 +91,7 @@ describe('ppa3: pembentukan header', () => {
  * services/prodplan/tests/test_ppa3.py::test_shared_vector_with_insight_web. Ubah KEDUANYA bersamaan.
  * Kunci = byte ASCII string hex; HMAC atas "ppa3." + payload_b64url; payload = JSON tanpa spasi, urutan kunci tetap, UTF-8 apa adanya.
  */
-const VECTOR_KEY = '0123456789abcdef'.repeat(4);
+const VECTOR_KEY = '0123456789abcdef'.repeat(4); // sintetis, bukan secret — gitleaks:allow
 const VECTOR_PAYLOAD =
   '{"aud":"prodplan","bh":"47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU","codes":["IMD","PB"],"exp":1795000060,"iat":1795000000,' +
   '"jti":"AAAAAAAAAAAAAAAAAAAAAA","m":"GET","name":"Rina Pünner","p":"/v1/plans?brand=pb&limit=50","roles":["pp_planner","pp_warehouse"],"sub":7}';

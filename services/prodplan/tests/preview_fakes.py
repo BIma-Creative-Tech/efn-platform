@@ -131,8 +131,15 @@ class ScriptTx:
         if s.startswith("INSERT INTO prodplan.plan_demand") and "'forecast'" in s:
             plan_id, pd, code, name, bom, uom, qty, lines, sub = params
             db.demand.append(
-                {"product_detail_id": pd, "product_code": code, "bom_id": bom, "qty": qty, "source": "forecast",
-                 "forecast_lines": lines.obj, "created_by_sub": sub}
+                {
+                    "product_detail_id": pd,
+                    "product_code": code,
+                    "bom_id": bom,
+                    "qty": qty,
+                    "source": "forecast",
+                    "forecast_lines": lines.obj,
+                    "created_by_sub": sub,
+                }
             )
             return 1
         if s.startswith("INSERT INTO prodplan.plan_demand"):

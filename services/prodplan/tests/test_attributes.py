@@ -50,9 +50,9 @@ class FakeDb:
 
 
 SETTINGS = SimpleNamespace(
-    brand=lambda key: BrandConfig(key="pb", company_code="PB", esb_company_code="CORP-UJI", ck={4: (7,)})
-    if key == "pb"
-    else None,
+    brand=lambda key: (
+        BrandConfig(key="pb", company_code="PB", esb_company_code="CORP-UJI", ck={4: (7,)}) if key == "pb" else None
+    ),
     pg=None,
 )
 
