@@ -29,7 +29,7 @@ export interface ActorSession {
 }
 
 export class ActorError extends Error {
-  constructor(public readonly reason: 'bad_method' | 'bad_path' | 'bad_key' | 'bad_sid' | 'too_long') {
+  constructor(public readonly reason: 'bad_method' | 'bad_path' | 'bad_key' | 'bad_sid' | 'too_long' | 'bad_claims') {
     super(`actor_${reason}`);
     this.name = 'ActorError';
   }
@@ -97,5 +97,92 @@ export function signActor(i: ActorInput): string {
   const msg = `${ACTOR_PREFIX}.${payloadB64}`;
   const header = `${msg}.${hmacSha256B64Url(i.key, msg)}`;
   if (Buffer.byteLength(header, 'ascii') > ACTOR_MAX_BYTES || !ACTOR_RE.test(header)) throw new ActorError('too_long');
+  return header;
+}
+
+// ---------------------------------------------------------------- ppa3 (mode `insight`, docs/04 §30.18.2, ADR-051 A3)
+
+export const ACTOR3_PREFIX = 'ppa3';
+/** Bentuk header ppa3 (§30.18.2): total <= 2048 byte. */
+export const ACTOR3_RE = /^ppa3\.[A-Za-z0-9_-]{16,1800}\.[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Identitas dari sesi Insight terverifikasi (eis3): uid Odoo, nama tampilan, kode PT ESB, peran PP. Dibangun server dari
+ * cookie `__Host-eis`; tidak pernah dari input browser.
+ */
+export interface InsightActor {
+  sub: number;
+  name: string;
+  /** codes sesi ∩ ESB_CODES, urut naik, 1..7. */
+  codes: readonly string[];
+  /** roles sesi ∩ PP_ROLES, urut naik, 1..2. */
+  roles: readonly string[];
+}
+
+export interface ActorInputV3 {
+  actor: InsightActor;
+  method: string;
+  /** Path + query PERSIS seperti yang dikirim ke prodplan, diawali `/v1/`. */
+  path: string;
+  /** String body persis yang dikirim ('' untuk tanpa body). */
+  body: string;
+  key: string;
+  nowSec: number;
+  /** Hanya untuk test; produksi memakai newJti(). */
+  jti?: string;
+}
+
+const CONTROL_RE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const strictlyAscending = (a: readonly string[]): boolean => a.every((x, i) => i === 0 || a[i - 1] < x);
+
+/**
+ * Payload ppa3: JSON tanpa spasi, TEPAT 11 kunci berurutan (= ppa1 §30.7): aud, bh, codes, exp, iat, jti, m, name, p, roles, sub.
+ * Klaim diperiksa ketat sebelum ditandatangani (fail closed): melempar ActorError('bad_claims').
+ */
+export function buildActorPayloadV3(i: ActorInputV3): string {
+  const method = i.method.toUpperCase();
+  if (!METHODS.has(method)) throw new ActorError('bad_method');
+  if (!isValidActorPath(i.path)) throw new ActorError('bad_path');
+  if (!Number.isSafeInteger(i.nowSec)) throw new ActorError('bad_path');
+  const a = i.actor;
+  const nameLen = Array.from(a.name).length;
+  const claimsOk =
+    Number.isSafeInteger(a.sub) &&
+    a.sub >= 1 &&
+    nameLen >= 1 &&
+    nameLen <= 64 &&
+    !CONTROL_RE.test(a.name) &&
+    a.codes.length >= 1 &&
+    a.codes.length <= 7 &&
+    a.codes.every((c) => /^[A-Z]{2,3}$/.test(c)) &&
+    strictlyAscending(a.codes) &&
+    a.roles.length >= 1 &&
+    a.roles.length <= 2 &&
+    a.roles.every((r) => r === 'pp_planner' || r === 'pp_warehouse') &&
+    strictlyAscending(a.roles);
+  if (!claimsOk) throw new ActorError('bad_claims');
+  // Urutan sisipan literal = urutan kontrak (JSON.stringify mempertahankannya).
+  return JSON.stringify({
+    aud: ACTOR_AUD,
+    bh: bodyHash(i.body),
+    codes: a.codes,
+    exp: i.nowSec + ACTOR_TTL_SEC,
+    iat: i.nowSec,
+    jti: i.jti ?? newJti(),
+    m: method,
+    name: a.name,
+    p: i.path,
+    roles: a.roles,
+    sub: a.sub,
+  });
+}
+
+/** Nilai header `X-EFN-Actor` (ppa3). HMAC-SHA256(key = byte ASCII hex prodplan_assert_key, "ppa3." + payload_b64url). */
+export function signActorV3(i: ActorInputV3): string {
+  if (!/^[0-9a-fA-F]{64,}$/.test(i.key)) throw new ActorError('bad_key');
+  const payloadB64 = Buffer.from(buildActorPayloadV3(i), 'utf8').toString('base64url');
+  const msg = `${ACTOR3_PREFIX}.${payloadB64}`;
+  const header = `${msg}.${hmacSha256B64Url(i.key, msg)}`;
+  if (Buffer.byteLength(header, 'ascii') > ACTOR_MAX_BYTES || !ACTOR3_RE.test(header)) throw new ActorError('too_long');
   return header;
 }

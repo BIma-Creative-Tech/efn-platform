@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Icon } from '@/components/ui';
-import { firstParam, type SearchParams } from '@/lib/pp-page';
+import { assertEsbLoginMode, firstParam, type SearchParams } from '@/lib/pp-page';
 import { ppRequest } from '@/lib/prodplan-client';
 import { envLabel } from '@/lib/prodplan-format';
 import { LOGIN_ERROR_MESSAGES, parseLoginError } from '@/lib/prodplan-session';
@@ -18,6 +18,7 @@ export const metadata: Metadata = { title: 'Masuk - Production Order', robots: {
  * Banner lingkungan ESB dari `GET /v1/meta` tanpa sesi (hanya `esb_env`).
  */
 export default async function ProdLoginPage({ searchParams }: { searchParams: SearchParams }) {
+  assertEsbLoginMode(); // mode `insight` (§30.18.2): halaman masuk ESB tidak ada -> 404
   if (!getConfig().ppEnabled) redirect('/pp-belum-aktif');
   const err = parseLoginError(firstParam(await searchParams, 'e'));
   const metaRes = await ppRequest('', 'GET', '/v1/meta');

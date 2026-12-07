@@ -6331,6 +6331,9 @@ compose + PKI + pg role (devsecops), grup Odoo di `efn_insight` (Odoo engineer, 
 
 > **Amandemen 25 Nov 2026:** identitas pindah ke **login per pengguna ESB** (akun service ESB dihapus, asersi `ppa2`,
 > cookie `__Host-epp`, peran dari izin ESB, provisioning JIT Odoo) — **§30.17 menang** atas §30.2–§30.12 dan §30.16.
+>
+> **Amandemen A3 (7 Des 2026, G72):** mode pratinjau `PRODPLAN_AUTH_MODE=insight` (sesi Insight, akun service ESB
+> baca, tanpa tulis) + forecast pesanan toko, MOQ, atribut bahan — **§30.18 menang** atas §30.17 bila mode `insight`.
 
 ### 30.1 Komponen & jaringan
 
@@ -7276,6 +7279,234 @@ Teks di atas dikoreksi agar cocok dengan implementasi yang sudah benar (QA G66b;
   peka huruf besar/kecil di staging; perlu dikonfirmasi untuk production (Q-PP14 diperluas).
 - **Uji staging ulang setelah perbaikan:** login, peran, cabang, SoD, logout, alur web, lockout per sumber (sumber lain
   tidak ikut terkunci); log prodplan tanpa password, token, username, maupun `c`.
+
+### 30.18 G72 — pratinjau berlogin Insight, forecast pesanan toko, MOQ & atribut bahan (amandemen A3) — menang atas §30.17 bila PRODPLAN_AUTH_MODE=insight
+
+> **Ringkasan manajemen.** Mode baru "pratinjau": planner/kepala gudang PB masuk dengan login Insight, melihat forecast
+> pesanan toko ke CK 4 / CKWH 38, saran MOQ dan repack, lalu menyusun rencana — tanpa satu pun dokumen dikirim ke ESB.
+> ±2,5–3 minggu-engineer, Rp0. Mode lama (login ESB, §30.17) tetap default.
+
+Status: **prodplan, migrasi 30, view ClickHouse §30.18.5, insight-web, dan overlay/gerbang devsecops dibangun (G72);
+teruji di container (unit + integrasi migrasi + harness CH), belum di ESB staging/production.** ADR-051 §9 (A3, Proposed). Lingkup: brand `pb`, cabang CK 4 + CKWH 38. Pemilik:
+engineer Python (`services/prodplan`), frontend (`services/insight-web`), data (view ClickHouse), devsecops (secret,
+overlay, `check-encryption.sh`). Semua yang tidak disebut di sini mengikuti §30.17 (mode `esb`) atau §30.2–§30.16.
+
+#### 30.18.1 Mode, env, cek start
+
+| Var (prodplan) | Default | Aturan |
+|---|---|---|
+| `PRODPLAN_AUTH_MODE` | `esb` | `esb` \| `insight` persis; lain → exit 2 `auth_mode_invalid` |
+| `PRODPLAN_ESB_READ_USER_PB` | kosong | wajib (mode `insight`, brand aktif `pb`); dari `.env` lokal (SEC-180, bukan rahasia tetapi tidak di repo) |
+| `PRODPLAN_ESB_READ_PASSWORD_PB_FILE` | `/run/secrets/prodplan_esb_read_password_pb` | secret baru (`scripts/secrets.list`: `host:disabled`; mount `prodplan` saja). **Terpisah** dari `esb_core_password_pb` |
+| `PRODPLAN_SOURCE_LOCATIONS` | kosong | dihidupkan lagi untuk mode `insight` saja; format §30.3 `brand:branch=loc\|loc;branch=loc` (parser `parse_location_map`). Kosong → tanpa usulan transfer |
+| `PRODPLAN_CK_BRANCHES` | `pb:4=7` | PB A3: `pb:4=7;38=<loc>` (location produksi CKWH 38 = Q-PPA3-2) |
+
+insight-web: `PRODPLAN_AUTH_MODE` (nama, nilai, default sama). Cek start prodplan mode `insight` (gagal → log
+`prodplan_config_error reason=<r>` + exit 2): `PRODPLAN_WRITE_ENABLED=true` → `preview_write_conflict`;
+`PRODPLAN_ODOO_PROVISION_ENABLED=true` → `preview_provision_conflict`; `PRODPLAN_BRANDS` ⊄ {`pb`} (konstanta
+`PREVIEW_BRANDS`) → `preview_brand_not_allowed`; user/secret kosong, tak terbaca, atau placeholder → `secret_*`;
+`PRODPLAN_ESB_COMPANY_CODES` tetap wajib. Mode `esb` mengabaikan env `*_READ_*` dan `PRODPLAN_SOURCE_LOCATIONS` (log
+`prodplan_config_warning reason=ignored_preview_env`). Saat start mode `insight` ada outbox non-terminal (sisa mode
+`esb`) → log peringatan + gauge `prodplan_outbox_rows` (tidak exit; tidak diproses). Kunci L-250 tidak berubah.
+
+#### 30.18.2 Identitas: `ppa3` + gerbang insight-web
+
+Header `X-EFN-Actor: ppa3.<payload_b64url>.<sig_b64url>`; `sig = HMAC-SHA256(key = byte ASCII hex prodplan_assert_key,
+msg = "ppa3." + payload_b64url)`; base64url tanpa padding; ≤ 2048 byte; regex `^ppa3\.[A-Za-z0-9_-]{16,1800}\.[A-Za-z0-9_-]{43}$`.
+Payload JSON tanpa spasi, **tepat 11 kunci berurutan** (= `ppa1` §30.7): `aud` (`"prodplan"`), `bh` (base64url SHA-256
+body; kosong = hash string kosong), `codes` (sesi `codes ∩ ESB_CODES`, urut, 1..7), `exp` (= `iat + 60`), `iat`, `jti`
+(22 char base64url), `m` (huruf besar), `name` (string 1..64), `p` (path + query persis, awalan `/v1/`), `roles` (sesi
+`roles ∩ PP_ROLES`, urut, 1..2), `sub` (uid Odoo, integer ≥ 1).
+
+Verifikasi prodplan (gagal → 401 `actor_invalid` tanpa detail; `reason` hanya metrik): regex → HMAC constant-time →
+kunci tepat & urut → `aud` → `iat ≤ now+30`, `now < exp`, `exp − iat = 60` → `m`/`p` = request → `bh` → `jti` (cache
+120 dtk) → tipe & domain klaim (`codes`/`roles` subset, urut, unik; `sub` int; `name` tanpa karakter kontrol). Lalu:
+brand target ∈ `PRODPLAN_BRANDS` dan kode PT-nya ∈ `codes` (else 403 `forbidden`); upsert aktor (§30.18.4) →
+`Actor(sub=actor.id, roles, brand, branch_ids = cabang PRODPLAN_CK_BRANCHES ∪ PRODPLAN_SOURCE_LOCATIONS brand itu,
+doc_insert = doc_delete = ∅)`. Mode `insight` menolak `ppa2` dan mode `esb` menolak `ppa3` (regex). `/v1/session*` di
+mode `insight` → 404 `not_found`.
+
+**insight-web (mode `insight`):** `proxy.ts` untuk `isProduksiPath` menjalankan **autentikasi sesi Odoo biasa**
+(`__Host-eis`, `eis3`) lalu `ppAccessDenial(session, INSIGHT_PRODPLAN_ENABLED)` → rewrite `/pp-belum-aktif` |
+`/tidak-berwenang` | `/buka-ulang`; `__Host-epp` tidak dibaca. `/produksi/masuk`, `/api/prodplan/login`, `/logout`,
+`/expired` → **404**. Semua pemanggil prodplan (`lib/prodplan-data.ts` di server component; route `/api/prodplan/[action]`,
+`boms`, `jobs/[id]`, dan route baru §30.18.7) membuat `ppa3` dari sesi terverifikasi; route `/api/*` memakai guard sesi
+Odoo + `ppAccessDenial` + origin guard (mutasi) + batas per `sub`. Header halaman: menu Insight normal + banner
+**"PRATINJAU — tidak ada dokumen dikirim ke ESB"** + banner environment ESB dari `/v1/meta`.
+
+#### 30.18.3 Baca ESB dengan akun service
+
+Satu `EsbClient` per brand dibangun dengan **`allow_write=False`** (hanya `POST /auth/login` + allowlist GET §30.4/§30.16;
+POST/DELETE lain → `EsbForbiddenCall` sebelum socket). Token di memori proses saja (tidak ke PG/log); login malas saat
+panggilan pertama; 401 → login ulang **sekali** lalu galat; login gagal → jeda 60 dtk (maks 1 login/menit/brand);
+password dibaca ulang dari file setiap login (rotasi tanpa restart). `result.companyCode` ≠ `PRODPLAN_ESB_COMPANY_CODES`
+→ token dibuang + `esb_auth_failed` (melindungi dari akun brand salah). Job dan GET sinkron memakai klien ini (bukan
+`token_for`); `needs_login` tidak terjadi di mode ini. Metrik `prodplan_esb_service_login_total{brand,result}`.
+
+#### 30.18.4 Skema PostgreSQL — `infra/postgres/init/30-prodplan-g72.sql`
+
+Nomor 30 (bukan 25) agar tidak bentrok dengan branch A2. Idempoten, `BEGIN … COMMIT`, `SET LOCAL ROLE efn_prodplan_owner`,
+tanpa penghapusan data, tanpa prasyarat rencana kosong.
+
+```sql
+CREATE TABLE IF NOT EXISTS prodplan.order_moq (
+  company_code text NOT NULL CHECK (company_code IN ('PB','WTZ','BCF','BCR','IMD','CUP')),
+  esb_brand text NOT NULL CHECK (esb_brand IN ('pb','wtz','bacha','imd','cup')),
+  product_code varchar(40) NOT NULL, moq integer NOT NULL CHECK (moq BETWEEN 1 AND 1000),
+  source text NOT NULL CHECK (source IN ('manual','suggested','import')),
+  updated_by_sub integer NOT NULL, updated_by_name varchar(64) NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (esb_brand, product_code));
+ALTER TABLE prodplan.pack_rule
+  ADD COLUMN IF NOT EXISTS closed_shelf_life_days integer CHECK (closed_shelf_life_days BETWEEN 1 AND 3650),
+  ADD COLUMN IF NOT EXISTS temperature text CHECK (temperature IN ('chiller','frozen','dry')),
+  ADD COLUMN IF NOT EXISTS daily_use_per_store numeric(18,4) CHECK (daily_use_per_store >= 0),
+  ADD COLUMN IF NOT EXISTS repack_override text CHECK (repack_override IN ('repack','whole')),
+  ADD COLUMN IF NOT EXISTS attr_source text NOT NULL DEFAULT 'manual'
+    CHECK (attr_source IN ('manual','esb','inferred','assumption','import'));
+-- plan_demand.source: CHECK inline lama dicari lewat definisi (pola 24-*: LIKE '%suggestion%') lalu diganti
+--   plan_demand_source_check_v2 CHECK (source IN ('pr','manual','suggestion','forecast'))
+ALTER TABLE prodplan.plan_demand ADD COLUMN IF NOT EXISTS forecast_lines jsonb;  -- [{requester_branch_id, forecast_date, qty_in, qty}]
+-- CHECK plan_demand_forecast_lines_v1: (source = 'forecast') = (forecast_lines IS NOT NULL)
+ALTER TABLE prodplan.actor
+  ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'esb' CHECK (kind IN ('esb','odoo')),
+  ADD COLUMN IF NOT EXISTS odoo_uid integer CHECK (odoo_uid > 0),
+  ALTER COLUMN username_norm DROP NOT NULL;
+-- CHECK actor_kind_identity_v1: (kind='esb' AND username_norm IS NOT NULL AND odoo_uid IS NULL)
+--                            OR (kind='odoo' AND username_norm IS NULL AND odoo_uid IS NOT NULL)
+CREATE UNIQUE INDEX IF NOT EXISTS ux_actor_odoo ON prodplan.actor (esb_env, esb_brand, odoo_uid) WHERE kind = 'odoo';
+GRANT SELECT, INSERT, UPDATE, DELETE ON prodplan.order_moq TO efn_prodplan;
+```
+
+- Aktor Odoo: upsert (`esb_env` proses, brand, `odoo_uid = sub`), `display_name = name` diperbarui bila berubah. Semua
+  `*_sub` tetap `prodplan.actor.id` → SoD (§30.7/§30.16) tetap; artinya dua uid Odoo berbeda.
+- **Batas mode:** mutasi rencana yang aktor pembuatnya ber-`kind` lain dari mode proses → 409 `plan_auth_mode_mismatch`
+  (baca tetap boleh).
+- Audit (`audit_event`, `plan_id` NULL untuk master data): `order_moq_saved`, `pack_rule_saved` (ada), `demand_forecast_saved`,
+  `pack_rule_imported` (aktor NULL, `actor_name='cli'`, detail hitungan saja). Retensi `order_moq` = selama aktif (§30.10).
+- `PUT /v1/plans/{id}/demand` hanya mengganti baris `manual`/`pr` (baris `forecast` dan `suggestion` dipertahankan);
+  `source:"forecast"` di body → 422 `bad_input`.
+
+#### 30.18.5 Forecast pesanan toko — ClickHouse `efn_dwh.v_esb_store_order_forecast`
+
+File `infra/clickhouse/init/30-g72-store-order-forecast.sql` (+ wrapper `efn_insight.v_esb_store_order_forecast`
+`DEFINER = efn_insight_definer SQL SECURITY DEFINER` dan grant di `access/insight-access.sql`, kelas cakupan PT sama dengan
+`v_esb_fill_rate_*`; `ESB_POLICY_EXPECTED` di test ikut naik). Sumber `efn_dwh.fact_esb_transfer_request_line FINAL`
+dibatasi checkpoint `transfer_request` (pola `v_esb_fill_rate_line`), baris `product_code != ''`, `request_qty > 0`,
+`status_id IN (3, 6, 8)` (Q-PPA3-3); nama cabang dari `dim_esb_branch` (versi terbaru).
+
+Kolom: `brand`, `requester_branch_id`, `requester_name`, `supplier_branch_id`, `supplier_name`, `product_code`,
+`product_name`, `uom`, `forecast_date` (Date), `weekday` (1 = Senin, `toDayOfWeek`), `forecast_qty` (Decimal(18,3)),
+`basis_days` (UInt8, 1..4), `spike_days_excluded` (UInt8).
+
+Metode (T = `today('Asia/Jakarta')`): jendela [T−56, T−1]. Qty harian = Σ `request_qty` per (brand, requester, supplier,
+product_code, uom, transfer_date). **Hari kandidat** = hari di jendela ketika toko itu mengirim ≥ 1 permintaan ke supplier
+itu (produk yang tidak dipesan pada hari kandidat = 0). **Lonjakan** = qty hari > 3 × median qty hari kandidat
+toko×produk sepanjang jendela; hanya dievaluasi bila median > 0. Untuk tiap `forecast_date` ∈ [T+1, T+7]: rata-rata
+dari **4 hari kandidat terakhir dengan weekday sama yang bukan lonjakan**; `basis_days` = jumlah yang dipakai; 0 → tidak
+ada baris; `forecast_qty` 3 desimal, baris 0 dibuang. Dibaca insight-web lewat `chQuery` (query baru di `lib/queries.ts`,
+filter wajib `brand` + `supplier_branch_id`), halaman `/produksi/forecast` (tabel toko × produk, pilih supplier
+4 / 38 / gudang) dan panel "Impor dari forecast" di tab Permintaan `/produksi/[id]` (supplier = cabang rencana).
+
+#### 30.18.6 Fungsi murni (`efn_prodplan/moq.py`, Decimal, tanpa I/O)
+
+**`suggest_moq(per_unit: Mapping[str, Decimal], packs: Mapping[str, Decimal], cap: int = 50) -> MoqSuggestion(moq: int,
+limiting_codes: tuple[str, ...], capped: bool)`** — `per_unit` = kebutuhan bahan (daun) untuk **1 unit** hasil ledakan
+BOM Assembly aktif §30.5 (yield sesuai `PRODPLAN_APPLY_YIELD`, bahan `uom_mismatch` dibuang). Bahan tanpa `pack` atau
+qty ≤ 0 diabaikan. Qty dan pack dikuantisasi 4 desimal ROUND_HALF_UP, diskalakan ke bilangan bulat dengan `10^k`
+(k = desimal terbanyak), `n_c = P / gcd(P, Q)`, `moq = lcm(n_c)` (tanpa bahan → 1). `lcm > cap` → `(cap, …, True)`.
+`limiting_codes` = kode dengan `n_c > 1`, urut `n_c` turun lalu kode, maks 5.
+Vektor: pack 1000 / 50 per unit → 20; pack 1000 / 45 → 200 → `(50, capped)`; {1000/250, 1 / 0.3} → lcm(4, 10) = 20.
+
+**`repack_advice(pack_qty, base_uom, opened_shelf_life_hours, daily_use_per_store, override, bulk_threshold_g=5000) ->
+{advice: 'whole'|'repack'|'unknown', reason, suggested_pouch_qty}`** — urutan: (1) `override` ada → advice = override,
+reason `override`. (2) Normalisasi: `kg`→g ×1000, `g`; `l`/`liter`→ml ×1000, `ml` (case-insensitive); pack ternormalisasi
+≥ ambang → `repack`, `bulk_pack` (repack di gudang). (3) `daily_use` atau `opened_hours` kosong / `daily_use = 0` →
+`unknown`, `missing_data`. (4) `pack_qty / daily_use ≤ opened_hours / 24` → `whole`, `consumed_within_shelf_life`.
+(5) selain itu `repack`, `exceeds_opened_shelf_life`. Pouch (butir 2 bila data ada, dan 5) = `daily_use × opened_hours/24`
+ternormalisasi, dibulatkan **ke bawah** ke daftar {10, 25, 50, 100, 150, 200, 250, 500, 1000, 2000}, dikembalikan dalam
+`base_uom`; uom lain → floor bilangan bulat; < 10 (atau < 1) → `null` + reason tambahan `pouch_too_small`.
+Vektor: 25 kg → repack bulk; 1000 ml, 400/hari, 72 jam → whole; 1000 ml, 200/hari, 48 jam → repack pouch 250;
+1 kg, 0,1/hari, 24 jam → repack pouch 0,1 (kg); override `whole` pada 25 kg → whole.
+
+**Paket per permintaan** = `qty / moq`; bukan bilangan bulat → flag `not_moq_multiple` (ditampilkan, tidak memblokir).
+
+#### 30.18.7 API prodplan (tambahan; galat & peran §30.8)
+
+| Method & path | Peran | Body / query | Sukses | Galat |
+|---|---|---|---|---|
+| `GET /v1/order-moq?brand=` | R | | `{items:[{product_code, moq, source, updated_by_name, updated_at}]}` | |
+| `PUT /v1/order-moq/{brand}/{code}` | P | `{moq: 1..1000 \| null, source: "manual"\|"suggested"}`; `null` = hapus; `code` regex `^[A-Za-z0-9._/-]{1,40}$` | 200 item / `{deleted:true}` | 422 `bad_input` |
+| `GET /v1/moq-suggestions?brand=&codes=A,B` | R | `codes` wajib 1..50; sinkron, maks 300 panggilan ESB per request | `{items:[{product_code, product_name, bom_id, suggested_moq, capped, limiting_codes, current_moq, flags}]}`; `flags` ⊆ `no_assembly_bom`, `bom_cycle`, `bom_too_deep`, `uom_mismatch`, `no_pack_rules` | 422 `bad_input`, 502 `esb_unavailable`, 503 `call_budget_exceeded` |
+| `GET /v1/pack-rules?brand=` | R | | item §30.6 + kolom §30.18.4 + `advice:{advice, reason, suggested_pouch_qty}` (dihitung) | |
+| `PUT /v1/pack-rules/{brand}/{code}` | P | §30.8 + `closed_shelf_life_days?`, `temperature?`, `daily_use_per_store?`, `repack_override?` (null = kosongkan) | 200; server set `attr_source='manual'` | 409 `conflict_version`, 422 `bad_input` |
+| `POST /v1/plans/{id}/demand-forecast` | P (draft) | `{row_version, lines:[{product_code, qty, requester_branch_id, forecast_date}]}`; 1..500 baris; `qty` > 0 ≤ 1e6, ≤ 3 desimal; `forecast_date` ∈ [T, T+7]; (product_code, requester_branch_id, forecast_date) unik | 200 `{imported:{products, lines, rounded_lines}, rejected:[{product_code, reason}]}`, `calc_status=stale` | 409 `invalid_state`/`conflict_version`/`plan_auth_mode_mismatch`, 422 `bad_input`/`duplicate_line`/`no_valid_lines` |
+| `POST /v1/plans/{id}/post`, `…/resume-posting`, `/v1/outbox/{oid}/resend`; `cancel` dengan outbox `confirmed` | – | | – | **403 `preview_mode`** (mode `insight`) |
+| `GET /v1/meta` | R | | + `auth_mode`, `preview` (bool), `source_locations` (dari env, mode `insight`) | |
+
+`demand-forecast`: per baris `qty_eff = ceil(qty / moq) × moq` bila `order_moq` ada (else `qty`); dikelompokkan per
+`product_code`; BOM Assembly dicari di katalog (akun service) — tanpa BOM → `rejected` (`bom_not_assembly` |
+`unknown_product`), tidak disimpan; semua ditolak → 422 `no_valid_lines`. Dalam satu transaksi (`FOR UPDATE` plan):
+hapus semua baris `forecast` rencana lalu sisipkan satu baris per produk (`qty = Σ qty_eff`, `forecast_lines`). Respons
+`GET /v1/plans/{id}` → `demand[]` + `moq`, `packages`, `flags` (`not_moq_multiple`); rencana cabang 38 →
+`limitations[]` memuat `preview_doc_kind_unverified`. insight-web: route `POST /api/prodplan/demand-forecast`,
+`PUT /api/prodplan/order-moq`, `GET /api/prodplan/moq-suggestions` (pola `[action]`).
+
+#### 30.18.8 CLI `python -m efn_prodplan import-attributes --brand pb [--force] [--dry-run] <csv|->`
+
+CSV UTF-8, pemisah koma, desimal titik, ≤ 1 MiB, ≤ 5000 baris; header **persis berurutan**: `product_code, base_uom,
+pack_qty, opened_shelf_life_hours, closed_shelf_life_days, temperature, daily_use_per_store, attr_source`. Header beda →
+exit 2. `-` = stdin (runbook: `docker compose exec -T prodplan python -m efn_prodplan import-attributes --brand pb - <
+file.csv`; kontainer `read_only`). `attr_source` ∈ {`esb`,`inferred`,`assumption`} atau kosong → `import`; `manual`
+ditolak. Validasi baris = domain §30.18.4 dan §30.6 (`pack_qty > 0` wajib, `opened_shelf_life_hours` 1..720); baris
+tidak sah dilewati (dihitung per alasan), tidak membatalkan impor. Upsert per (`esb_brand`, `product_code`) dalam satu
+transaksi; baris DB ber-`attr_source='manual'` **tidak ditimpa** kecuali `--force`; `base_uom` beda dari baris DB →
+`uom_conflict` kecuali `--force`; `repack_override` tidak pernah disentuh impor. `created_by_sub/updated_by_sub = 0`,
+nama `cli:import-attributes`. Keluaran stdout **hanya hitungan** (`read, inserted, updated, skipped_manual, rejected{reason}`),
+tanpa kode/nilai. Brand ∉ `PRODPLAN_BRANDS` → exit 2. File CSV berisi data klien: tidak di repo, dihapus setelah impor.
+
+#### 30.18.9 Galat, metrik, log
+
+Kode baru: `preview_mode` 403, `plan_auth_mode_mismatch` 409, `duplicate_line` 422, `no_valid_lines` 422,
+`call_budget_exceeded` 503 (GET sinkron). Metrik: `prodplan_info{esb_env,mfg_mode,auth_mode}`,
+`prodplan_esb_service_login_total{brand,result}`, `prodplan_preview_blocked_total{action}`. Log: kolom `sub` = `actor.id`;
+dilarang password akun service, token, header `X-EFN-Actor`, isi CSV. PDP: aktor Odoo = uid + nama tampilan (sama §30.10).
+
+#### 30.18.10 Test kontrak wajib
+
+- **prodplan:** cek start (§30.18.1 tiap `reason`); `ppa3` vektor positif + negatif (kunci salah, kedaluwarsa, replay,
+  `m`/`p`/`bh` beda, kunci tambahan/urutan salah, `roles` di luar PP, `codes` tanpa PB → 403) byte-exact dengan
+  insight-web; `ppa2` di mode `insight` dan `ppa3` di mode `esb` → 401; `/v1/session` → 404; klien service
+  `allow_write=False`: POST/DELETE dan `…/authorize` → `EsbForbiddenCall`, 401 → satu login ulang, `companyCode` asing →
+  ditolak; `post`/`resume-posting`/`resend` → 403 `preview_mode`, worker outbox tidak dibuat; SoD dua uid Odoo, uid sama
+  ditolak; rencana `kind` lain → 409; vektor `suggest_moq` & `repack_advice` §30.18.6; `demand-forecast` (pembulatan MOQ,
+  agregasi, ganti-semua idempoten, 501 baris → 422, duplikat → 422, PUT demand mempertahankan `forecast`); migrasi 30
+  idempoten di atas 23+24 berdata; CLI (header salah → exit 2, `manual` tidak ditimpa tanpa `--force`, stdout tanpa nilai).
+- **insight-web:** mode `insight` → `/produksi` butuh `eis3` + peran PP, `__Host-epp` saja tidak cukup, `/produksi/masuk`
+  & route login/logout/expired 404; `ppAccessDenial` per alasan; mode tidak cocok → pesan konfigurasi.
+- **data:** harness ClickHouse view (hari kandidat, lonjakan median 0, `basis_days` < 4, horizon T+1..T+7 WIB).
+- **devsecops:** secret `prodplan_esb_read_password_pb` hanya di `prodplan`; render production mode `insight` dengan
+  `PRODPLAN_WRITE_ENABLED=true` → gagal.
+
+**Klarifikasi implementasi prodplan (G72; dipilih opsi yang lebih aman, menang atas teks di atas bila beda):**
+- `repack_advice` juga mengembalikan `reasons` (daftar; memuat `pouch_too_small` bila berlaku); `reason` = alasan utama.
+- `PUT /v1/pack-rules`: kunci atribut **tidak dikirim = tidak diubah**, `null` = kosongkan; galat validasi atribut baru →
+  422 `bad_input`, field lama §30.8 tetap 400 seperti sebelumnya.
+- `POST …/demand-forecast` sukses juga mengembalikan `plan` (bentuk `GET /v1/plans/{id}`) agar UI tidak perlu GET ulang.
+  `unknown_product` = kode tidak ada di `/product`; `bom_not_assembly` = ada tetapi tanpa BOM Assembly aktif.
+- `GET /v1/meta` `source_locations` = `[{branch_id, location_ids}]`; meta tanpa sesi juga memuat `auth_mode`.
+- `PUT /v1/order-moq/{brand}/{code}`: `/` dalam `code` boleh mentah atau `%2F`.
+- `demand_forecast_saved` termasuk aksi konten untuk SoD (§30.16): pengimpor forecast tidak boleh menyetujui rencana itu.
+- Cek mode pratinjau juga dijalankan di `preflight` (termasuk `check-config`) → fail-closed sebelum membaca secret.
+- `limitations[]` cabang 38 berisi string berawalan `preview_doc_kind_unverified:`; cabang 38 = konstanta kode sampai
+  Q-PPA3-2 terjawab.
+- `purge` aktor (§30.17) ikut menjaga `order_moq.updated_by_sub` → kode G72 wajib dideploy bersama migrasi 30.
+
+#### 30.18.11 Pertanyaan terbuka & estimasi
+
+Q-PPA3-1..6 (ADR-051 §9.7; nomor sementara). Estimasi (architect): prodplan 1–1,5 minggu-engineer; insight-web 1;
+data 0,3; devsecops 0,2; QA + security 0,5 — total **±2,5–3 minggu-engineer**, Rp0 lisensi, tanpa dependency baru.
+**Belum terverifikasi:** location ID CKWH 38 dan lokasi gudang; arti `status_id` GTR; apakah akun baca khusus ESB bisa
+dibuat tanpa hak tulis; performa view forecast di data PB penuh.
 
 ## 31. Insight "Margin bahan" — indeks harga bahan & atribusi margin (G67)
 

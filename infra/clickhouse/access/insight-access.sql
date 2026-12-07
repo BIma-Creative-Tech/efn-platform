@@ -154,6 +154,9 @@ GRANT SELECT ON efn_dwh.v_esb_oms_anom_payment_gap TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.v_esb_oms_anom_bill_seq_gap TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.v_esb_oms_anomaly_daily TO efn_insight_definer;
 GRANT SELECT ON efn_dwh.dim_esb_oms_retail_category TO efn_insight_definer;
+-- G72 prakiraan order toko -> pemasok (init/30-g72-store-order-forecast.sql, docs/04 §30.18): view saja; tabel dasarnya
+-- (fact_esb_transfer_request_line, dim_esb_branch, extract_checkpoint) sudah di-grant di atas (G68/G41).
+GRANT SELECT ON efn_dwh.v_esb_store_order_forecast TO efn_insight_definer;
 
 CREATE DATABASE IF NOT EXISTS efn_insight;
 
@@ -306,6 +309,13 @@ CREATE OR REPLACE VIEW efn_insight.v_esb_fill_rate_product_monthly DEFINER = efn
 SELECT month, brand, company_code, branch_id, product_code, product_name, uom, lines, request_qty, sent_capped,
        qty_sent, qty_received
 FROM efn_dwh.v_esb_fill_rate_product_monthly;
+
+-- G72 (docs/04 §30.18, ADR-051 A3 Proposed): prakiraan order toko -> pemasok untuk pratinjau MOQ. Kelas PT (sama fill
+-- rate; sesi ber-cabang -> 0 baris). company_code = PT peminta.
+CREATE OR REPLACE VIEW efn_insight.v_esb_store_order_forecast DEFINER = efn_insight_definer SQL SECURITY DEFINER AS
+SELECT brand, company_code, requester_branch_id, requester_branch_name, supplier_branch_id, supplier_branch_name,
+       product_code, product_name, uom, forecast_date, weekday, forecast_qty, basis_days, spike_days_excluded
+FROM efn_dwh.v_esb_store_order_forecast;
 
 -- G69 ESB OMS (docs/04 §33.5/§33.7). Kelas BR (cabang `brs`, persona Toko F&B) untuk view ber-cabang tanpa data
 -- pembanding keuangan Core; v_esb_oms_recon_daily kelas PT (memuat Σ pembayaran ESB Core). Tanpa identitas member

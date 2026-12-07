@@ -5,19 +5,35 @@ Setiap mutasi rencana: `SELECT ... FOR UPDATE` baris `plan` + cek `row_version` 
 §30.17 (amandemen A1 ADR-051): pemanggil = sesi ESB (`Actor` dari `session.Session`). Rencana hanya terlihat bila
 `esb_env` = environment proses, `esb_brand` = brand sesi, dan `branch_id` ∈ cabang sesi (di luar -> 404). Semua GET ESB
 sinkron memakai token pemanggil; cache BOM/nama lokasi dikunci per aktor (`cache_scope`).
+
+§30.18 (mode `insight`, amandemen A3 ADR-051 Proposed): pemanggil = aktor Odoo dari `ppa3`; GET ESB memakai akun
+service GET-only (cache per brand); posting/resend/resume/cancel-dengan-DELETE -> 403 `preview_mode`; mutasi rencana
+yang dibuat di mode lain -> 409 `plan_auth_mode_mismatch`. G72: MOQ pesanan (`order_moq`), atribut bahan + saran
+repack (`pack_rule`), saran MOQ dari BOM, impor permintaan dari forecast pesanan toko.
 """
 
 import re
+import urllib.parse
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from efn_prodplan import metrics
 from efn_prodplan.actor import Actor
-from efn_prodplan.calc import q4
+from efn_prodplan.calc import CalcError, Demand, compute_plan, q4
 from efn_prodplan.config import Settings
-from efn_prodplan.esb import EsbError, EsbTokenRejected
-from efn_prodplan.jobs import BomCatalog, BomHeader, cache_scope, source_branches, validate_search
+from efn_prodplan.esb import CallBudgetExceeded, EsbError, EsbTokenRejected
+from efn_prodplan.jobs import (
+    BomCatalog,
+    BomHeader,
+    cache_scope,
+    fetch_boms,
+    parse_master_uom,
+    source_branches,
+    validate_search,
+)
+from efn_prodplan.moq import packages, repack_advice, round_up_to_moq, suggest_moq
 from efn_prodplan.names import NameCache
 from efn_prodplan.outbox import RESENDABLE_ERRORS, find_by_marker
 from efn_prodplan.payloads import (
@@ -28,12 +44,15 @@ from efn_prodplan.payloads import (
     new_marker,
     simple_transfer_body,
 )
+from efn_prodplan.service_account import service_scope
 from efn_prodplan.store import Database, Tx, audit, jsonb
 from efn_prodplan.workflow import (
     ANY_ROLE,
     CONTENT_ACTIONS,
     LIMITATIONS,
     PLANNER,
+    PREVIEW_DOC_KIND_UNVERIFIED,
+    PREVIEW_UNVERIFIED_BRANCHES,
     WAREHOUSE,
     ApiError,
     check_date_window,
@@ -51,10 +70,21 @@ from efn_prodplan.workflow import (
     require_status,
     run_as,
     transition,
+    wib_today,
 )
 
 MAX_DEMAND_LINES = 500
 _PRODUCT_CODE_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+# §30.18.7
+ORDER_CODE_RE = re.compile(r"^[A-Za-z0-9._/-]{1,40}$")
+SYNC_MAX_CALLS = 300  # maks panggilan ESB per GET sinkron (moq-suggestions / demand-forecast)
+MOQ_CODES_MAX = 50
+FORECAST_LINES_MAX = 500
+FORECAST_QTY_MAX = Decimal("1000000")
+FORECAST_HORIZON_DAYS = 7
+TEMPERATURES = ("chiller", "frozen", "dry")
+REPACK_OVERRIDES = ("repack", "whole")
+_MOQ_FLAGS_CALC = {"bom_cycle": "bom_cycle", "bom_too_deep": "bom_too_deep", "bom_missing": "no_assembly_bom"}
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 PLAN_COLUMNS = (
     "id, plan_no, company_code, esb_brand, esb_env, branch_id, production_location_id, production_date, status,"
@@ -155,10 +185,153 @@ def delete_branches(rows: list[dict[str, Any]], plan_branch: int) -> set[int]:
 
 
 def esb_api_error(exc: EsbError) -> ApiError:
-    """GET ESB sinkron gagal: token pemanggil ditolak (sesi sudah dibuang) -> 401 `session_expired`; lainnya -> 502."""
+    """GET ESB sinkron gagal: token pemanggil ditolak (sesi sudah dibuang) -> 401 `session_expired`; anggaran panggilan
+    habis -> 503 `call_budget_exceeded` (§30.18.9); lainnya (termasuk akun service gagal login) -> 502."""
     if isinstance(exc, EsbTokenRejected):
         return ApiError(401, "session_expired")
+    if isinstance(exc, CallBudgetExceeded):
+        return ApiError(503, "call_budget_exceeded")
     return ApiError(502, "esb_unavailable")
+
+
+def _bad_input(field: str) -> ApiError:
+    return ApiError(422, "bad_input", {"field": field})
+
+
+def opt_int(body: Mapping[str, Any], name: str, low: int, high: int) -> Any:
+    value = body.get(name)
+    if value is None:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+        raise _bad_input(name)
+    return value
+
+
+def opt_choice(body: Mapping[str, Any], name: str, choices: tuple[str, ...]) -> Any:
+    value = body.get(name)
+    if value is None:
+        return None
+    if value not in choices:
+        raise _bad_input(name)
+    return value
+
+
+def opt_decimal_ge0(body: Mapping[str, Any], name: str, high: Decimal = Decimal("1000000000")) -> Decimal | None:
+    value = body.get(name)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        raise _bad_input(name)
+    try:
+        dec = Decimal(str(value))
+    except InvalidOperation:
+        raise _bad_input(name) from None
+    if not dec.is_finite() or dec < 0 or dec > high:
+        raise _bad_input(name)
+    return q4(dec)
+
+
+def order_code(raw: str) -> str:
+    """Kode produk pesanan dari path (boleh `/` mentah atau %2F) -> regex §30.18.7 setelah decode, else 422."""
+    try:
+        code = urllib.parse.unquote(raw, errors="strict")
+    except UnicodeDecodeError:
+        raise _bad_input("code") from None
+    if not ORDER_CODE_RE.fullmatch(code):
+        raise _bad_input("code")
+    return code
+
+
+def parse_forecast_lines(body: Mapping[str, Any], today: date) -> list[dict[str, Any]]:
+    """Validasi `POST /v1/plans/{id}/demand-forecast` (murni): 1..500 baris; qty > 0, ≤ 1e6, ≤ 3 desimal;
+    `forecast_date` ∈ [T, T+7] (T = hari ini WIB); (product_code, requester_branch_id, forecast_date) unik."""
+    lines = body.get("lines")
+    if not isinstance(lines, list) or not 1 <= len(lines) <= FORECAST_LINES_MAX:
+        raise _bad_input("lines")
+    out: list[dict[str, Any]] = []
+    seen: set[tuple[str, int, date]] = set()
+    for idx, line in enumerate(lines):
+        if not isinstance(line, Mapping):
+            raise _bad_input(f"lines[{idx}]")
+        code = line.get("product_code")
+        if not isinstance(code, str) or not ORDER_CODE_RE.fullmatch(code):
+            raise _bad_input(f"lines[{idx}].product_code")
+        branch = line.get("requester_branch_id")
+        if not isinstance(branch, int) or isinstance(branch, bool) or not 1 <= branch <= 2_147_483_647:
+            raise _bad_input(f"lines[{idx}].requester_branch_id")
+        raw_qty = line.get("qty")
+        if isinstance(raw_qty, bool) or not isinstance(raw_qty, int | float | str):
+            raise _bad_input(f"lines[{idx}].qty")
+        try:
+            qty = Decimal(str(raw_qty))
+        except InvalidOperation:
+            raise _bad_input(f"lines[{idx}].qty") from None
+        if not qty.is_finite() or qty <= 0 or qty > FORECAST_QTY_MAX or qty != qty.quantize(Decimal("0.001")):
+            raise _bad_input(f"lines[{idx}].qty")
+        raw_date = line.get("forecast_date")
+        try:
+            day = date.fromisoformat(raw_date) if isinstance(raw_date, str) else None
+        except ValueError:
+            day = None
+        if day is None or not today <= day <= today + timedelta(days=FORECAST_HORIZON_DAYS):
+            raise _bad_input(f"lines[{idx}].forecast_date")
+        key = (code, branch, day)
+        if key in seen:
+            raise ApiError(422, "duplicate_line", {"field": f"lines[{idx}]"})
+        seen.add(key)
+        out.append({"product_code": code, "requester_branch_id": branch, "forecast_date": day, "qty": qty})
+    return out
+
+
+def aggregate_forecast(
+    lines: list[dict[str, Any]], moq: Mapping[str, int]
+) -> tuple[dict[str, dict[str, Any]], int]:
+    """Per baris `qty_eff = ceil(qty/moq)·moq` (MOQ ada) lalu dijumlah per produk (murni). Kembalikan
+    ({kode: {qty, forecast_lines}}, jumlah baris yang dibulatkan)."""
+    out: dict[str, dict[str, Any]] = {}
+    rounded = 0
+    for ln in sorted(lines, key=lambda x: (x["product_code"], x["requester_branch_id"], x["forecast_date"])):
+        qty_eff = round_up_to_moq(ln["qty"], moq.get(ln["product_code"]))
+        if qty_eff != ln["qty"]:
+            rounded += 1
+        bucket = out.setdefault(ln["product_code"], {"qty": Decimal(0), "forecast_lines": []})
+        bucket["qty"] += qty_eff
+        bucket["forecast_lines"].append(
+            {
+                "requester_branch_id": ln["requester_branch_id"],
+                "forecast_date": ln["forecast_date"].isoformat(),
+                "qty_in": str(ln["qty"]),
+                "qty": str(qty_eff),
+            }
+        )
+    return out, rounded
+
+
+def demand_moq_view(row: dict[str, Any], moq: Mapping[str, int]) -> dict[str, Any]:
+    """Baris `demand[]` + `moq`, `packages`, `flags` (`not_moq_multiple`) untuk `GET /v1/plans/{id}` (murni)."""
+    value = moq.get(row.get("product_code") or "")
+    pkgs, not_multiple = packages(Decimal(str(row["qty"])), value)
+    row["moq"] = value
+    row["packages"] = str(pkgs) if pkgs is not None else None
+    row["flags"] = ["not_moq_multiple"] if not_multiple else []
+    return row
+
+
+class _CachedReader:
+    """Satu request: GET identik (BOM detail sub-resep bersama) hanya dipanggil sekali; anggaran klien tetap berlaku."""
+
+    def __init__(self, client: Any) -> None:
+        self._client = client
+        self._cache: dict[tuple[str, tuple[tuple[str, str], ...]], Any] = {}
+
+    def get(self, path: str, params: Mapping[str, Any] | None = None) -> Any:
+        key = (path, tuple(sorted((str(k), str(v)) for k, v in (params or {}).items())))
+        if key not in self._cache:
+            self._cache[key] = self._client.get(path, params)
+        return self._cache[key]
+
+    def get_all(self, path: str, params: Mapping[str, Any] | None = None, **kw: Any) -> list[dict[str, Any]]:
+        return self._client.get_all(path, params, **kw)
 
 
 def to_json(value: Any) -> Any:
@@ -266,13 +439,19 @@ class Service:
         clock: Callable[[], datetime],
         catalog: BomCatalog | None = None,
         names: NameCache | None = None,
+        budget_clients: Callable[[Actor, int], Any] | None = None,
     ) -> None:
+        """`read_clients(actor)` = klien GET sinkron (mode `esb`: token sesi; mode `insight`: akun service).
+        `budget_clients(actor, max_calls)` = idem dengan anggaran panggilan (moq-suggestions/demand-forecast)."""
         self.settings = settings
         self.db = db
         self._clients = read_clients or (lambda _actor: None)
+        self._budget_clients = budget_clients
         self._clock = clock
         self._catalog = catalog or BomCatalog()
         self._names = names or NameCache()
+        # Bukan `_preview`: nama itu sudah dipakai method `_preview(tx, plan, phase)`.
+        self._insight = getattr(settings, "auth_mode", "esb") == "insight"
 
     def _client(self, actor: Actor) -> Any:
         """Klien ESB bertoken sesi pemanggil; sesi hilang -> 401 `session_expired`."""
@@ -281,18 +460,49 @@ class Service:
             raise ApiError(401, "session_expired")
         return client
 
+    def _budget_client(self, actor: Actor) -> Any:
+        if self._budget_clients is None:
+            return self._client(actor)
+        client = self._budget_clients(actor, SYNC_MAX_CALLS)
+        if client is None:
+            raise ApiError(401, "session_expired")
+        return client
+
+    def _scope(self, actor: Actor, brand: str | None = None) -> str:
+        """Kunci cache ESB: mode `esb` per aktor (§30.17.6), mode `insight` per brand (akun service yang sama)."""
+        key = brand or actor.brand
+        return service_scope(key) if self._insight else cache_scope(actor.sub, key)
+
+    def _block_preview(self, action: str) -> None:
+        """§30.18.7: aksi yang menulis ke ESB -> 403 `preview_mode` di mode `insight` (+ metrik)."""
+        if self._insight:
+            metrics.PREVIEW_BLOCKED.inc(action)
+            raise ApiError(403, "preview_mode")
+
+    def _check_auth_mode(self, tx: Tx, plan: Mapping[str, Any]) -> None:
+        """§30.18.4 batas mode: mutasi rencana yang aktor pembuatnya ber-`kind` lain -> 409 `plan_auth_mode_mismatch`.
+        Mode `esb`: aktor tanpa baris (data pra-24) tetap boleh (perilaku lama); mode `insight`: wajib `odoo`."""
+        row = tx.one("SELECT kind FROM prodplan.actor WHERE id = %s", (plan["created_by_sub"],))
+        kind = row.get("kind") if row else None
+        if (self._insight and kind != "odoo") or (not self._insight and kind not in (None, "esb")):
+            raise ApiError(409, "plan_auth_mode_mismatch")
+
     # ------------------------------------------------------------------ nama (tampilan; gagal -> None)
-    @staticmethod
-    def _branch_name(actor: Actor, branch_id: Any) -> str | None:
-        """Nama cabang dari `/branch/list/user` saat login (tanpa GET baru); cabang di luar sesi -> None."""
+    def _branch_name(self, actor: Actor, branch_id: Any) -> str | None:
+        """Nama cabang dari `/branch/list/user` saat login (tanpa GET baru); cabang di luar sesi -> None. Mode
+        `insight` (tanpa login ESB): dari cache nama akun service, hanya untuk cabang yang boleh dilihat."""
         try:
-            return actor.branch_names.get(int(branch_id)) or None
+            key = int(branch_id)
         except (TypeError, ValueError):
             return None
+        if self._insight and not actor.branch_names:
+            if key not in actor.branch_ids:
+                return None
+            return self._names.branch_name(self._scope(actor), self._clients(actor), key)
+        return actor.branch_names.get(key) or None
 
     def _location_name(self, actor: Actor, branch_id: Any, location_id: Any) -> str | None:
-        scope = cache_scope(actor.sub, actor.brand)
-        return self._names.location_name(scope, self._clients(actor), branch_id, location_id)
+        return self._names.location_name(self._scope(actor), self._clients(actor), branch_id, location_id)
 
     def _name_plan(self, actor: Actor, item: dict[str, Any]) -> None:
         item["branch_name"] = self._branch_name(actor, item.get("branch_id"))
@@ -321,8 +531,11 @@ class Service:
         require_brand(actor, brand, [b.key for b in self.settings.brands])
 
     def _plan_for_update(self, tx: Tx, actor: Actor, plan_id: str) -> dict[str, Any]:
+        """Semua mutasi rencana lewat sini: kunci baris + visibilitas + batas mode (§30.18.4)."""
         sql = f"SELECT {PLAN_COLUMNS} FROM prodplan.plan WHERE id = %s FOR UPDATE"  # noqa: S608
-        return self._visible(actor, tx.one(sql, (parse_uuid(plan_id),)))
+        plan = self._visible(actor, tx.one(sql, (parse_uuid(plan_id),)))
+        self._check_auth_mode(tx, plan)
+        return plan
 
     def _plan(self, tx: Tx, actor: Actor, plan_id: str) -> dict[str, Any]:
         sql = f"SELECT {PLAN_COLUMNS} FROM prodplan.plan WHERE id = %s"  # noqa: S608
@@ -353,7 +566,7 @@ class Service:
 
     def _bom_header(self, actor: Actor, bom_id: int) -> BomHeader | None:
         try:
-            return self._catalog.header(cache_scope(actor.sub, actor.brand), self._client(actor), bom_id)
+            return self._catalog.header(self._scope(actor), self._client(actor), bom_id)
         except EsbError as exc:
             raise esb_api_error(exc) from None
 
@@ -373,7 +586,7 @@ class Service:
         if not 1 <= limit <= 50:
             raise ApiError(422, "bad_input", {"field": "limit"})
         try:
-            items = self._catalog.search(cache_scope(actor.sub, brand), self._client(actor), q, limit)
+            items = self._catalog.search(self._scope(actor, brand), self._client(actor), q, limit)
         except EsbError as exc:
             raise esb_api_error(exc) from None
         return {"items": items}
@@ -387,8 +600,9 @@ class Service:
     def meta(self, actor: Actor | None) -> dict[str, Any]:
         """§30.17.3: tanpa sesi -> `{esb_env}` saja (banner halaman masuk); dengan sesi -> brand sesi, `ck` disaring
         cabang sesi, tanpa `source_locations`."""
+        auth_mode = "insight" if self._insight else "esb"
         if actor is None:
-            return {"esb_env": self.settings.esb_env}
+            return {"esb_env": self.settings.esb_env, "auth_mode": auth_mode}
         require_role(actor, ANY_ROLE)
         brands = []
         for b in self.settings.brands:
@@ -405,25 +619,47 @@ class Service:
                     for loc in b.ck[br]
                 ]
                 brands.append({"esb_brand": b.key, "company_code": b.company_code, "ck": ck})
-        return {
+        out = {
             "esb_env": self.settings.esb_env,
             "write_enabled": self.settings.write_enabled,
             "mfg_mode": self.settings.mfg_mode,
             "brands": brands,
+            "auth_mode": auth_mode,
+            "preview": self._insight,
         }
+        if self._insight:
+            locations = getattr(self.settings, "source_locations", {}).get(actor.brand, {})
+            out["source_locations"] = [
+                {"branch_id": br, "location_ids": list(locations[br])} for br in sorted(locations)
+            ]
+        return out
 
     def list_pack_rules(self, actor: Actor, query: Mapping[str, str]) -> dict[str, Any]:
+        """§30.6 + kolom atribut §30.18.4 + `advice` (dihitung `repack_advice`, tidak disimpan)."""
         require_role(actor, ANY_ROLE)
         brand = query.get("brand", "")
         self._brand_ok(actor, brand)
         with self.db.tx() as tx:
             rows = tx.all(
                 "SELECT id, company_code, esb_brand, product_code, product_detail_id, base_uom, pack_qty,"
-                " opened_shelf_life_hours, notes, active, created_by_name, created_at, updated_at, row_version"
+                " opened_shelf_life_hours, notes, active, created_by_name, created_at, updated_at, row_version,"
+                " closed_shelf_life_days, temperature, daily_use_per_store, repack_override, attr_source"
                 " FROM prodplan.pack_rule WHERE esb_brand = %s ORDER BY product_code",
                 (brand,),
             )
-        return {"items": to_json(rows)}
+        items = []
+        for row in rows:
+            advice = repack_advice(
+                Decimal(row["pack_qty"]),
+                row.get("base_uom"),
+                row.get("opened_shelf_life_hours"),
+                Decimal(row["daily_use_per_store"]) if row.get("daily_use_per_store") is not None else None,
+                row.get("repack_override"),
+            )
+            item = to_json(row)
+            item["advice"] = to_json(advice.as_dict())
+            items.append(item)
+        return {"items": items}
 
     def put_pack_rule(self, actor: Actor, brand: str, product_code: str, body: Mapping[str, Any], rid: str) -> Any:
         require_role(actor, {PLANNER})
@@ -435,6 +671,14 @@ class Service:
         shelf = req_int(body, "opened_shelf_life_hours", 1, 720, optional=True)
         notes = req_str(body, "notes", 500, optional=True, min_len=0)
         active = req_bool(body, "active")
+        # §30.18.4 atribut bahan: kunci tidak dikirim = nilai lama dipertahankan; `null` eksplisit = dikosongkan.
+        attrs = {
+            "closed_shelf_life_days": opt_int(body, "closed_shelf_life_days", 1, 3650),
+            "temperature": opt_choice(body, "temperature", TEMPERATURES),
+            "daily_use_per_store": opt_decimal_ge0(body, "daily_use_per_store"),
+            "repack_override": opt_choice(body, "repack_override", REPACK_OVERRIDES),
+        }
+        sent = {k: v for k, v in attrs.items() if k in body}
         company = self.settings.brand(brand).company_code  # type: ignore[union-attr]
         with self.db.tx() as tx:
             current = tx.one(
@@ -444,8 +688,9 @@ class Service:
             if current is None:
                 row = tx.one(
                     "INSERT INTO prodplan.pack_rule (company_code, esb_brand, product_code, base_uom, pack_qty,"
-                    " opened_shelf_life_hours, notes, active, created_by_sub, created_by_name, updated_by_sub)"
-                    " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+                    " opened_shelf_life_hours, notes, active, created_by_sub, created_by_name, updated_by_sub,"
+                    " closed_shelf_life_days, temperature, daily_use_per_store, repack_override, attr_source)"
+                    " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'manual') RETURNING *",
                     (
                         company,
                         brand,
@@ -458,16 +703,22 @@ class Service:
                         actor.sub,
                         actor.name,
                         actor.sub,
+                        attrs["closed_shelf_life_days"],
+                        attrs["temperature"],
+                        attrs["daily_use_per_store"],
+                        attrs["repack_override"],
                     ),
                 )
             else:
                 check_version(int(current["row_version"]), body.get("row_version"))
-                row = tx.one(
-                    "UPDATE prodplan.pack_rule SET base_uom = %s, pack_qty = %s, opened_shelf_life_hours = %s,"
-                    " notes = %s, active = %s, updated_by_sub = %s, updated_at = now(), row_version = row_version + 1"
-                    " WHERE id = %s RETURNING *",
-                    (base_uom, pack_qty, shelf, notes, active, actor.sub, current["id"]),
+                extra = "".join(f", {k} = %s" for k in sent)  # nama kolom dari daftar tetap `attrs`, bukan input
+                sql = (
+                    "UPDATE prodplan.pack_rule SET base_uom = %s, pack_qty = %s,"  # noqa: S608
+                    " opened_shelf_life_hours = %s, notes = %s, active = %s, updated_by_sub = %s, updated_at = now(),"
+                    " row_version = row_version + 1, attr_source = 'manual'" + extra + " WHERE id = %s RETURNING *"
                 )
+                params = (base_uom, pack_qty, shelf, notes, active, actor.sub, *sent.values(), current["id"])
+                row = tx.one(sql, params)
             audit(
                 tx,
                 company,
@@ -479,6 +730,216 @@ class Service:
                 rid,
             )
         return to_json(row)
+
+    # ------------------------------------------------------------------ G72: MOQ pesanan (§30.18.7)
+    @staticmethod
+    def _order_moq_map(tx: Tx, brand: str, codes: list[str] | None = None) -> dict[str, int]:
+        if codes is None:
+            rows = tx.all("SELECT product_code, moq FROM prodplan.order_moq WHERE esb_brand = %s", (brand,))
+        else:
+            rows = tx.all(
+                "SELECT product_code, moq FROM prodplan.order_moq WHERE esb_brand = %s AND product_code = ANY(%s)",
+                (brand, codes),
+            )
+        return {r["product_code"]: int(r["moq"]) for r in rows}
+
+    def list_order_moq(self, actor: Actor, query: Mapping[str, str]) -> dict[str, Any]:
+        require_role(actor, ANY_ROLE)
+        brand = query.get("brand", "")
+        self._brand_ok(actor, brand)
+        with self.db.tx() as tx:
+            rows = tx.all(
+                "SELECT product_code, moq, source, updated_by_name, updated_at FROM prodplan.order_moq"
+                " WHERE esb_brand = %s ORDER BY product_code",
+                (brand,),
+            )
+        return {"items": to_json(rows)}
+
+    def put_order_moq(self, actor: Actor, brand: str, raw_code: str, body: Mapping[str, Any], rid: str) -> Any:
+        require_role(actor, {PLANNER})
+        self._brand_ok(actor, brand)
+        code = order_code(raw_code)
+        if set(body) - {"moq", "source"}:
+            raise _bad_input("body")
+        moq = body.get("moq")
+        if moq is not None and (not isinstance(moq, int) or isinstance(moq, bool) or not 1 <= moq <= 1000):
+            raise _bad_input("moq")
+        source = body.get("source")
+        if moq is not None and source not in ("manual", "suggested"):
+            raise _bad_input("source")
+        company = self.settings.brand(brand).company_code  # type: ignore[union-attr]
+        with self.db.tx() as tx:
+            if moq is None:
+                deleted = tx.exec(
+                    "DELETE FROM prodplan.order_moq WHERE esb_brand = %s AND product_code = %s", (brand, code)
+                )
+                detail = {"product_code": code, "moq": None, "deleted": bool(deleted)}
+                audit(tx, company, None, actor.sub, actor.name, "order_moq_saved", detail, rid)
+                return {"deleted": True}
+            row = tx.one(
+                "INSERT INTO prodplan.order_moq (company_code, esb_brand, product_code, moq, source, updated_by_sub,"
+                " updated_by_name) VALUES (%s,%s,%s,%s,%s,%s,%s)"
+                " ON CONFLICT (esb_brand, product_code) DO UPDATE SET moq = EXCLUDED.moq, source = EXCLUDED.source,"
+                " updated_by_sub = EXCLUDED.updated_by_sub, updated_by_name = EXCLUDED.updated_by_name,"
+                " updated_at = now()"
+                " RETURNING product_code, moq, source, updated_by_name, updated_at",
+                (company, brand, code, moq, source, actor.sub, actor.name[:64]),
+            )
+            detail = {"product_code": code, "moq": moq, "source": source}
+            audit(tx, company, None, actor.sub, actor.name, "order_moq_saved", detail, rid)
+        return to_json(row)
+
+    def _assembly_by_code(
+        self, actor: Actor, client: Any
+    ) -> tuple[dict[int, int], dict[int, BomHeader], dict[str, int]]:
+        """Katalog BOM Assembly aktif -> (produk -> bom, bom -> header, kode produk -> bom terkecil)."""
+        bom_for_product, headers = self._catalog.index(self._scope(actor), client)
+        by_code: dict[str, int] = {}
+        for bom_id in sorted(headers):
+            if headers[bom_id].product_code:
+                by_code.setdefault(headers[bom_id].product_code, bom_id)
+        return bom_for_product, headers, by_code
+
+    def moq_suggestions(self, actor: Actor, query: Mapping[str, str]) -> dict[str, Any]:
+        """`GET /v1/moq-suggestions?brand=&codes=A,B` (§30.18.7): ledakan BOM Assembly per 1 unit -> `suggest_moq`.
+        Sinkron, maks `SYNC_MAX_CALLS` panggilan ESB (habis -> 503 `call_budget_exceeded`)."""
+        require_role(actor, ANY_ROLE)
+        brand = query.get("brand", "")
+        self._brand_ok(actor, brand)
+        codes = list(dict.fromkeys(c.strip() for c in (query.get("codes") or "").split(",") if c.strip()))
+        if not 1 <= len(codes) <= MOQ_CODES_MAX or not all(ORDER_CODE_RE.fullmatch(c) for c in codes):
+            raise _bad_input("codes")
+        cfg = self.settings.brand(brand)
+        ck = [(br, loc) for br in sorted(cfg.ck) for loc in cfg.ck[br]] if cfg is not None else []
+        if not ck:
+            raise ApiError(422, "invalid_branch")
+        prod_branch, prod_loc = ck[0]  # stok tidak dipakai; endpoint BOM detail butuh lokasi
+        with self.db.tx() as tx:
+            pack_rows = tx.all(
+                "SELECT product_code, pack_qty FROM prodplan.pack_rule WHERE esb_brand = %s AND active", (brand,)
+            )
+            current = self._order_moq_map(tx, brand, codes)
+        packs = {r["product_code"]: Decimal(r["pack_qty"]) for r in pack_rows}
+        apply_yield = bool(getattr(self.settings, "apply_yield", False))
+        try:
+            client = _CachedReader(self._budget_client(actor))
+            bom_for_product, headers, by_code = self._assembly_by_code(actor, client)
+            master_uom: dict[str, str] | None = None
+            items = []
+            for code in codes:
+                item: dict[str, Any] = {
+                    "product_code": code,
+                    "product_name": None,
+                    "bom_id": None,
+                    "suggested_moq": None,
+                    "capped": False,
+                    "limiting_codes": [],
+                    "current_moq": current.get(code),
+                    "flags": [],
+                }
+                items.append(item)
+                bom_id = by_code.get(code)
+                if bom_id is None:
+                    item["flags"] = ["no_assembly_bom"]
+                    continue
+                header = headers[bom_id]
+                item["product_name"], item["bom_id"] = header.product_name or None, bom_id
+                if master_uom is None:
+                    master_uom = parse_master_uom(client.get_all("/product", {}, limit=500, max_pages=40))
+                try:
+                    boms, _stock, _skipped, _invalid = fetch_boms(
+                        client, [bom_id], bom_for_product, headers, prod_branch, prod_loc
+                    )
+                    result = compute_plan(
+                        [Demand(header.product_detail_id, bom_id, Decimal(1))],
+                        boms,
+                        bom_for_product,
+                        master_uom=master_uom,
+                        pack_rules={},
+                        stock={},
+                        prod_branch=prod_branch,
+                        prod_loc=prod_loc,
+                        sources=[],
+                        apply_yield=apply_yield,
+                    )
+                except CalcError as exc:
+                    item["flags"] = [_MOQ_FLAGS_CALC.get(exc.code, "no_assembly_bom")]
+                    continue
+                flags: list[str] = []
+                per_unit = {}
+                for req in result.requirements:
+                    if "uom_mismatch" in req.flags:
+                        flags.append("uom_mismatch")  # bahan dibuang dari perhitungan MOQ
+                    else:
+                        per_unit[req.product_code] = req.need_qty
+                if not any(code_ in packs for code_ in per_unit):
+                    flags.append("no_pack_rules")
+                suggestion = suggest_moq(per_unit, packs)
+                item.update(
+                    suggested_moq=suggestion.moq,
+                    capped=suggestion.capped,
+                    limiting_codes=list(suggestion.limiting_codes),
+                    flags=sorted(set(flags)),
+                )
+        except EsbError as exc:
+            raise esb_api_error(exc) from None
+        return {"items": items}
+
+    def demand_forecast(self, actor: Actor, plan_id: str, body: Mapping[str, Any], rid: str) -> Any:
+        """`POST /v1/plans/{id}/demand-forecast` (§30.18.7): ganti SEMUA baris `forecast` rencana (idempoten)."""
+        require_role(actor, {PLANNER})
+        lines = parse_forecast_lines(body, wib_today(self._clock()))
+        with self.db.tx() as tx:
+            plan = self._plan_for_update(tx, actor, plan_id)
+            require_status(plan["status"], {"draft"})
+            check_version(int(plan["row_version"]), body.get("row_version"))
+            codes = sorted({ln["product_code"] for ln in lines})
+            moq = self._order_moq_map(tx, plan["esb_brand"], codes)
+        try:  # GET ESB (katalog BOM, di-cache) di luar transaksi
+            client = _CachedReader(self._budget_client(actor))
+            _, headers, by_code = self._assembly_by_code(actor, client)
+            rejected: list[dict[str, str]] = []
+            missing = [c for c in codes if c not in by_code]
+            if missing:
+                known = parse_master_uom(client.get_all("/product", {}, limit=500, max_pages=40))
+                rejected = [
+                    {"product_code": c, "reason": "bom_not_assembly" if c in known else "unknown_product"}
+                    for c in missing
+                ]
+        except EsbError as exc:
+            raise esb_api_error(exc) from None
+        accepted = [ln for ln in lines if ln["product_code"] in by_code]
+        if not accepted:
+            raise ApiError(422, "no_valid_lines", {"rejected": rejected})
+        grouped, rounded = aggregate_forecast(accepted, moq)
+        with self.db.tx() as tx:
+            plan = self._plan_for_update(tx, actor, plan_id)
+            require_status(plan["status"], {"draft"})
+            check_version(int(plan["row_version"]), body.get("row_version"))
+            tx.exec("DELETE FROM prodplan.plan_demand WHERE plan_id = %s AND source = 'forecast'", (plan["id"],))
+            for code, agg in sorted(grouped.items()):
+                h = headers[by_code[code]]
+                tx.exec(
+                    "INSERT INTO prodplan.plan_demand (plan_id, product_detail_id, product_code, product_name, bom_id,"
+                    " uom_name, qty, source, forecast_lines, created_by_sub)"
+                    " VALUES (%s,%s,%s,%s,%s,%s,%s,'forecast',%s,%s)",
+                    (
+                        plan["id"],
+                        h.product_detail_id,
+                        h.product_code or code,
+                        h.product_name or "?",
+                        h.bom_id,
+                        h.uom_name or "?",
+                        q4(agg["qty"]),
+                        jsonb(agg["forecast_lines"]),
+                        actor.sub,
+                    ),
+                )
+            self._bump(tx, plan["id"], ", calc_status = 'stale'")
+            imported = {"products": len(grouped), "lines": len(accepted), "rounded_lines": rounded}
+            self._audit(tx, plan, actor, "demand_forecast_saved", rid, rejected=len(rejected), **imported)
+            view = self._plan_view(tx, plan["id"])
+        return {"imported": imported, "rejected": rejected, "plan": view}
 
     # ------------------------------------------------------------------ rencana
     def list_plans(self, actor: Actor, query: Mapping[str, str]) -> dict[str, Any]:
@@ -570,13 +1031,14 @@ class Service:
             plan = self._plan(tx, actor, plan_id)
             pid = plan["id"]
             out = to_json(plan)
-            out["demand"] = to_json(
-                tx.all(
-                    "SELECT id, product_detail_id, product_code, product_name, bom_id, uom_name, qty, source, pr_nums,"
-                    " suggestion_id FROM prodplan.plan_demand WHERE plan_id = %s ORDER BY product_code, source",
-                    (pid,),
-                )
+            demand = tx.all(
+                "SELECT id, product_detail_id, product_code, product_name, bom_id, uom_name, qty, source, pr_nums,"
+                " suggestion_id, forecast_lines FROM prodplan.plan_demand WHERE plan_id = %s"
+                " ORDER BY product_code, source",
+                (pid,),
             )
+            moq = self._order_moq_map(tx, plan["esb_brand"], sorted({d["product_code"] for d in demand}))
+            out["demand"] = [demand_moq_view(row, moq) for row in to_json(demand)]
             out["unmapped"] = to_json(
                 tx.all(
                     "SELECT pr_num, product_code, product_name, qty, reason FROM prodplan.plan_unmapped"
@@ -641,6 +1103,8 @@ class Service:
             snap = tx.one("SELECT fetched_at FROM prodplan.stock_snapshot WHERE id = %s", (plan["stock_snapshot_id"],))
             out["stock_fetched_at"] = to_json(snap["fetched_at"]) if snap else None
         out["limitations"] = list(LIMITATIONS)
+        if int(plan["branch_id"]) in PREVIEW_UNVERIFIED_BRANCHES:
+            out["limitations"].append(PREVIEW_DOC_KIND_UNVERIFIED)
         out["posting_state"] = posting_state(out["outbox"])
         # Nama dari ESB (cache) di luar transaksi DB; gagal -> null.
         self._name_plan(actor, out)
@@ -662,6 +1126,8 @@ class Service:
             if not isinstance(line, Mapping):
                 raise _bad(f"lines[{idx}]")
             source = line.get("source")
+            if source == "forecast":
+                raise _bad_input(f"lines[{idx}].source")  # §30.18.4: baris forecast hanya lewat demand-forecast
             if source not in ("manual", "pr"):
                 raise _bad(f"lines[{idx}].source")
             pr_nums = line.get("pr_nums") or []
@@ -696,7 +1162,11 @@ class Service:
             plan = self._plan_for_update(tx, actor, plan_id)
             require_status(plan["status"], {"draft"})
             check_version(int(plan["row_version"]), body.get("row_version"))
-            tx.exec("DELETE FROM prodplan.plan_demand WHERE plan_id = %s AND source <> 'suggestion'", (plan["id"],))
+            # §30.18.4: hanya baris manual/pr yang diganti; `suggestion` dan `forecast` dipertahankan.
+            tx.exec(
+                "DELETE FROM prodplan.plan_demand WHERE plan_id = %s AND source NOT IN ('suggestion','forecast')",
+                (plan["id"],),
+            )
             for item in parsed:
                 h: BomHeader = item["header"]
                 tx.exec(
@@ -1058,6 +1528,7 @@ class Service:
             raise ApiError(409, "transfers_not_authorized", {"doc_numbers": not_ok})
 
     def post(self, actor: Actor, plan_id: str, body: Mapping[str, Any], rid: str) -> Any:
+        self._block_preview("post")
         require_role(actor, ANY_ROLE)
         phase = body.get("phase")
         if phase not in ("transfers", "production"):
@@ -1189,6 +1660,8 @@ class Service:
                 raise ApiError(409, "invalid_state")
             # §30.17.6 + SEC-241: pembatal memegang cabang asal/tujuan + `doc_delete` dokumen ESB yang akan dihapus.
             confirmed = [r for r in rows if r["status"] == "confirmed"]
+            if confirmed:
+                self._block_preview("cancel")  # §30.18.7: batal yang butuh DELETE ESB tidak ada di mode pratinjau
             require_branches(actor, delete_branches(confirmed, plan["branch_id"]))
             require_doc_access(actor, delete_kinds={r["doc_kind"] for r in confirmed})
             cancelled_pending = tx.exec(
@@ -1246,6 +1719,7 @@ class Service:
     def resend(self, actor: Actor, outbox_id: str, rid: str) -> Any:
         """Kirim ulang manusia. SELALU rekonsiliasi GET marker dulu (QA-C): dokumen ternyata ada -> nomor diadopsi
         (`sent`, dikonfirmasi worker), bukan POST baru; daftar ESB tak terbaca tuntas -> 409 `reconcile_incomplete`."""
+        self._block_preview("resend")
         require_role(actor, {PLANNER})
         if not self.settings.write_enabled:
             raise ApiError(409, "write_disabled")
@@ -1296,6 +1770,7 @@ class Service:
         """§30.17.9 `POST /v1/plans/{id}/resume-posting` (R): baris `needs_login` dilanjutkan dengan token pemanggil.
         Baris yang mungkin sudah tercipta di ESB oleh aktor lain -> 403 `resume_requires_original_user`; baris tanpa
         nomor yang pernah dikirim -> `unknown` (rekonsiliasi marker dulu, TIDAK POST ulang)."""
+        self._block_preview("resume_posting")
         require_role(actor, ANY_ROLE)
         with self.db.tx() as tx:
             plan = self._plan_for_update(tx, actor, plan_id)

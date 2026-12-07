@@ -1,11 +1,13 @@
 /**
  * Modul Production Order (`/produksi*`, docs/04 §30.17, G66, ADR-051 §8). Murni (tanpa I/O).
  *
- * AKSES ke `/produksi*` kini berdasarkan SESI ESB per pengguna (cookie `__Host-epp`, lib/prodplan-session.ts; gerbang di
- * proxy.ts + lib/pp-page.ts), BUKAN peran PP di sesi Odoo `eis3`. Yang tersisa di sini:
+ * AKSES ke `/produksi*` bergantung `PRODPLAN_AUTH_MODE`:
+ *  - `esb` (bawaan): SESI ESB per pengguna (cookie `__Host-epp`, lib/prodplan-session.ts; gerbang di proxy.ts + lib/pp-page.ts),
+ *    BUKAN peran PP di sesi Odoo `eis3`; `ppAccessDenial` hanya menentukan tampilnya tautan menu (§30.17.2).
+ *  - `insight` (§30.18.2, mode pratinjau): sesi Insight `eis3` + `ppAccessDenial` MENJADI gerbang akses; `__Host-epp` tidak dibaca.
+ * Yang ada di sini:
  *  - `isProduksiPath`: pemisah jalur gerbang;
- *  - `ppAccessDenial` / `ppNavItems`: HANYA untuk menampilkan tautan menu "Produksi" ke pengguna Odoo ber-peran PP (§30.17.2);
- *    tidak memberi akses apa pun;
+ *  - `ppAccessDenial` / `ppNavItems`: kelayakan menu "Produksi" (mode `esb`) dan gerbang akses (mode `insight`);
  *  - `ppCaps` / `ppRoleLabel`: dari peran di respons sesi prodplan (`SessionView.roles`).
  * `PP_ROLES` dan aturan T9 tidak dihapus (tujuan pemetaan migrasi, §30.17.11).
  */
@@ -65,10 +67,32 @@ export function ppRoleLabel(roles: readonly string[]): string {
   return have.length === 0 ? 'Produksi' : have.map((r) => PP_ROLE_LABEL[r]).join(' + ');
 }
 
+export const PP_FORECAST_PATH = '/produksi/forecast';
+export const PP_PACK_PATH = '/produksi/kemasan';
+
 export const PP_NAV_ITEMS: readonly NavItem[] = [
   { href: '/produksi', label: 'Rencana produksi', icon: 'flow' },
-  { href: '/produksi/kemasan', label: 'Kemasan utuh', icon: 'grid' },
+  { href: PP_FORECAST_PATH, label: 'Forecast pesanan', icon: 'trend' },
+  { href: PP_PACK_PATH, label: 'Kemasan & MOQ', icon: 'grid' },
 ];
+
+/**
+ * Menu modul Produksi menurut mode (§30.18): forecast membaca ClickHouse lewat sesi Insight, jadi hanya ada di mode `insight`
+ * (mode `esb` hanya punya sesi ESB, tanpa cakupan ClickHouse).
+ */
+export function ppNavItemsFor(mode: 'esb' | 'insight'): readonly NavItem[] {
+  return mode === 'insight' ? PP_NAV_ITEMS : PP_NAV_ITEMS.filter((i) => i.href !== PP_FORECAST_PATH);
+}
+
+/**
+ * Gerbang `/produksi*` mode `insight` (§30.18.2): setelah sesi Insight sah, `ppAccessDenial` memutuskan. Mengembalikan path
+ * halaman informasi ramah, atau null bila boleh.
+ */
+export const PP_DENIAL_PATH: Readonly<Record<PpDenial, string>> = {
+  'pp-belum-aktif': '/pp-belum-aktif',
+  'tidak-berwenang': '/tidak-berwenang',
+  'buka-ulang': '/buka-ulang',
+};
 
 /**
  * Item menu "Produksi" untuk pengguna Odoo: hanya sesi yang lolos ppAccessDenial (flag aktif + peran PP). Sesi ber-cabang
@@ -78,9 +102,11 @@ export function ppNavItems(s: PpSessionLike, ppEnabled: boolean): readonly NavIt
   return ppAccessDenial(s, ppEnabled) === null ? PP_NAV_ITEMS : [];
 }
 
-/** Item menu aktif: "Rencana produksi" juga aktif di /produksi/baru dan /produksi/<id>; "Kemasan utuh" hanya di rutenya. */
+const under = (pathname: string, base: string): boolean => pathname === base || pathname.startsWith(`${base}/`);
+
+/** Item menu aktif: "Rencana produksi" juga aktif di /produksi/baru dan /produksi/<id>; "Forecast" dan "Kemasan & MOQ" hanya di rutenya. */
 export function ppNavActive(href: string, pathname: string): boolean {
-  if (href === '/produksi/kemasan') return pathname === href || pathname.startsWith(`${href}/`);
-  if (href === PP_PREFIX) return isProduksiPath(pathname) && !(pathname === '/produksi/kemasan' || pathname.startsWith('/produksi/kemasan/'));
+  if (href === PP_PACK_PATH || href === PP_FORECAST_PATH) return under(pathname, href);
+  if (href === PP_PREFIX) return isProduksiPath(pathname) && !under(pathname, PP_PACK_PATH) && !under(pathname, PP_FORECAST_PATH);
   return false;
 }

@@ -1712,3 +1712,39 @@ Q-OMS7 (perbaikan SC retail di ESB); Q-ESB1/Q-OMS2/Q-OMS3 kini mencakup `ok`. AD
 - Pola `billNum` untuk PB/IMD; nilai `statusID` (masih pakai penanda teks).
 - Bahwa `raw_doc` slice lama memuat `otherTax*`/`salesDate`: disimpulkan dari kode `strip_oms`/`is_pii_key` (tidak ada
   kunci yang cocok denylist), belum dicek di data.
+
+# G72 — mode pratinjau berlogin Insight, forecast pesanan toko, MOQ & atribut bahan: ADR-051 §9 (A3), kontrak §30.18 (2026-12-07)
+
+## Ringkasan (untuk manajemen)
+Keputusan pemilik proyek 7 Des dicatat: modul Produksi PB bisa dipakai dengan login Insight (tanpa login ESB) dalam mode
+pratinjau. Forecast pesanan toko ke CK 4 / CKWH 38, saran MOQ, dan saran repack tampil; rencana tersimpan, tetapi tidak
+ada dokumen yang dikirim ke ESB. ±2,5–3 minggu-engineer, Rp0 lisensi. Risiko utama: akun baca ESB sementara masih akun
+admin (R-S17).
+
+## File diubah (worktree `efn-platform-g72`, tanpa kode)
+- `docs/decisions/ADR-051-production-planning-esb.md`: baris status/tanggal + §9 baru (A3: 9.1–9.8)
+- `docs/04_SERVICE_CONTRACTS.md`: catatan di awal §30 + §30.18 baru (30.18.1–30.18.11)
+- `services/prodplan/README.md`: paragraf "Mode pratinjau (A3, G72)"
+
+## Keputusan yang butuh tanda tangan klien
+Q-PPA3-1 (user ESB khusus baca), Q-PPA3-2 (location ID CKWH 38 + lokasi gudang), Q-PPA3-3 (status GTR yang dihitung),
+Q-PPA3-4 (batas MOQ 50, ambang curah 5 kg/5 L, ukuran pouch), Q-PPA3-5 (pemilik data atribut/MOQ), Q-PPA3-6 (metode
+forecast). Rincian teknis A3 = Proposed.
+
+## Penyimpangan dari brief (perlu diterima lead)
+- `PRODPLAN_SOURCE_LOCATIONS` memakai format lama `pb:4=8|9;13=21` (parser `parse_location_map` yang masih ada),
+  bukan `pb=4:7,4:12,…`.
+- `order_moq` memakai `updated_by_sub` + `updated_by_name` + `company_code` (konvensi §30.6), bukan satu kolom `updated_by`.
+- `demand-forecast` mewajibkan `row_version`; baris per toko disimpan agregat per produk (`UNIQUE (plan_id,
+  product_detail_id, source)` yang sudah ada) dengan rincian di kolom baru `plan_demand.forecast_lines`.
+- `GET /v1/moq-suggestions` mewajibkan `codes` (1..50) agar beban ESB terbatas (ledakan BOM per produk).
+- `PUT /v1/order-moq` menerima `moq: null` untuk menghapus; mode `insight` juga menolak start bila provisioning Odoo
+  aktif; mutasi rencana lintas mode → 409 `plan_auth_mode_mismatch` (cegah satu orang memegang dua identitas di SoD).
+- Nomor pertanyaan sementara `Q-PPA3-n` (hindari bentrok dengan A2 yang belum di-merge); `docs/01` (R-S17, Q) belum
+  diperbarui — tugas lead.
+
+## Belum terverifikasi
+- `git show aede44f` tidak bisa dijalankan dari sesi ini (tanpa shell); format `ppa1` dan `PRODPLAN_SOURCE_LOCATIONS`
+  diambil dari `docs/04` §30.3/§30.7 dan `config.py` saat ini.
+- Location ID CKWH 38, lokasi gudang, arti `status_id` GTR, apakah ESB bisa memberi user baca tanpa hak tulis, performa
+  view forecast di data PB penuh.

@@ -42,12 +42,12 @@ export default async function PlanDetailPage({
   params: Promise<{ id: string }>;
   searchParams: SearchParams;
 }) {
-  const { sid, view, caps } = await requirePpSession();
+  const { caller, view, caps, mode } = await requirePpSession();
   const { id } = await params;
   const raw = await searchParams;
   const tab = parseTab(firstParam(raw, 'tab'));
 
-  const [metaRes, planRes] = await Promise.all([loadMeta(sid), loadPlan(sid, id)]);
+  const [metaRes, planRes] = await Promise.all([loadMeta(caller), loadPlan(caller, id)]);
   redirectIfExpired(planRes);
   if (!planRes.ok) {
     if (planRes.error.code === 'not_found') notFound();
@@ -64,18 +64,19 @@ export default async function PlanDetailPage({
   }
   const plan = planRes.data;
   const meta = metaRes.ok ? metaRes.data : null;
+  const previewMode = meta?.preview === true;
   const brand = plan.esb_brand;
 
   // Pemuatan tambahan hanya untuk tab yang memerlukannya.
   let packRules: ReadonlyMap<string, PackRule> = new Map();
   if (tab === 'kebutuhan' && brand) {
-    const pr = await loadPackRules(sid, brand);
+    const pr = await loadPackRules(caller, brand);
     if (pr.ok) packRules = new Map(pr.data.map((r) => [r.product_code, r]));
   }
   const phase = initialPhase(plan, parsePhase(firstParam(raw, 'phase')));
   let preview: PpLoad<PostPreview> | null = null;
   if (tab === 'posting' && (plan.status === 'approved' || plan.status === 'posted')) {
-    preview = await loadPreview(sid, plan.id, phase);
+    preview = await loadPreview(caller, plan.id, phase);
     redirectIfExpired(preview);
   }
 
@@ -103,7 +104,7 @@ export default async function PlanDetailPage({
       <Section>
         <StatusSteps status={plan.status} />
         <PlanHeaderInfo plan={plan} />
-        <WorkflowBar plan={plan} caps={caps} sub={view.actor_id} />
+        <WorkflowBar plan={plan} caps={caps} sub={view.actor_id} previewMode={previewMode} />
         {plan.status === 'submitted' && undecided > 0 ? (
           <p className="muted small" role="status">
             {undecided} usulan transfer menunggu keputusan Kepala gudang (tab Transfer).
@@ -136,6 +137,13 @@ export default async function PlanDetailPage({
               ]}
               successMessage="Impor PR dimulai."
             />
+          ) : null}
+          {draftPlanner && mode === 'insight' ? (
+            <p>
+              <Link className="btn btn-sm" href={`/produksi/forecast?plan=${encodeURIComponent(plan.id)}`}>
+                Impor dari forecast pesanan toko
+              </Link>
+            </p>
           ) : null}
           <DemandEditor key={`${plan.id}:${plan.row_version}`} planId={plan.id} brand={plan.esb_brand ?? meta?.brands[0]?.esb_brand ?? ''} rowVersion={plan.row_version} lines={plan.demand} editable={draftPlanner} />
           {plan.unmapped.length > 0 ? (
@@ -216,17 +224,17 @@ export default async function PlanDetailPage({
             <ProductionLinesTable lines={plan.production_lines} />
           </Section>
           <Section title="Pratinjau dan posting" id="pp-post">
-            <PostingPanel plan={plan} meta={meta} caps={caps} phase={phase} preview={preview} />
+            <PostingPanel plan={plan} meta={meta} caps={caps} phase={phase} preview={preview} previewMode={previewMode} />
           </Section>
           <Section title="Status dokumen ESB" id="pp-outbox">
-            <OutboxTable items={plan.outbox} caps={caps} showResend />
+            <OutboxTable items={plan.outbox} caps={caps} showResend={!previewMode} />
           </Section>
         </>
       ) : null}
 
       {tab === 'riwayat' ? (
         <Section title="Riwayat dan dokumen ESB" id="pp-history">
-          <HistoryPanel plan={plan} caps={caps} />
+          <HistoryPanel plan={plan} caps={caps} previewMode={previewMode} />
         </Section>
       ) : null}
 

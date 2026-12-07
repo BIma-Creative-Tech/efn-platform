@@ -1,5 +1,48 @@
 # Laporan Agent: efn-devsecops-engineer
 
+## G72 A3 mode pratinjau prodplan (7 Des 2026, worktree `efn-platform-g72`, branch `feat/g72-moq-preview`, belum di-commit) — docs/04 §30.18, ADR-051 §9
+
+**Diubah:**
+
+| File | Perubahan |
+|---|---|
+| `infra/compose/docker-compose.prodplan.yml` | prodplan: env `PRODPLAN_AUTH_MODE` (`${…:-esb}`), `PRODPLAN_ESB_READ_USER_PB` (`${…:-}`, SEC-180), `PRODPLAN_SOURCE_LOCATIONS` (`${…:-}`); secret `prodplan_esb_read_password_pb` (selalu di-mount, top-level `file:`). insight-web: `PRODPLAN_AUTH_MODE` interpolasi identik. `PRODPLAN_ESB_READ_PASSWORD_PB_FILE` sengaja **tidak** di-set (default kode = path yang sama) agar mode esb tidak memicu `ignored_preview_env` |
+| `infra/compose/docker-compose.prodplan-odoo.yml` | daftar secret prodplan + `prodplan_esb_read_password_pb` (union, eksplisit) |
+| `scripts/secrets.list` | `prodplan_esb_read_password_pb host:disabled` (gen-secrets.sh & deploy.sh menulis `disabled` bila file belum ada; `disabled` ∈ `_PLACEHOLDERS` prodplan) |
+| `scripts/check-encryption.sh` | lihat di bawah; mekanisme `CC_ENV` (env paksaan per render); render baru `prod-prodplan-insight` |
+| `infra/compose/.env.example` | `PRODPLAN_AUTH_MODE=esb`, `PRODPLAN_ESB_READ_USER_PB=` (kosong), `PRODPLAN_SOURCE_LOCATIONS=` + komentar |
+| `.github/workflows/ci.yml` | `docker compose config` overlay prodplan juga dengan `PRODPLAN_AUTH_MODE=insight` (dev+prod); komentar pembanding secrets.list |
+| `docs/runbooks/prodplan.md` | §2 tabel secret + catatan `PRODPLAN_SOURCE_LOCATIONS`; §4 env paksaan gerbang; **§13 baru** (nyalakan di efn-prod, impor CSV lewat stdin, rollback) |
+
+`scripts/gen-secrets.sh` **tidak** diubah: jalur generik `host:*` sudah menulis placeholder `disabled` (idempoten).
+
+**check-encryption (aturan baru/diubah, 6b7 + 11):**
+- least privilege: `prodplan_esb_read_password_pb` hanya `prodplan`; set secret prodplan persis kini memuatnya (dasar dan
+  dasar + provisioning); top-level wajib `file: …/prodplan_esb_read_password_pb.txt` (bukan `environment:`; regex menerima
+  path Windows).
+- larangan env A1 dipersempit: `PRODPLAN_ESB_(USER|PASSWORD)_*` tetap ditolak; `PRODPLAN_SOURCE_LOCATIONS` dipindah ke
+  aturan mode.
+- `PRODPLAN_AUTH_MODE` prodplan ∈ {esb, insight}; sama dengan insight-web bila overlay prodplan ter-render (kosong = esb).
+- env `PRODPLAN_ESB_READ_*` hanya `USER_PB` + `PASSWORD_PB_FILE` (bila ada = `/run/secrets/prodplan_esb_read_password_pb`).
+- mode esb: `PRODPLAN_SOURCE_LOCATIONS` / `PRODPLAN_ESB_READ_USER_*` wajib kosong (kode hanya memperingatkan; gerbang lebih
+  ketat agar sisa konfigurasi pratinjau tidak tertinggal).
+- mode insight: `PRODPLAN_WRITE_ENABLED` = `false`, `PRODPLAN_ODOO_PROVISION_ENABLED` = `false`, `PRODPLAN_BRANDS` = `pb`,
+  secret baca ter-mount (cermin cek start exit 2; memenuhi test kontrak §30.18.10 devsecops).
+- render `prod-prodplan`/`prod-prodplan-odoo` wajib default `esb` di kedua service; `prod-prodplan-insight` wajib `insight`
+  di keduanya + kill switch default false (aturan 11).
+- SEC-180: `PRODPLAN_ESB_READ_USER_<BRAND>` di compose wajib `${…:-}` / kosong di `.env.example` (regex + indeks
+  `BASH_REMATCH[4]`).
+
+**Keputusan:** secret selalu di-mount (bukan overlay terpisah) sesuai arahan lead + pola `host:disabled`; konsekuensi: di
+mode esb file `disabled` ikut ter-mount (tidak dibaca). Rollback runbook menulis `disabled` kembali agar password tidak
+tertinggal. Username akun baca tidak di-hardcode di mana pun.
+
+**Belum terverifikasi (tanpa shell):** `docker compose config` kedua mode, `check-encryption.sh`, shellcheck, CI. Diagnostik
+YAML IDE sempat melaporkan duplikat key di overlay prodplan; isi file diperiksa ulang via grep (tiap key sekali) —
+kemungkinan buffer IDE basi, tetapi `config -q` tetap wajib dijalankan lead. Belum diperbarui (bukan berkas devsecops):
+status `docs/04` §30.18 ("secret/overlay devsecops belum") dan `services/prodplan/README.md` baris "check-encryption masih
+menolak `PRODPLAN_SOURCE_LOCATIONS`".
+
 ## G66 A1 login per pengguna ESB (25 Nov 2026, worktree `efn-platform-pplogin`, branch `feat/prodplan-esb-login`, belum di-commit) — docs/04 §30.17, ADR-051 §8
 
 **Diubah:** `infra/compose/docker-compose.prodplan.yml` (hapus env/secret akun service ESB + `PRODPLAN_SOURCE_LOCATIONS`;

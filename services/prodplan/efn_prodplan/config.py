@@ -10,6 +10,11 @@
   `PRODPLAN_ESB_PASSWORD_<BRAND>_FILE`) maupun `PRODPLAN_SOURCE_LOCATIONS`; semua panggilan ESB memakai token pengguna.
   Baru: `PRODPLAN_ESB_COMPANY_CODES`, aturan peran `PRODPLAN_ESB_ROLE_*`, `PRODPLAN_ESB_DOC_ACCESS`, provisioning Odoo
   (`PRODPLAN_ODOO_*`, default mati).
+- §30.18.1 (amandemen A3 ADR-051, Proposed): `PRODPLAN_AUTH_MODE` = `esb` (default, perilaku §30.17) | `insight` (mode
+  pratinjau). Mode `insight` menghidupkan lagi akun service ESB KHUSUS BACA per brand (`PRODPLAN_ESB_READ_USER_PB` +
+  secret `prodplan_esb_read_password_pb`, terpisah dari `esb_core_password_pb`) dan `PRODPLAN_SOURCE_LOCATIONS`; start
+  ditolak bila tulis ESB / provisioning Odoo aktif atau brand di luar `PREVIEW_BRANDS`. Password akun service TIDAK
+  disimpan di `Settings`: hanya path file-nya (dibaca ulang setiap login, rotasi tanpa restart).
 """
 
 import os
@@ -32,6 +37,10 @@ KNOWN_BRANDS = ("pb", "wtz", "bacha", "imd", "cup")
 BRAND_COMPANY: Mapping[str, str] = {"pb": "PB", "wtz": "WTZ", "bacha": "BCF", "imd": "IMD", "cup": "CUP"}
 MFG_MODES = ("actual", "standard")
 ODOO_RPC_URL = "https://odoo-rpc-gateway:8443"  # §30.17.13: nilai lain -> exit 2
+AUTH_MODES = ("esb", "insight")  # §30.18.1
+PREVIEW_BRANDS = ("pb",)  # §30.18.1: mode `insight` hanya untuk brand ini (A3 lingkup PB)
+_PREVIEW_ONLY_ENV = ("PRODPLAN_SOURCE_LOCATIONS",)
+_PREVIEW_ONLY_PREFIX = "PRODPLAN_ESB_READ_"
 _PLACEHOLDERS = frozenset({"disabled", "changeme", "change-me", "placeholder", "xxx", "todo", "password"})
 _HEX_RE = re.compile(r"^[0-9a-fA-F]{64,}$")
 _COMPANY_CODE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
@@ -110,12 +119,74 @@ def check_write_lock(write_enabled: bool, esb_env: str, unlocked: bool | None = 
         raise ConfigError("prod_write_locked", "tulis ke ESB production terkunci di kode (L-250)")
 
 
+def brand_keys(env: Mapping[str, str]) -> tuple[str, ...]:
+    keys = tuple(dict.fromkeys(k.strip().lower() for k in _str(env, "PRODPLAN_BRANDS", "pb").split(",") if k.strip()))
+    if not keys or any(k not in KNOWN_BRANDS for k in keys):
+        raise ConfigError("invalid_brands", f"PRODPLAN_BRANDS wajib subset {', '.join(KNOWN_BRANDS)}")
+    return keys
+
+
+def auth_mode(env: Mapping[str, str]) -> str:
+    """§30.18.1: `esb` (default) | `insight` persis (huruf kecil); nilai lain -> `auth_mode_invalid`."""
+    raw = env.get("PRODPLAN_AUTH_MODE")
+    value = "esb" if raw is None or not raw.strip() else raw.strip()
+    if value not in AUTH_MODES:
+        raise ConfigError("auth_mode_invalid", "PRODPLAN_AUTH_MODE wajib esb atau insight")
+    return value
+
+
+def check_preview_mode(env: Mapping[str, str]) -> str:
+    """Cek start mode pratinjau (§30.18.1) tanpa secret; urutan tetap. Kembalikan mode."""
+    mode = auth_mode(env)
+    if mode != "insight":
+        return mode
+    if _flag(env, "PRODPLAN_WRITE_ENABLED"):
+        raise ConfigError("preview_write_conflict", "mode insight tidak boleh PRODPLAN_WRITE_ENABLED=true")
+    if _flag(env, "PRODPLAN_ODOO_PROVISION_ENABLED"):
+        raise ConfigError("preview_provision_conflict", "mode insight tidak boleh PRODPLAN_ODOO_PROVISION_ENABLED=true")
+    if any(k not in PREVIEW_BRANDS for k in brand_keys(env)):
+        raise ConfigError("preview_brand_not_allowed", "mode insight hanya untuk brand pb")
+    return mode
+
+
+def ignored_preview_env(env: Mapping[str, str]) -> bool:
+    """Mode `esb`: env khusus pratinjau yang terisi diabaikan (log `prodplan_config_warning`)."""
+    return any((env.get(k) or "").strip() for k in _PREVIEW_ONLY_ENV) or any(
+        k.startswith(_PREVIEW_ONLY_PREFIX) and (v or "").strip() for k, v in env.items()
+    )
+
+
 def preflight(env: Mapping[str, str] | None = None) -> tuple[str, str]:
-    """Cek murah tanpa secret, dijalankan juga saat PRODPLAN_ENABLED=false: base URL + kunci tulis production."""
+    """Cek murah tanpa secret, dijalankan juga saat PRODPLAN_ENABLED=false: base URL + kunci tulis production + cek
+    mode pratinjau (§30.18.1: mode tidak dikenal / tulis / provisioning / brand di luar PB -> exit 2)."""
     e: Mapping[str, str] = os.environ if env is None else env
     base_url, esb_env = validate_base_url(_str(e, "PRODPLAN_ESB_BASE_URL", DEFAULT_BASE_URL))
     check_write_lock(_flag(e, "PRODPLAN_WRITE_ENABLED"), esb_env)
+    check_preview_mode(e)
     return base_url, esb_env
+
+
+@dataclass(frozen=True)
+class ReadAccount:
+    """Akun service ESB khusus baca per brand (mode `insight`, §30.18.3). Password TIDAK disimpan: hanya path file."""
+
+    user: str = field(repr=False)
+    password_file: str = ""
+
+
+def read_account(env: Mapping[str, str], brand: str) -> ReadAccount:
+    """Validasi start: user + file password wajib ada, terbaca, dan bukan placeholder (`secret_*`)."""
+    suffix = brand.upper()
+    user = _str(env, f"PRODPLAN_ESB_READ_USER_{suffix}", "")
+    if not user:
+        raise ConfigError("secret_missing", f"PRODPLAN_ESB_READ_USER_{suffix} wajib di mode insight")
+    if user.lower() in _PLACEHOLDERS:
+        raise ConfigError("secret_placeholder", f"PRODPLAN_ESB_READ_USER_{suffix}: masih placeholder")
+    path = _str(env, f"PRODPLAN_ESB_READ_PASSWORD_{suffix}_FILE", f"/run/secrets/prodplan_esb_read_password_{brand}")
+    password = read_secret_file(path, f"PRODPLAN_ESB_READ_PASSWORD_{suffix}")
+    if password.lower() in _PLACEHOLDERS:
+        raise ConfigError("secret_placeholder", f"PRODPLAN_ESB_READ_PASSWORD_{suffix}: masih placeholder")
+    return ReadAccount(user=user, password_file=path)
 
 
 def parse_location_map(text: str, env_name: str, brands: tuple[str, ...]) -> dict[str, dict[int, tuple[int, ...]]]:
@@ -284,6 +355,15 @@ class Settings:
     warehouse_rules: tuple[tuple[str, frozenset[str]], ...] = ()
     doc_access: Mapping[str, str] = field(default_factory=dict)
     odoo: OdooProvisionSettings = field(default_factory=OdooProvisionSettings)
+    # §30.18 (mode pratinjau)
+    auth_mode: str = "esb"
+    source_locations: Mapping[str, Mapping[int, tuple[int, ...]]] = field(default_factory=dict)
+    read_accounts: Mapping[str, ReadAccount] = field(default_factory=dict, repr=False)
+    config_warnings: tuple[str, ...] = ()
+
+    @property
+    def preview(self) -> bool:
+        return self.auth_mode == "insight"
 
     def brand(self, key: str) -> BrandConfig | None:
         for cfg in self.brands:
@@ -297,13 +377,22 @@ class Settings:
         base_url, esb_env = validate_base_url(_str(e, "PRODPLAN_ESB_BASE_URL", DEFAULT_BASE_URL))
         write_enabled = _flag(e, "PRODPLAN_WRITE_ENABLED")
         check_write_lock(write_enabled, esb_env)
+        mode = check_preview_mode(e)  # sebelum provisioning Odoo: `preview_provision_conflict` tanpa membaca secret
         mfg_mode = _str(e, "PRODPLAN_ESB_MFG_MODE", "actual")
         if mfg_mode not in MFG_MODES:
             raise ConfigError("invalid_mfg_mode", "PRODPLAN_ESB_MFG_MODE wajib actual atau standard")
-        keys = tuple(dict.fromkeys(k.strip().lower() for k in _str(e, "PRODPLAN_BRANDS", "pb").split(",") if k.strip()))
-        if not keys or any(k not in KNOWN_BRANDS for k in keys):
-            raise ConfigError("invalid_brands", f"PRODPLAN_BRANDS wajib subset {', '.join(KNOWN_BRANDS)}")
+        keys = brand_keys(e)
         ck = parse_location_map(_str(e, "PRODPLAN_CK_BRANCHES", "pb:4=7"), "PRODPLAN_CK_BRANCHES", keys)
+        source_locations: dict[str, dict[int, tuple[int, ...]]] = {}
+        read_accounts: dict[str, ReadAccount] = {}
+        warnings: tuple[str, ...] = ()
+        if mode == "insight":
+            source_locations = parse_location_map(
+                _str(e, "PRODPLAN_SOURCE_LOCATIONS", ""), "PRODPLAN_SOURCE_LOCATIONS", keys
+            )
+            read_accounts = {k: read_account(e, k) for k in keys}
+        elif ignored_preview_env(e):
+            warnings = ("ignored_preview_env",)
         company_codes = parse_company_codes(_str(e, "PRODPLAN_ESB_COMPANY_CODES", ""), keys)
         brands = tuple(
             BrandConfig(key=k, company_code=BRAND_COMPANY[k], esb_company_code=company_codes[k], ck=ck.get(k, {}))
@@ -354,4 +443,8 @@ class Settings:
             warehouse_rules=warehouse_rules,
             doc_access=doc_access,
             odoo=odoo,
+            auth_mode=mode,
+            source_locations=source_locations,
+            read_accounts=read_accounts,
+            config_warnings=warnings,
         )

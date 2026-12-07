@@ -138,6 +138,10 @@ const F_PCT = (num: string, den: string, cond: string): string =>
 const F_AVG_LEAD = (cond: string): string =>
   `if(sumIf(lead_days_n, ${cond}) = 0, NULL, toFloat64(sumIf(lead_days_sum, ${cond})) / toFloat64(sumIf(lead_days_n, ${cond})))`;
 
+// G72 (§30.18.5): pemasok (`brand:branch_id`, WAJIB) dan toko peminta (`brand:branch_id`, kosong = semua) pada forecast pesanan toko.
+const SOF_SUPPLIER = "has({supplier:Array(String)}, concat(brand, ':', toString(supplier_branch_id)))";
+const SOF_BRANCH = "(empty({branch:Array(String)}) OR has({branch:Array(String)}, concat(brand, ':', toString(requester_branch_id))))";
+
 export const QUERIES = {
   // ---------- filter global ----------
   list_branches: {
@@ -1582,6 +1586,42 @@ FROM efn_insight.v_esb_menu_cost_monthly
 WHERE ${PT}
 ORDER BY brand, menu_name, month
 LIMIT 30000`,
+  },
+
+  // ---------- G72 (/produksi/forecast, docs/04 §30.18.5; infra/clickhouse/init/30-g72-store-order-forecast.sql) ----------
+  // Forecast pesanan toko -> pemasok (CK 4 / CKWH 38 / gudang) per toko x produk x hari, H+1..H+7. Wrapper
+  // `efn_insight.v_esb_store_order_forecast` (kelas PT, sama v_esb_fill_rate_*). Filter pemasok WAJIB (`brand:branch_id`, tanpa
+  // cabang "kosong = semua"): halaman memvalidasi nilai ⊆ opsi `sof_suppliers` sebelum memanggil `sof_rows`.
+  sof_suppliers: {
+    params: ['pt'],
+    sql: `SELECT brand, supplier_branch_id, any(supplier_branch_name) AS supplier_label
+FROM efn_insight.v_esb_store_order_forecast
+WHERE ${PT}
+GROUP BY brand, supplier_branch_id
+ORDER BY supplier_label
+LIMIT 100`,
+  },
+  sof_stores: {
+    params: ['pt', 'supplier'],
+    sql: `SELECT brand, requester_branch_id, any(requester_branch_name) AS requester_label
+FROM efn_insight.v_esb_store_order_forecast
+WHERE ${PT}
+  AND ${SOF_SUPPLIER}
+GROUP BY brand, requester_branch_id
+ORDER BY requester_label
+LIMIT 500`,
+  },
+  sof_rows: {
+    params: ['from', 'to', 'pt', 'branch', 'supplier'],
+    sql: `SELECT brand, requester_branch_id, requester_branch_name AS requester_name, supplier_branch_id, supplier_branch_name AS supplier_name,
+       product_code, product_name, uom, forecast_date, weekday, forecast_qty, basis_days, spike_days_excluded
+FROM efn_insight.v_esb_store_order_forecast
+WHERE ${PT}
+  AND forecast_date BETWEEN {from:Date} AND {to:Date}
+  AND ${SOF_SUPPLIER}
+  AND ${SOF_BRANCH}
+ORDER BY product_name, product_code, requester_branch_name, forecast_date
+LIMIT 5000`,
   },
 } as const satisfies Record<string, QueryDef>;
 

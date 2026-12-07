@@ -1,17 +1,23 @@
 /**
  * Gerbang route handler `/api/prodplan/*` (di luar matcher proxy.ts; autentikasi sendiri seperti route `/api/*` lain,
- * docs/04 §30.17.2). Server-only. Urutan: flag modul -> cookie `__Host-epp` berbentuk sah -> [mutasi: same-origin ketat +
- * Content-Type JSON] -> batas per `sha256(sid)`. Peran/cabang TIDAK diperiksa di sini: berasal dari sesi prodplan (otoritas)
- * dan ditegakkan di sana; route yang butuh peran memanggil `ppSessionView`. Cookie sesi Odoo (`__Host-eis`) tidak pernah dibaca.
+ * docs/04 §30.17.2). Server-only.
+ *  - Mode `esb`: flag modul -> cookie `__Host-epp` berbentuk sah -> [mutasi: same-origin ketat + Content-Type JSON] -> batas per
+ *    `sha256(sid)`. Peran/cabang TIDAK diperiksa di sini: berasal dari sesi prodplan (otoritas) dan ditegakkan di sana; route
+ *    yang butuh peran memanggil `ppSessionView`. Cookie sesi Odoo (`__Host-eis`) tidak pernah dibaca.
+ *  - Mode `insight` (§30.18.2): flag -> sesi Insight `eis3` sah -> `ppAccessDenial` -> [mutasi: origin + JSON] -> batas per `sub`.
+ *    `__Host-epp` tidak dibaca; identitas = aktor dari klaim sesi (asersi ppa3).
  * Gagal = JSON galat generik; tidak pernah memuat detail internal.
  */
 import 'server-only';
 import { createHash } from 'node:crypto';
+import { authFromRequest } from './auth';
 import { API_CSP } from './csp';
 import { log } from './log';
 import { isSameOriginMutation } from './origin-guard';
+import { ppAccessDenial } from './prodplan-access';
 import type { PpResult } from './prodplan-client';
 import { messageFor, publicStatus, type PpErrorBody } from './prodplan-errors';
+import { insightActorOf, type PpCaller } from './prodplan-insight';
 import { ppClearCookie, ppSidFromHeader } from './prodplan-session';
 import { getConfig, getPpMutationLimiter, getPpReadLimiter } from './runtime';
 
@@ -45,7 +51,8 @@ export function failResponse(res: Extract<PpResult<unknown>, { ok: false }> | { 
   return jsonResponse(publicStatus(res.status), { error: res.error }, extra);
 }
 
-export type GuardResult = { ok: true; sid: string } | { ok: false; response: Response };
+/** `caller` = pemanggil prodplan: sid ESB (mode `esb`) atau aktor dari sesi Insight (mode `insight`). */
+export type GuardResult = { ok: true; caller: PpCaller; exp?: number } | { ok: false; response: Response };
 
 /** Batas ukuran badan mutasi (500 baris permintaan + margin). */
 export const MAX_BODY_BYTES = 256 * 1024;
@@ -53,9 +60,39 @@ export const MAX_BODY_BYTES = 256 * 1024;
 /** Kunci batas laju: hash sid (sid mentah tidak disimpan di tabel limiter). */
 export const sidKey = (sid: string): string => createHash('sha256').update(sid, 'utf8').digest('hex');
 
+/** Gerbang mode `insight` (§30.18.2): sesi Insight sah -> `ppAccessDenial` -> [mutasi: origin + JSON] -> batas per `sub`. */
+function guardInsight(req: Request, kind: 'mutation' | 'read'): GuardResult {
+  const cfg = getConfig();
+  const auth = authFromRequest(req);
+  if (auth.status === 'disabled' || auth.status === 'misconfigured') return { ok: false, response: errorResponse(503, 'disabled') };
+  // Tanpa Set-Cookie: `__Host-epp` tidak dipakai di mode ini. Sesi Insight habis = 401; UI mengarahkan masuk ulang lewat Odoo.
+  if (auth.status !== 'ok') return { ok: false, response: errorResponse(401, 'session_expired') };
+  const denial = ppAccessDenial(auth.session, cfg.ppEnabled);
+  if (denial) {
+    log('warn', 'prodplan_api', { code: 'pp_denied', reason: denial });
+    return { ok: false, response: denial === 'pp-belum-aktif' ? errorResponse(503, 'disabled') : errorResponse(403, 'forbidden') };
+  }
+  if (kind === 'mutation') {
+    if (!isSameOriginMutation(req.headers.get('sec-fetch-site'), req.headers.get('origin'), req.headers.get('host'))) {
+      log('warn', 'prodplan_api', { code: 'forbidden_origin' });
+      return { ok: false, response: errorResponse(403, 'forbidden_origin') };
+    }
+    const ct = (req.headers.get('content-type') ?? '').toLowerCase();
+    if (!ct.startsWith('application/json')) return { ok: false, response: errorResponse(400, 'bad_input') };
+  }
+  const limiter = kind === 'mutation' ? getPpMutationLimiter() : getPpReadLimiter();
+  const rl = limiter.hit(`insight:${auth.session.sub}`, Date.now());
+  if (!rl.allowed) {
+    log('warn', 'prodplan_api', { code: 'rate_limited', retry_after: rl.retryAfterSec });
+    return { ok: false, response: errorResponse(429, 'rate_limited', { 'Retry-After': String(rl.retryAfterSec) }) };
+  }
+  return { ok: true, caller: insightActorOf(auth.session), exp: auth.session.exp };
+}
+
 export async function guardApi(req: Request, kind: 'mutation' | 'read'): Promise<GuardResult> {
   const cfg = getConfig();
   if (!cfg.ppEnabled) return { ok: false, response: errorResponse(503, 'disabled') };
+  if (cfg.ppAuthMode === 'insight') return guardInsight(req, kind);
   const sid = ppSidFromHeader(req.headers.get('cookie'));
   if (!sid) return { ok: false, response: sessionExpiredResponse() };
   if (kind === 'mutation') {
@@ -72,7 +109,7 @@ export async function guardApi(req: Request, kind: 'mutation' | 'read'): Promise
     log('warn', 'prodplan_api', { code: 'rate_limited', retry_after: rl.retryAfterSec });
     return { ok: false, response: errorResponse(429, 'rate_limited', { 'Retry-After': String(rl.retryAfterSec) }) };
   }
-  return { ok: true, sid };
+  return { ok: true, caller: sid };
 }
 
 /** Baca badan JSON objek dengan batas ukuran; null bila tidak sah. */
