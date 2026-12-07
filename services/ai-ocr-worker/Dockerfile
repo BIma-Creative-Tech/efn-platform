@@ -20,7 +20,8 @@ WORKDIR /app
 # (CVE-2026-111497, dependensi transitif tesseract via libfreetype). 2026-11-24 (PR #160, Trivy): krb5 (libgssapi-krb5-2
 # dkk., CVE-2026-71199/71200/112321/112322/112323/118380/119079) dan zlib1g 1.3.1-1+deb13u1 (CVE-2026-85091).
 # 2026-11-26 (PR #171, Trivy): libzstd1 1.5.7+dfsg-1+deb13u1 (CVE-2026-124851).
-ARG APT_REFRESH=2026-11-26
+# 2026-12-07 (Trivy): openssl/libssl3t64/openssl-provider-legacy 3.5.10-1~deb13u1 (CVE-2026-107494, CVE-2026-124709).
+ARG APT_REFRESH=2026-12-07
 RUN echo "apt refresh ${APT_REFRESH}" \
     && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
