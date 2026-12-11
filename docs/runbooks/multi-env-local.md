@@ -154,6 +154,16 @@ Pelajaran gladi 20 Nov 2026:
   `loki`+`loki-tls`, `traefik`+`traefik-metrics-tls`, `rabbitmq`+`rabbitmq-metrics-tls`, `cadvisor`+`cadvisor-tls`,
   `redis-exporter`+`redis-exporter-tls`, `ocr-worker`+`ocr-worker-metrics-tls`+`ocr-worker-metrics-bridge`,
   `docker-socket-proxy`+`docker-socket-proxy-tls`.
+- **Setelah laptop menyala → Bad Gateway.** Docker Desktop menyalakan semua container `unless-stopped` tanpa
+  mematuhi `depends_on`; induk (mis. Odoo yang start sebelum Postgres siap) restart setelah sidecar-nya naik →
+  namespace sidecar basi. Penanganan otomatis: Task Scheduler `EFN heal stale sidecars` (saat login, jeda 1 menit)
+  menjalankan `scripts/dev/heal-stale-sidecars.ps1`, yang selama 10 menit me-restart sidecar `container:*` yang
+  induknya start lebih baru. Pasang/hapus: `powershell -File scripts/dev/install-heal-stale-sidecars.ps1
+  [-Uninstall]`. Log: `%LOCALAPPDATA%\efn\heal-stale-sidecars.log`. Manual: jalankan skrip yang sama.
+- **Sidecar `Exited (255)` "No such container" → Bad Gateway.** Induk di-recreate (`up --no-deps <app>`) tanpa
+  sidecar-nya; sidecar menunjuk ID container lama dan gagal start saat boot berikutnya. Skrip heal tidak menolong
+  (hanya `docker restart`). Selalu sertakan sidecar saat recreate induk, mis. `up -d --no-deps insight-web
+  insight-web-tls insight-web-pp-tls`; perbaikan: `up -d --no-deps --force-recreate <sidecar...>` (26 Nov).
 - Modul wajib (`EFN_REQUIRED_ODOO_MODULES`, `scripts/lib/deploy-validate.sh`) harus `installed` sebelum grant ETL.
 
 ### 5.3 Core, data, observability

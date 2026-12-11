@@ -4,6 +4,19 @@ Laporan kerja Lead Agent (konvensi CLAUDE.md "Tim agent"). Bagian "Status sesi" 
 
 ## Status sesi
 
+**25 Nov 2026 malam — G66 + G69 dinyalakan di efn-prod (permintaan pemilik proyek; tanpa perubahan kode repo):**
+- Keputusan pemilik proyek: G69 aktif walau beban ganda dengan backfill malam; G66 ke **ESB production** (company `EBP`, baca +
+  rencana, tulis tetap terkunci L-250) = **risiko credential relay SEC-240 diterima**; intermediate CA efn-prod diterbitkan ulang
+  (root lokal tetap, trust lama dipertahankan via `EFN_PKI_EXTRA_TRUST`); provisioning identitas ESB → Odoo ON.
+- G69: `ESB_ENABLED`, `ESB_OMS_ENABLED`, `ESB_OMS_ALLOW_PRODUCTION` = true di `prod-local.overrides`; `ESB_ENTITIES` + `purchase_line`
+  (wajib untuk `ESB_MARGIN_BRANDS`) + entitas harian G68. Probe OMS PB lolos; `esb-extract` healthy.
+- G66: DB/role `efn_prodplan`, prodplan + sidecar, insight-web + odoo-rpc-gateway di-recreate; `/healthz` `/readyz` 200, mTLS negatif
+  ditolak, `test-gateway.sh` TOTAL_FAIL=0. Belum diuji: login ESB sungguhan + provisioning.
+- **Tindak lanjut:** (1) bug `efn_esb_identity` — data user teknis memakai `base.main_company`, gagal install bila company itu diarsipkan
+  (kondisi efn-prod/production); di efn-prod diakali manual → perlu PR. (2) Backfill G68 tidak pernah menarik data (container
+  `ESB_ENABLED=false`, username kosong, kini mati) → jalankan ulang dengan aturan L-111. (3) API key `efn_esb_provisioner` habis ±25 Des.
+  (4) Go-live: hapus `ESB_OMS_ALLOW_PRODUCTION` dan tinjau ulang G66 ke ESB production.
+
 **Folder kerja (21 Nov 2026):** hanya `E:\Projects\efn-platform` (semua development, satu branch) dan `E:\Projects\efn-platform-smd`
 (rumah env `efn-prod` sesuai runbook multi-env-local §2: secret, CA, `.env`, override lokal; 28 container bind-mount dari sini; checkout
 detached ke commit yang diuji, jangan dikembangkan, jangan dihapus). Worktree fitur lain dihapus (branch tetap ada). `main` lokal bisa
@@ -71,6 +84,12 @@ company_code `v_esb_movement_daily` = PT cabang asal (alternatif dua baris asal/
 ### Riwayat
 - 21 Nov 2026 — konsolidasi worktree; review Insight 11 poin (`fix/insight-review`).
 - 20–21 Nov 2026 — adopsi Claude Standard Kit (#120), gitleaks main hijau (#129).
+- 22 Nov 2026 — reset DB Odoo efn-prod tanpa demo Odoo; backfill SMD (demo + seed) dan PB (master be9f644e, histori
+  b9d817dc + 90a82b7c dari sesi paralel, cutover 2026-11-17) dari data ClickHouse yang sudah ada, tanpa menarik API ESB.
+  Brand lain tidak di-backfill (belum ada data tarikan). Runbook: `docs/runbooks/efn-prod-odoo-reset.md`. Backup pra-reset
+  di `E:\Projects\efn-prod-backups\2026-11-22\`. Terbuka: filestore lama belum dihapus, writeback `map_esb_odoo` ke CH
+  efn-prod belum, password persona SMD belum di-set, API key forecast kedaluwarsa ±27 Des 2026, kode menu PB yang tidak
+  ada di master (pemblokir kunci reconcile).
 
 ## V-01 log kunjungan visitor anonim (23 Nov 2026)
 
