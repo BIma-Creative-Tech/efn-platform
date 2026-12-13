@@ -123,7 +123,7 @@ jobs:
         if: env.CHANGED == 'true'
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         if: env.CHANGED == 'true'
         # Lockfile wajib ada di setiap service (SEC-88): cache npm aktif; `npm ci` satu-satunya jalur install (gagal bila
         # package-lock.json hilang/tidak sinkron, tidak ada fallback `npm install`).
