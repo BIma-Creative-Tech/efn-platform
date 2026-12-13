@@ -285,7 +285,7 @@ services:
   # https://localhost:8025 (CA secrets/efn_ca_crt.txt; SAN localhost). Pesan di tmpfs (hilang saat restart).
   mailpit:
     # Digest = indeks multi-arch tag v1.34.0 (Docker Hub, 20 Nov 2026) - verifikasi: docker buildx imagetools inspect
-    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     profiles: ["core"]
     restart: unless-stopped
     logging:

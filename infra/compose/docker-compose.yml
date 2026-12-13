@@ -511,7 +511,7 @@ services:
   # Runbook: docs/runbooks/acme-dns-token.md. Volume acme-dns-data (kunci akun ACME) hanya di sini.
   acme-dns-init:
     <<: *common
-    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
+    image: goacme/lego:v5.9.0@sha256:25e4405a2a400f7d6a2b2802659b72972555805eb9b91a634def160cf69a47ef
     profiles: ["core"]
     restart: "no"
     user: "0:0"
@@ -533,7 +533,7 @@ services:
 
   acme-dns:
     <<: *common
-    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
+    image: goacme/lego:v5.9.0@sha256:25e4405a2a400f7d6a2b2802659b72972555805eb9b91a634def160cf69a47ef
     profiles: ["core"]
     depends_on:
       acme-dns-init:
@@ -579,7 +579,7 @@ services:
   # -> idle sehat.
   acme-publish:
     <<: *common
-    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
+    image: goacme/lego:v5.9.0@sha256:25e4405a2a400f7d6a2b2802659b72972555805eb9b91a634def160cf69a47ef
     profiles: ["core"]
     depends_on:
       acme-dns-init:
@@ -2019,7 +2019,7 @@ services:
   # (HTTPS + mTLS CN metabase-provision, CA internal), tanpa network egress. deploy.sh memeriksa exit code-nya.
   metabase-provision:
     <<: *common
-    image: python:3.12-bookworm@sha256:e91fec3d1ac69f04e4eddcd29c327e630ce34658cf31075bfa7e8b0e052bafea
+    image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
     profiles: ["data"]
     restart: "no"
     depends_on:
@@ -2178,7 +2178,7 @@ services:
   # Network `egress` hanya untuk `ollama pull` model. Tidak read_only: runner diekstrak ke direktori tmp besar.
   ollama:
     <<: *common
-    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     profiles: ["ai"]
     # Ollama yang bind ke loopback menolak (403) Host selain localhost/os.Hostname()/*.local|.internal (proteksi DNS
     # rebinding). Klien datang lewat sidecar ollama-tls dengan `Host: ollama:11434`; tanpa hostname eksplisit
@@ -2832,7 +2832,7 @@ services:
   # Probe health (HTTPS internal), handshake TLS semua listener internal, dan HTTPS publik (sertifikat ACME).
   blackbox-exporter:
     <<: *common
-    image: prom/blackbox-exporter:v0.29.1@sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
     profiles: ["ops"]
     command:
       - --config.file=/etc/blackbox/blackbox.yml
