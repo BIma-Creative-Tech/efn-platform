@@ -7,6 +7,10 @@ sidecar ghostunnel `prodplan-tls` di namespace yang sama, jadi server ini hanya 
 sesi Produksi memori (`sid` -> `sha256(sid)`; `sid` kosong hanya untuk `POST /v1/session` dan `GET /v1/meta`), rate
 limit mutasi 60/menit per `actor_id`, batas body 256 KiB, galat `{"error": {...}}` tanpa SQL/stack/URL/body ESB.
 Body `POST /v1/session` (berisi password) tidak pernah dilog atau disimpan.
+
+§30.18.2 (mode `insight`, amandemen A3): asersi `ppa3` berklaim identitas (uid Odoo + peran PP + kode PT) diverifikasi
+lalu dipetakan ke aktor `kind='odoo'` oleh `identity.resolve`; `ppa2` ditolak (401), `/v1/session*` -> 404, tidak ada
+sesi memori. Header `X-EFN-Actor` tidak pernah dilog.
 """
 
 import json
@@ -23,7 +27,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from efn_prodplan import metrics
-from efn_prodplan.actor import ActorInvalid, JtiCache, sid_hash, verify_assertion
+from efn_prodplan.actor import ActorInvalid, JtiCache, sid_hash, verify_assertion, verify_identity_assertion
 from efn_prodplan.logs import log_event
 from efn_prodplan.session import CLIENT_KEY_RE, NONCE_RE
 from efn_prodplan.workflow import ApiError
@@ -84,6 +88,11 @@ ROUTES: tuple[Route, ...] = tuple(
         ("GET", r"^/v1/boms$", "search_boms"),
         ("GET", r"^/v1/pack-rules$", "list_pack_rules"),
         ("PUT", r"^/v1/pack-rules/([a-z]{2,8})/([A-Za-z0-9._-]{1,40})$", "put_pack_rule"),
+        # §30.18.7: kode produk boleh memuat `/` (mentah atau %2F); divalidasi ulang setelah decode di service.
+        ("GET", r"^/v1/order-moq$", "list_order_moq"),
+        ("PUT", r"^/v1/order-moq/([a-z]{2,8})/([A-Za-z0-9._/%-]{1,120})$", "put_order_moq"),
+        ("GET", r"^/v1/moq-suggestions$", "moq_suggestions"),
+        ("POST", rf"^/v1/plans/{_ID}/demand-forecast$", "demand_forecast"),
         ("GET", r"^/v1/plans$", "list_plans"),
         ("POST", r"^/v1/plans$", "create_plan"),
         ("GET", rf"^/v1/plans/{_ID}$", "get_plan"),
@@ -122,10 +131,10 @@ def dispatch(
     g = [x.lower() if len(x) == 36 else x for x in groups]
     if name == "meta":
         return service.meta(actor)
-    if name in ("list_pack_rules", "list_plans", "search_boms"):
+    if name in ("list_pack_rules", "list_plans", "search_boms", "list_order_moq", "moq_suggestions"):
         return getattr(service, name)(actor, query)
-    if name == "put_pack_rule":
-        return service.put_pack_rule(actor, g[0], g[1], body, rid)
+    if name in ("put_pack_rule", "put_order_moq"):
+        return getattr(service, name)(actor, g[0], g[1], body, rid)
     if name == "create_plan":
         return service.create_plan(actor, body, rid)
     if name in ("get_plan", "get_job"):
@@ -152,14 +161,19 @@ class App:
         jti_cache: JtiCache | None = None,
         rate_limiter: RateLimiter | None = None,
         clock: Callable[[], float] = time.time,
+        auth_mode: str = "esb",
+        identity: Any = None,
     ) -> None:
-        """`sessions` = `session.SessionStore`, `login` = `session.LoginService` (keduanya wajib saat aktif)."""
+        """Mode `esb`: `sessions` = `session.SessionStore`, `login` = `session.LoginService` (wajib saat aktif).
+        Mode `insight`: `identity` = `service_account.InsightIdentity` (wajib saat aktif); tanpa sesi/login."""
         self._enabled = enabled
         self._key = assert_key
         self._service = service
         self._ready = ready_check
         self._sessions = sessions
         self._login = login
+        self._preview = auth_mode == "insight"
+        self._identity = identity
         self._jti = jti_cache or JtiCache()
         self._rate = rate_limiter or RateLimiter()
         self._clock = clock
@@ -196,7 +210,8 @@ class App:
             )
         if not path.startswith("/v1/"):
             return self._json(404, ApiError(404, "not_found").body(), rid)
-        if not self._enabled or self._key is None or self._service is None or self._sessions is None:
+        auth_ready = self._identity is not None if self._preview else self._sessions is not None
+        if not self._enabled or self._key is None or self._service is None or not auth_ready:
             return self._json(503, ApiError(503, "disabled").body(), rid)
         route, groups, path_known = None, (), False
         for candidate in ROUTES:
@@ -209,6 +224,11 @@ class App:
         if route is None:
             err = ApiError(405, "method_not_allowed") if path_known else ApiError(404, "not_found")
             return self._json(err.status, err.body(), rid)
+        if self._preview:
+            resolved = self._preview_actor(route.name, method, raw_path, headers, body, rid)
+            if isinstance(resolved, tuple):
+                return resolved
+            return self._run(route, groups, method, parts.query, resolved, None, body, rid)
         try:
             sid = verify_assertion(
                 headers.get("x-efn-actor"),
@@ -233,6 +253,47 @@ class App:
                 return self._empty(204, rid)  # idempoten: sesi tak dikenal juga 204
             return self._json(401, ApiError(401, "session_expired").body(), rid)
         actor = session.actor() if session is not None else None
+        return self._run(route, groups, method, parts.query, actor, session, body, rid)
+
+    def _preview_actor(
+        self, name: str, method: str, raw_path: str, headers: Mapping[str, str], body: bytes, rid: str
+    ) -> Any:
+        """§30.18.2: `/v1/session*` -> 404; `ppa3` -> `Actor` (gagal -> 401 tanpa detail; PT di luar `codes` -> 403)."""
+        if name.startswith("session_"):
+            return self._json(404, ApiError(404, "not_found").body(), rid)
+        try:
+            ident = verify_identity_assertion(
+                headers.get("x-efn-actor"),
+                method=method,
+                path=raw_path,
+                body=body,
+                key=self._key,  # type: ignore[arg-type]
+                jti_cache=self._jti,
+                now=self._clock(),
+            )
+        except ActorInvalid as exc:
+            metrics.ACTOR_REJECTED.inc(exc.reason)
+            log_event("actor_rejected", logging.WARNING, request_id=rid, reason=exc.reason, route=name)
+            return self._json(401, ApiError(401, "actor_invalid").body(), rid)
+        try:
+            return self._identity.resolve(ident)
+        except ApiError as exc:
+            return self._json(exc.status, exc.body(), rid)
+        except Exception as exc:  # noqa: BLE001 - PG mati saat upsert aktor -> 500 tanpa detail
+            log_event("api_error", logging.ERROR, request_id=rid, route=name, error_class=type(exc).__name__)
+            return self._json(500, ApiError(500, "internal").body(), rid)
+
+    def _run(
+        self,
+        route: Route,
+        groups: tuple[str, ...],
+        method: str,
+        raw_query: str,
+        actor: Any,
+        session: Any,
+        body: bytes,
+        rid: str,
+    ) -> tuple[int, dict[str, str], bytes]:
         if actor is not None and method != "GET" and not self._rate.allow(actor.sub, self._clock()):
             return self._json(429, ApiError(429, "rate_limited").body(), rid)
         payload: Any = {}
@@ -243,7 +304,7 @@ class App:
                 return self._json(400, ApiError(400, "invalid_request").body(), rid)
             if not isinstance(payload, dict):
                 return self._json(400, ApiError(400, "invalid_request").body(), rid)
-        query = {k: v[0] for k, v in parse_qs(parts.query, keep_blank_values=True).items() if v}
+        query = {k: v[0] for k, v in parse_qs(raw_query, keep_blank_values=True).items() if v}
         started = time.monotonic()
         try:
             if route.name.startswith("session_"):

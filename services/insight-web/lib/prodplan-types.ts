@@ -23,7 +23,8 @@ export type OutboxStatus =
   /** Sesi ESB pemicu berakhir sebelum dokumen dikirim/dihapus (§30.17.9); lanjut lewat `resume-posting`. */
   | 'needs_login';
 export type DocKind = 'simple_transfer' | 'goods_transfer_request' | 'simple_manufacturing';
-export type DemandSource = 'pr' | 'manual' | 'suggestion';
+/** `forecast` = baris hasil impor forecast pesanan toko (§30.18.4); server mempertahankannya saat `PUT /demand`. */
+export type DemandSource = 'pr' | 'manual' | 'suggestion' | 'forecast';
 export type PostPhase = 'transfers' | 'production';
 
 export interface PpMeta {
@@ -31,16 +32,35 @@ export interface PpMeta {
   write_enabled: boolean;
   mfg_mode: string;
   brands: PpMetaBrand[];
+  /** `esb` | `insight` (§30.18.7); null bila prodplan versi lama tidak mengirimnya. */
+  auth_mode: string | null;
+  /** Mode pratinjau (§30.18.7): tidak ada dokumen yang dikirim ke ESB. */
+  preview: boolean;
+  /** Mode `insight` saja (§30.18.7), TINGKAT ATAS (bukan per brand): `[{branch_id, location_ids}]` dari env prodplan. */
+  source_locations: { branch_id: number; location_ids: number[] }[];
 }
 export interface PpMetaBrand {
   esb_brand: string;
   company_code: string;
   ck: { branch_id: number; production_location_id: number; branch_name: string | null; production_location_name: string | null }[];
-  source_locations: unknown[];
 }
 
 export type PostingState = 'none' | 'in_progress' | 'needs_attention' | 'complete';
 const POSTING_STATES: readonly string[] = ['none', 'in_progress', 'needs_attention', 'complete'];
+
+export type Temperature = 'chiller' | 'frozen' | 'dry';
+export type RepackOverride = 'repack' | 'whole';
+export type AttrSource = 'manual' | 'esb' | 'inferred' | 'assumption' | 'import';
+export type RepackVerdict = 'whole' | 'repack' | 'unknown';
+
+/** Saran repack hasil hitung server (§30.18.6/§30.18.7): `reason` kode tetap, `suggested_pouch_qty` dalam `base_uom`. */
+export interface RepackAdvice {
+  advice: RepackVerdict;
+  reason: string;
+  /** Semua alasan (`reason` + tambahan mis. `pouch_too_small`); prodplan lama tidak mengirimnya. */
+  reasons?: string[];
+  suggested_pouch_qty: Dec;
+}
 
 export interface PackRule {
   esb_brand?: string;
@@ -52,6 +72,34 @@ export interface PackRule {
   notes: string | null;
   active: boolean;
   row_version: number;
+  // G72 (§30.18.4): atribut bahan. Semua opsional (prodplan lama / baris belum diisi).
+  closed_shelf_life_days: number | null;
+  temperature: Temperature | null;
+  daily_use_per_store: Dec;
+  repack_override: RepackOverride | null;
+  attr_source: AttrSource | null;
+  advice: RepackAdvice | null;
+}
+
+/** `GET /v1/order-moq` item (§30.18.7). */
+export interface MoqItem {
+  product_code: string;
+  moq: number;
+  source: string | null;
+  updated_by_name: string | null;
+  updated_at: string | null;
+}
+
+/** `GET /v1/moq-suggestions` item (§30.18.7). */
+export interface MoqSuggestion {
+  product_code: string;
+  product_name: string | null;
+  bom_id: number | null;
+  suggested_moq: number | null;
+  capped: boolean;
+  limiting_codes: string[];
+  current_moq: number | null;
+  flags: string[];
 }
 
 export interface PlanSummary {
@@ -82,6 +130,10 @@ export interface DemandLine {
   qty: Dec;
   source: DemandSource;
   pr_nums?: string[];
+  // G72 (§30.18.7): MOQ per permintaan, jumlah paket (qty / moq) dan flag `not_moq_multiple`.
+  moq: number | null;
+  packages: number | null;
+  flags: string[];
 }
 export interface UnmappedLine {
   pr_num: string;
@@ -256,6 +308,12 @@ const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
 const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const numOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+/** Angka JSON atau string desimal kanonik prodplan ("2.0000", numeric(18,4)); selain itu null. */
+function numLoose(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && /^-?[0-9]{1,14}(\.[0-9]{1,4})?$/.test(v)) return Number(v);
+  return null;
+}
 function dec(v: unknown): Dec {
   if (typeof v === 'string') return v;
   if (typeof v === 'number' && Number.isFinite(v)) return v;
@@ -274,6 +332,12 @@ export function parseMeta(raw: unknown): PpMeta | null {
     esb_env: str(raw.esb_env, 'unknown'),
     write_enabled: bool(raw.write_enabled),
     mfg_mode: str(raw.mfg_mode),
+    auth_mode: strOrNull(raw.auth_mode),
+    preview: raw.preview === true,
+    source_locations: objs(raw.source_locations).map((s) => ({
+      branch_id: num(s.branch_id),
+      location_ids: arr(s.location_ids).filter((x): x is number => typeof x === 'number' && Number.isFinite(x)),
+    })),
     brands: objs(raw.brands).map((b) => ({
       esb_brand: str(b.esb_brand),
       company_code: str(b.company_code),
@@ -283,8 +347,22 @@ export function parseMeta(raw: unknown): PpMeta | null {
         branch_name: strOrNull(c.branch_name),
         production_location_name: strOrNull(c.production_location_name),
       })),
-      source_locations: arr(b.source_locations),
     })),
+  };
+}
+
+const TEMPERATURES: readonly string[] = ['chiller', 'frozen', 'dry'];
+const ATTR_SOURCES: readonly string[] = ['manual', 'esb', 'inferred', 'assumption', 'import'];
+const VERDICTS: readonly string[] = ['whole', 'repack', 'unknown'];
+
+function parseAdvice(raw: unknown): RepackAdvice | null {
+  if (!isObj(raw) || !VERDICTS.includes(str(raw.advice))) return null;
+  const reasons = strs(raw.reasons);
+  return {
+    advice: str(raw.advice) as RepackVerdict,
+    reason: str(raw.reason),
+    ...(reasons.length > 0 ? { reasons } : {}),
+    suggested_pouch_qty: dec(raw.suggested_pouch_qty),
   };
 }
 
@@ -299,7 +377,45 @@ export function parsePackRule(o: Record<string, unknown>): PackRule {
     notes: strOrNull(o.notes),
     active: o.active !== false,
     row_version: num(o.row_version, 1),
+    closed_shelf_life_days: numOrNull(o.closed_shelf_life_days),
+    temperature: TEMPERATURES.includes(str(o.temperature)) ? (str(o.temperature) as Temperature) : null,
+    daily_use_per_store: dec(o.daily_use_per_store),
+    repack_override: str(o.repack_override) === 'repack' || str(o.repack_override) === 'whole' ? (str(o.repack_override) as RepackOverride) : null,
+    attr_source: ATTR_SOURCES.includes(str(o.attr_source)) ? (str(o.attr_source) as AttrSource) : null,
+    advice: parseAdvice(o.advice),
   };
+}
+
+/** `GET /v1/order-moq` -> `{items:[{product_code, moq, source, updated_by_name, updated_at}]}`; baris tanpa kode/MOQ sah dibuang. */
+export function parseMoqItems(raw: unknown): MoqItem[] {
+  if (!isObj(raw)) return [];
+  return objs(raw.items)
+    .map((i) => ({
+      product_code: str(i.product_code),
+      moq: num(i.moq),
+      source: strOrNull(i.source),
+      updated_by_name: strOrNull(i.updated_by_name),
+      updated_at: strOrNull(i.updated_at),
+    }))
+    .filter((i) => i.product_code !== '' && Number.isSafeInteger(i.moq) && i.moq >= 1 && i.moq <= 1000);
+}
+
+/** `GET /v1/moq-suggestions` -> `{items:[...]}`; maks 50 baris (batas kontrak). */
+export function parseMoqSuggestions(raw: unknown): MoqSuggestion[] {
+  if (!isObj(raw)) return [];
+  return objs(raw.items)
+    .map((i) => ({
+      product_code: str(i.product_code),
+      product_name: strOrNull(i.product_name),
+      bom_id: numOrNull(i.bom_id),
+      suggested_moq: numOrNull(i.suggested_moq),
+      capped: i.capped === true,
+      limiting_codes: strs(i.limiting_codes).slice(0, 5),
+      current_moq: numOrNull(i.current_moq),
+      flags: strs(i.flags),
+    }))
+    .filter((i) => i.product_code !== '')
+    .slice(0, 50);
 }
 
 export function parsePackRules(raw: unknown): PackRule[] {
@@ -363,8 +479,11 @@ export function parsePlan(raw: unknown): Plan | null {
       bom_id: num(d.bom_id),
       uom_name: str(d.uom_name) || undefined,
       qty: dec(d.qty),
-      source: (['pr', 'manual', 'suggestion'].includes(str(d.source)) ? str(d.source) : 'manual') as DemandSource,
+      source: (['pr', 'manual', 'suggestion', 'forecast'].includes(str(d.source)) ? str(d.source) : 'manual') as DemandSource,
       pr_nums: strs(d.pr_nums),
+      moq: numOrNull(d.moq),
+      packages: numLoose(d.packages),
+      flags: strs(d.flags),
     })),
     unmapped: objs(raw.unmapped).map((u) => ({
       pr_num: str(u.pr_num),

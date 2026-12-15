@@ -100,9 +100,14 @@ JOBS = Counter("prodplan_jobs_total", "Job selesai", ("kind", "status"))
 JOB_SECONDS = Histogram("prodplan_job_seconds", "Durasi job", ("kind",))
 OUTBOX_ROWS = Gauge("prodplan_outbox_rows", "Baris outbox per status", ("status",))
 OUTBOX_OLDEST = Gauge("prodplan_outbox_oldest_pending_seconds", "Umur baris outbox pending/unknown tertua")
-ACTOR_REJECTED = Counter("prodplan_actor_rejected_total", "Asersi ppa2 ditolak", ("reason",))
+ACTOR_REJECTED = Counter("prodplan_actor_rejected_total", "Asersi ppa2/ppa3 ditolak", ("reason",))
 WRITE_ENABLED = Gauge("prodplan_write_enabled", "1 bila PRODPLAN_WRITE_ENABLED=true")
-INFO = Gauge("prodplan_info", "Info konfigurasi", ("esb_env", "mfg_mode"))
+INFO = Gauge("prodplan_info", "Info konfigurasi", ("esb_env", "mfg_mode", "auth_mode"))
+# §30.18.9 (mode pratinjau)
+SERVICE_LOGIN = Counter(
+    "prodplan_esb_service_login_total", "Login akun service ESB (mode insight) per hasil", ("brand", "result")
+)
+PREVIEW_BLOCKED = Counter("prodplan_preview_blocked_total", "Aksi tulis ESB ditolak di mode pratinjau", ("action",))
 # §30.17.13 (login per pengguna ESB)
 LOGIN_TOTAL = Counter("prodplan_login_total", "Percobaan login ESB per hasil", ("result",))
 SESSIONS_ACTIVE = Gauge("prodplan_sessions_active", "Sesi ESB hidup di memori")
@@ -123,6 +128,8 @@ ALL: tuple[_Metric, ...] = (
     SESSIONS_ACTIVE,
     SESSION_EVICTIONS,
     ODOO_PROVISION,
+    SERVICE_LOGIN,
+    PREVIEW_BLOCKED,
 )
 
 

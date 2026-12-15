@@ -40,6 +40,7 @@ services:
       - pg_password_prodplan
       - prodplan_assert_key
       - efn_ca_crt
+      - prodplan_esb_read_password_pb   # G72 A3: sama dengan overlay prodplan (union; ditulis ulang agar daftar lengkap)
       - odoo_api_key_esb_provisioner
       - tls_prodplan_odoo_crt
       - tls_prodplan_odoo_key

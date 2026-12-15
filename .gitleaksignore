@@ -31,3 +31,7 @@ a28096a0d4f543563a7e865f3ba7466190a3855f:scripts/host/test-efn-deploy.sh:generic
 # G69 (diperiksa efn-lead 2026-11-25): password sintetis fixture test_oms.py ("sintetis-...", bukan secret nyata) di commit
 # d006553; commit berikut menggantinya dengan nilai rendah-entropi + anotasi inline gitleaks:allow (aman setelah squash).
 d0065538293231a97f736e4d0e9afe2e2fcac3cf:services/esb-extract/tests/test_oms.py:generic-api-key:80
+# G72 (diperiksa efn-lead 2026-12-07): kunci uji sintetis vektor bersama ppa3 ("0123456789abcdef" x4, bukan secret nyata)
+# di commit b79b049; commit berikut memberi anotasi inline gitleaks:allow (aman setelah squash).
+b79b049796b27d586eb81583358ffa011299e337:services/insight-web/tests/prodplan-token-v3.test.ts:generic-api-key:94
+b79b049796b27d586eb81583358ffa011299e337:services/prodplan/tests/test_ppa3.py:generic-api-key:88

@@ -2,6 +2,7 @@
 
 - Role aplikasi `efn_prodplan` hanya DML (tanpa DDL): skema dibuat migrasi `infra/postgres/init/23-prodplan-g66.sql`
   + `24-prodplan-esb-login.sql` (§30.17.8: `prodplan.actor`, `outbox.run_as_sub`, status `needs_login`)
+  + `30-prodplan-g72.sql` (§30.18.4: `order_moq`, atribut `pack_rule`, permintaan `forecast`, aktor `kind='odoo'`)
   (superuser + `SET ROLE efn_prodplan_owner`, dijalankan `deploy.sh`) = satu-satunya sumber DDL; aplikasi tidak migrasi.
 - Satu koneksi per unit kerja (volume rendah, replika 1) -> tanpa pool/dependency tambahan.
 - `OutboxStore` / `JobStore` = antarmuka yang dipakai worker; test memakai implementasi palsu di memori.
@@ -283,6 +284,19 @@ class PgActorStore:
         assert row is not None
         return int(row["id"])
 
+    def upsert_odoo(self, esb_env: str, esb_brand: str, odoo_uid: int, display_name: str) -> int:
+        """§30.18.4: aktor mode `insight` = (esb_env, esb_brand, odoo_uid), `kind='odoo'`, `username_norm` NULL."""
+        with self._db.tx() as tx:
+            row = tx.one(
+                "INSERT INTO prodplan.actor (kind, esb_env, esb_brand, odoo_uid, display_name)"
+                " VALUES ('odoo',%s,%s,%s,%s)"
+                " ON CONFLICT (esb_env, esb_brand, odoo_uid) WHERE kind = 'odoo'"
+                " DO UPDATE SET display_name = EXCLUDED.display_name, last_login_at = now() RETURNING id",
+                (esb_env, esb_brand, int(odoo_uid), display_name[:64]),
+            )
+        assert row is not None
+        return int(row["id"])
+
 
 # §30.17.13: aktor yang tidak dirujuk tabel mana pun dan `last_login_at` > 400 hari dihapus purge harian.
 PURGE_ACTORS_SQL = (
@@ -296,6 +310,7 @@ PURGE_ACTORS_SQL = (
     " AND NOT EXISTS (SELECT 1 FROM prodplan.outbox o WHERE a.id IN (o.created_by_sub, o.run_as_sub))"
     " AND NOT EXISTS (SELECT 1 FROM prodplan.audit_event e WHERE e.actor_sub = a.id)"
     " AND NOT EXISTS (SELECT 1 FROM prodplan.pack_rule r WHERE a.id IN (r.created_by_sub, r.updated_by_sub))"
+    " AND NOT EXISTS (SELECT 1 FROM prodplan.order_moq m WHERE m.updated_by_sub = a.id)"  # §30.18.4 (migrasi 30)
 )
 
 

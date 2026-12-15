@@ -3,7 +3,8 @@
  *  1. membuat nonce + CSP ketat (lib/csp.ts) dan meneruskannya ke Server Components lewat header permintaan;
  *  2. gerbang sesi: kill switch / kunci hilang -> /belum-aktif; cookie hilang/invalid/kedaluwarsa -> /sesi-berakhir
  *     (cookie dihapus bila ada). Halaman dan route data tetap memverifikasi ulang sendiri (lapis kedua).
- *     Pengecualian `/produksi*` (docs/04 §30.17.2): gerbang = cookie sesi ESB `__Host-epp`, bukan sesi Odoo.
+ *     Pengecualian `/produksi*` (docs/04 §30.17.2): mode `esb` = cookie sesi ESB `__Host-epp`, bukan sesi Odoo; mode `insight`
+ *     (§30.18.2, PRODPLAN_AUTH_MODE) = sesi Insight `eis3` + ppAccessDenial, `/produksi/masuk` -> 404.
  * Route handler (/api/*, /sso, /logout) dikecualikan: mereka memasang header & autentikasi sendiri.
  * Gerbang memakai rewrite internal (bukan redirect): host di belakang sidecar/Traefik tidak dipercaya untuk URL absolut.
  */
@@ -15,7 +16,7 @@ import { SESSION_COOKIE, clearCookieHeader } from './lib/session';
 import { FNB_DENIAL_PATH, fnbRouteDenial } from './lib/fnb-personas';
 import { G68_DISABLED_PATH, g68RouteDenial } from './lib/g68-access';
 import { G70_DISABLED_PATH, g70RouteDenial } from './lib/g70-access';
-import { PP_LOGIN_PATH, isProduksiPath } from './lib/prodplan-access';
+import { PP_DENIAL_PATH, PP_LOGIN_PATH, isProduksiPath, ppAccessDenial } from './lib/prodplan-access';
 import { PP_COOKIE, isPpSid } from './lib/prodplan-session';
 import { DENIAL_PATH, smRouteDenial } from './lib/sm-personas';
 
@@ -60,13 +61,40 @@ function rewriteTo(
   return res;
 }
 
+/** 404 polos (mode `insight`: `/produksi/masuk` tidak ada). Tanpa Location, tanpa cookie. */
+function notFoundResponse(csp: string): NextResponse {
+  const res = new NextResponse('Halaman tidak ditemukan.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  res.headers.set('Content-Security-Policy', csp);
+  res.headers.set('Cache-Control', 'no-store');
+  return res;
+}
+
 export function proxy(request: NextRequest): NextResponse {
   const isDev = process.env.NODE_ENV !== 'production';
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const csp = buildCsp(nonce, isDev);
   const path = request.nextUrl.pathname;
 
-  if (isProduksiPath(path)) {
+  if (isProduksiPath(path) && getConfig().ppAuthMode === 'insight') {
+    // G72 (§30.18.2, mode pratinjau): /produksi* memakai sesi Insight `eis3` (autentikasi biasa) + ppAccessDenial; cookie
+    // `__Host-epp` TIDAK dibaca. Halaman masuk ESB tidak ada di mode ini -> 404.
+    const cfg = getConfig();
+    if (path === PP_LOGIN_PATH) return notFoundResponse(csp);
+    if (!cfg.ppEnabled) return rewriteTo(request, '/pp-belum-aktif', csp, nonce, false);
+    const auth = authenticate(
+      request.cookies.get(SESSION_COOKIE)?.value,
+      cfg.enabled,
+      getKey('session'),
+      Math.floor(Date.now() / 1000),
+      cfg.acceptEit1,
+      cfg.acceptEit2,
+    );
+    if (auth.status === 'disabled' || auth.status === 'misconfigured') return rewriteTo(request, '/belum-aktif', csp, nonce, false);
+    if (auth.status === 'unauthenticated') return rewriteTo(request, '/sesi-berakhir', csp, nonce, false);
+    if (auth.status === 'invalid') return rewriteTo(request, '/sesi-berakhir', csp, nonce, true);
+    const ppDenial = ppAccessDenial(auth.session, cfg.ppEnabled);
+    if (ppDenial) return rewriteTo(request, PP_DENIAL_PATH[ppDenial], csp, nonce, false);
+  } else if (isProduksiPath(path)) {
     // G66 (§30.17.2): /produksi* memakai SESI ESB (`__Host-epp`), BUKAN sesi Odoo: autentikasi Odoo tidak dijalankan dan
     // cookie `__Host-eis` tidak dibaca. Lapis kedua (GET /v1/session) di lib/pp-page.ts.
     if (!getConfig().ppEnabled) return rewriteTo(request, '/pp-belum-aktif', csp, nonce, false);

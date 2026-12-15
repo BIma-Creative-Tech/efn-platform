@@ -476,12 +476,13 @@ esac
 [ "$INSIGHT_KEY" != "$SCOPE_KEY" ] || { echo "clickhouse-init: insight_scope_key tidak boleh sama dengan text2sql_scope_key" >&2; exit 1; }
 unset SCOPE_KEY
 # G52 (§28.15.7) + G53 + YoY 24 Nov 2026 + G67 margin bahan (§31.4, +3) + G68 (§32.7, +5) + G69 OMS (§33.5, +7) +
-# G70 anomali OMS (§34, +6 BR): 38 policy ESB (21 kelas PT + 17 kelas BR). Daftar view + predikat =
+# G70 anomali OMS (§34, +6 BR) + G72 prakiraan order toko (§30.18, +1 PT): 39 policy ESB (22 kelas PT + 17 kelas BR).
+# Daftar view + predikat =
 # access/insight-esb-policy.sh (satu
 # sumber, juga dimuat harness E1-E9); jumlah dikunci di sini dan di test_insight_access.py (diubah bersama). Semua view
 # efn_insight diverifikasi punya policy ke system.row_policies di bawah.
 # shellcheck disable=SC2034  # dibaca file yang di-source di bawah
-ESB_POLICY_EXPECTED=38
+ESB_POLICY_EXPECTED=39
 # shellcheck source=/dev/null  # file di-mount saat runtime (/init/access)
 . /init/access/insight-esb-policy.sh
 unset ESB_POLICY_EXPECTED

@@ -5,7 +5,8 @@ dan §30.16. Keputusan: ADR-051 (**Proposed**) §8. Overlay: `infra/compose/dock
 opsional `infra/compose/docker-compose.prodplan-odoo.yml` (provisioning identitas ke Odoo, §11). Risiko: R-S17, R-S24,
 R-S25, R-S26, R-O15, R-O16, R-T23, R-T24.
 Status: tahap 1 (baca + rencana) dan tahap 2 (tulis ke **staging** ESB). Tulis ke ESB **production terkunci di kode**
-(`PROD_WRITE_UNLOCKED = False`, L-250), bukan lewat env (§30.17.12).
+(`PROD_WRITE_UNLOCKED = False`, L-250), bukan lewat env (§30.17.12). Mode pratinjau G72 (`PRODPLAN_AUTH_MODE=insight`,
+login Insight, tanpa tulis ke ESB, §30.18): §13.
 
 ## 1. Ringkasan komponen
 
@@ -63,8 +64,10 @@ diuji (Q-PP17).
 | `efn_ca_crt` | `pki` | prodplan, kedua sidecar |
 | `odoo_api_key_esb_provisioner` | `host:disabled` (Superadmin, §11.3) | prodplan, **hanya** overlay `prodplan-odoo` |
 | `tls_prodplan_odoo_crt/_key` | `pki` (client, CN `prodplan-odoo`) | prodplan, **hanya** overlay `prodplan-odoo` |
+| `prodplan_esb_read_password_pb` | `host:disabled` (diketik operator, §13) | prodplan saja; selalu di-mount, **dibaca hanya** di mode `insight` (G72) |
 
-Tidak ada lagi password/username ESB di disk (§30.17.10). Env baru (non-rahasia, default di `.env.example` bagian G66):
+Mode `esb` (default): tidak ada password/username ESB di disk (§30.17.10). Mode pratinjau `insight` (G72): satu akun
+service ESB **khusus baca** PB, lihat §13. Env baru (non-rahasia, default di `.env.example` bagian G66):
 
 | Env | Default | Arti |
 |---|---|---|
@@ -75,9 +78,10 @@ Tidak ada lagi password/username ESB di disk (§30.17.10). Env baru (non-rahasia
 | `PRODPLAN_ODOO_PROVISION_ENABLED` | `false` | §11; tanpa overlay `prodplan-odoo` dipaku `false` |
 | `PRODPLAN_ODOO_RPC_URL` | `https://odoo-rpc-gateway:8443` (tetap, di overlay) | nilai lain = exit 2 |
 
-Dihapus: `PRODPLAN_ESB_USER_<BRAND>`, `PRODPLAN_ESB_PASSWORD_<BRAND>_FILE`, `PRODPLAN_ESB_PASSWORD_PB_SECRET_FILE`,
-`PRODPLAN_SOURCE_LOCATIONS` (cabang sumber transfer kini dari `/branch/list/user` pengguna). `check-encryption.sh`
-gagal bila env/secret itu muncul lagi di render compose.
+Dihapus: `PRODPLAN_ESB_USER_<BRAND>`, `PRODPLAN_ESB_PASSWORD_<BRAND>_FILE`, `PRODPLAN_ESB_PASSWORD_PB_SECRET_FILE`
+(cabang sumber transfer mode `esb` dari `/branch/list/user` pengguna). `check-encryption.sh` gagal bila env/secret itu
+muncul lagi di render compose. `PRODPLAN_SOURCE_LOCATIONS` hidup lagi **hanya** untuk mode `insight` (§13); di mode
+`esb` nilainya wajib kosong (ditolak `check-encryption.sh`).
 
 **Folder stack.** Path compose (`../../secrets/*.txt`) relatif terhadap worktree yang menjalankan `docker compose`.
 Secret, CA dev, dan `infra/compose/.env` harus milik stack yang sedang berjalan (runbook multi-env-local §2).
@@ -189,8 +193,12 @@ Gerbang konfigurasi (dari root worktree). `check-encryption.sh` merender juga va
 
 ```bash
 PRODPLAN_ENABLED=false PRODPLAN_WRITE_ENABLED=false INSIGHT_PRODPLAN_ENABLED=false PRODPLAN_ODOO_PROVISION_ENABLED=false \
+  PRODPLAN_AUTH_MODE=esb PRODPLAN_ESB_READ_USER_PB= PRODPLAN_SOURCE_LOCATIONS= \
   bash scripts/check-encryption.sh
 ```
+
+Baris kedua (G72) perlu bila `.env` lokal memakai mode pratinjau (§13); render `prod-prodplan-insight` memaksa
+`PRODPLAN_AUTH_MODE=insight` sendiri.
 
 ## 5. Mematikan
 
@@ -443,3 +451,110 @@ rencana lama yang dilanjutkan dengan identitas berbeda. Urutan (§30.17.16):
 4. Pasang rilis A1 **prodplan + insight-web bersamaan** (§3 langkah 3); flag tetap `false` sampai keduanya hidup.
 5. Hapus secret & env lama (§2.1).
 6. Uji login ESB staging (§4), hitung rencana, posting transfer; approve/SoD menunggu akun ESB kedua (Q-PP17).
+
+## 13. Mode pratinjau G72 (`PRODPLAN_AUTH_MODE=insight`, §30.18)
+
+Kontrak: `docs/04` §30.18 (menang atas §30.17 bila mode `insight`), ADR-051 §9 amandemen A3 (**Proposed**). Planner /
+kepala gudang PB masuk dengan **login Insight** (bukan akun ESB pribadi), melihat forecast pesanan toko, MOQ, saran
+repack, dan menyusun rencana. **Tidak ada dokumen dikirim ke ESB**: posting/resume/resend -> 403 `preview_mode`, klien
+ESB `allow_write=False`. ESB dibaca dengan **satu akun service khusus baca** PB. Lingkup: brand `pb`, CK 4 + CKWH 38.
+
+| Item | Nilai |
+|---|---|
+| Env (prodplan **dan** insight-web, satu variabel) | `PRODPLAN_AUTH_MODE=insight` (default `esb`) |
+| Env prodplan | `PRODPLAN_ESB_READ_USER_PB` (username akun baca, `.env` lokal saja, SEC-180), `PRODPLAN_SOURCE_LOCATIONS` (opsional, `pb:<branch>=<loc>\|<loc>;...`), `PRODPLAN_CK_BRANCHES=pb:4=7;38=<loc>` (Q-PPA3-2) |
+| Secret | `secrets/prodplan_esb_read_password_pb.txt` -> `/run/secrets/prodplan_esb_read_password_pb`, prodplan saja. **Terpisah** dari `esb_core_password_pb` (esb-extract) walau isinya bisa sama |
+| Syarat (exit 2 + ditolak `check-encryption.sh`) | `PRODPLAN_WRITE_ENABLED=false`, `PRODPLAN_ODOO_PROVISION_ENABLED=false`, `PRODPLAN_BRANDS=pb`; user/secret kosong atau `disabled` -> exit 2 `secret_*` |
+
+**Restart = sesi pengguna tidak hilang** di mode ini (identitas = sesi Insight), tetapi rencana yang dibuat aktor mode
+lain hanya bisa dibaca (409 `plan_auth_mode_mismatch`).
+
+### 13.1 Menyalakan di efn-prod (gladi lokal, worktree stack efn-prod)
+
+Prasyarat: akun ESB khusus baca PB dari IT klien (production atau staging, sesuai `PRODPLAN_ESB_BASE_URL`); migrasi
+`30-prodplan-g72.sql` dan view ClickHouse §30.18.5 (pemilik: data engineer) sudah ada di image/repo yang dijalankan.
+
+```bash
+# root worktree efn-prod (Git Bash). F = daftar -f yang SAMA dengan deploy efn-prod terakhir (+ prodplan.yml, dan
+# prodplan-odoo.yml bila dipakai). Stack efn-prod WAJIB --profile '*' (tanpa itu service berprofil dianggap tidak ada).
+cd infra/compose
+F=(-f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.local-edge.yml -f docker-compose.prodplan.yml)
+P=(--profile '*')
+
+# 1) Password akun baca: DIKETIK operator, tidak ditampilkan, tidak masuk history/repo.
+read -rs PW && printf '%s' "$PW" > ../../secrets/prodplan_esb_read_password_pb.txt && unset PW
+chmod 644 ../../secrets/prodplan_esb_read_password_pb.txt
+#    (file belum ada sama sekali = bash scripts/gen-secrets.sh dari root worktree membuatnya berisi `disabled`, idempoten)
+
+# 2) .env lokal (nilai non-rahasia; username TIDAK di repo):
+#      PRODPLAN_AUTH_MODE=insight
+#      PRODPLAN_ESB_READ_USER_PB=<username akun baca>
+#      PRODPLAN_WRITE_ENABLED=false
+#      PRODPLAN_ODOO_PROVISION_ENABLED=false
+#      PRODPLAN_BRANDS=pb
+#      PRODPLAN_CK_BRANCHES=pb:4=7;38=<loc produksi CKWH 38>     # Q-PPA3-2
+#      PRODPLAN_SOURCE_LOCATIONS=pb:<branch>=<loc>|<loc>          # opsional; kosong = tanpa usulan transfer
+#      PRODPLAN_ENABLED=true  INSIGHT_PRODPLAN_ENABLED=true
+
+# 3) Render + gerbang (render prod-prodplan-insight memeriksa aturan mode insight)
+docker compose "${F[@]}" "${P[@]}" config -q
+( cd ../.. && PRODPLAN_ENABLED=false PRODPLAN_WRITE_ENABLED=false INSIGHT_PRODPLAN_ENABLED=false \
+    PRODPLAN_ODOO_PROVISION_ENABLED=false PRODPLAN_AUTH_MODE=esb PRODPLAN_ESB_READ_USER_PB= PRODPLAN_SOURCE_LOCATIONS= \
+    bash scripts/check-encryption.sh )
+
+# 4) Migrasi 30 (idempoten, tanpa prasyarat rencana kosong)
+MSYS_NO_PATHCONV=1 docker compose "${F[@]}" "${P[@]}" exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U postgres \
+  -d postgres -f /docker-entrypoint-initdb.d/30-prodplan-g72.sql
+
+# 5) Recreate prodplan + insight-web BERSAMA sidecar-nya (sidecar network_mode service:<induk> ikut namespace baru;
+#    tanpa itu sidecar Exited 255 "No such container" -> 502). Satu nilai mode untuk keduanya.
+docker compose "${F[@]}" "${P[@]}" up -d --no-deps --force-recreate prodplan prodplan-tls
+docker compose "${F[@]}" "${P[@]}" up -d --no-deps --force-recreate insight-web insight-web-tls insight-web-pp-tls
+```
+
+Verifikasi:
+
+```bash
+docker compose "${F[@]}" "${P[@]}" ps prodplan prodplan-tls insight-web insight-web-tls insight-web-pp-tls
+# Tidak boleh ada prodplan_config_error; mode terlihat di /v1/meta (auth_mode=insight, preview=true)
+docker compose "${F[@]}" "${P[@]}" logs --tail=100 prodplan | grep -E 'prodplan_config_(error|warning)|esb_service_login' || true
+# Login akun baca: metrik prodplan_esb_service_login_total{brand="pb",result="ok"} naik setelah panggilan ESB pertama
+```
+
+Buka `https://insight.efn.local:9443/produksi` dengan login Insight (pengguna ber-peran PP): banner **PRATINJAU** tampil,
+`/produksi/masuk` = 404. Log tidak boleh memuat password, token, header `X-EFN-Actor`, atau username utuh.
+
+### 13.2 Impor atribut bahan (CLI `import-attributes`, §30.18.8)
+
+CSV berisi data klien: simpan **di luar repo** (mis. `C:\efn-data\`), header persis `product_code,base_uom,pack_qty,
+opened_shelf_life_hours,closed_shelf_life_days,temperature,daily_use_per_store,attr_source`, ≤ 1 MiB / 5000 baris.
+Container `read_only` -> CSV dialirkan lewat stdin (`-`), tidak disalin ke container. Stdout hanya hitungan.
+
+```bash
+CSV=/c/efn-data/pb-atribut-bahan.csv      # di luar repo
+# 1) Uji kering (tanpa tulis; exit 2 = header/berkas ditolak, baca stderr)
+docker compose "${F[@]}" "${P[@]}" exec -T prodplan python -m efn_prodplan import-attributes --brand pb --dry-run - < "$CSV"
+# 2) Impor nyata (baris attr_source='manual' di DB tidak ditimpa; --force hanya dengan persetujuan planner)
+docker compose "${F[@]}" "${P[@]}" exec -T prodplan python -m efn_prodplan import-attributes --brand pb - < "$CSV"
+# 3) Hapus CSV setelah selesai (retensi PDP, §30.18.8)
+shred -u "$CSV"
+```
+
+CLI membaca konfigurasi proses yang sama (mode `insight` = akun baca wajib valid, selain itu exit 2 `konfigurasi tidak
+valid`). Jejak: `audit_event` `pack_rule_imported` (aktor `cli`, hitungan saja).
+
+### 13.3 Rollback ke mode `esb`
+
+```bash
+# .env: PRODPLAN_AUTH_MODE=esb (atau hapus baris), KOSONGKAN PRODPLAN_ESB_READ_USER_PB dan PRODPLAN_SOURCE_LOCATIONS
+# (mode esb + nilai terisi = ditolak check-encryption.sh). Matikan dulu INSIGHT_PRODPLAN_ENABLED=false bila perlu cepat.
+printf disabled > ../../secrets/prodplan_esb_read_password_pb.txt     # cabut password akun baca dari disk
+docker compose "${F[@]}" "${P[@]}" config -q
+docker compose "${F[@]}" "${P[@]}" up -d --no-deps --force-recreate prodplan prodplan-tls
+docker compose "${F[@]}" "${P[@]}" up -d --no-deps --force-recreate insight-web insight-web-tls insight-web-pp-tls
+```
+
+Migrasi 30 **tidak** dibalik (aditif; kolom/tabel baru diabaikan mode `esb`). Rencana dari mode pratinjau tetap bisa
+dibaca tetapi tidak bisa dimutasi aktor ESB (409 `plan_auth_mode_mismatch`); batalkan/arsipkan sesuai keputusan planner.
+Bila akun baca diduga bocor: minta IT klien menonaktifkan/merotasi akun itu di ESB (rotasi file tidak butuh restart —
+password dibaca ulang setiap login, §30.18.3).

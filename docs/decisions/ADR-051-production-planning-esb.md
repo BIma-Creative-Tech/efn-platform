@@ -5,8 +5,10 @@
   (bukan env). **Amandemen A1 (25 Nov 2026, §8):** Q-PP2 **disetujui pemilik proyek** (penyimpangan §3.4 diterima);
   Q-PP1 **diganti** keputusan pemilik proyek "login per pengguna ke ESB" (disetujui); syarat membuka kunci tulis production
   kini = akun ESB **perorangan non-admin** per planner/kepala gudang + PR terpisah (§8.6). Rincian teknis A1 tetap Proposed.
+  **Amandemen A3 (7 Des 2026, §9, Proposed):** mode pratinjau `PRODPLAN_AUTH_MODE=insight` — login Insight (Odoo),
+  baca ESB lewat akun service per brand GET-only, tanpa tulis apa pun ke ESB.
 - **Tanggal:** 2026-11-24 (Gelombang 66) · revisi 2026-11-24 (hasil uji tulis staging ESB, §1.3 butir 5–7, §3.4) ·
-  amandemen A1 2026-11-25 (identitas per pengguna ESB, §8)
+  amandemen A1 2026-11-25 (identitas per pengguna ESB, §8) · amandemen A3 2026-12-07 (mode pratinjau, §9; G72)
 - **Pemutus:** pemilik proyek (lingkup, penyimpangan draft §3.4), IT klien (akun API non-admin, staging ESB), kepala
   gudang + planner CK PB (proses persetujuan), Finance (dampak stok/HPP dokumen produksi), Security (allowlist tulis)
 - **Referensi review:** R-S17 (akun admin ESB), R-O09 (perubahan API ESB), R-O10 (beban ESB), R-S18 (kunci Insight),
@@ -359,3 +361,117 @@ kunci identitas, cakupan JIT vs impor batch, retensi shadow user, cabang per use
   service non-admin).
 - Akun ESB perorangan non-admin production tersedia (PR pembuka kunci §8.6).
 - Fit-gap `efn-odoo-functional` untuk provisioning selesai; cutover PB (G43).
+
+---
+
+## 9. Amandemen A3 — mode pratinjau berlogin Insight (7 Des 2026)
+
+- **Status:** Proposed (keputusan pemilik proyek 7 Des 2026 dicatat di §9.1; rincian teknis belum disetujui klien).
+- **Penomoran:** amandemen **A2** (self-approve uji staging) ada di branch `feat/prodplan-staging-self-approve` yang
+  belum di-merge dan juga memakai nomor §9. Saat salah satu di-merge lebih dulu, yang lain menggeser nomor bagiannya
+  (isi tidak bergantung satu sama lain).
+- **Kontrak rinci:** `docs/04` §30.18 (menang atas §30.17 bila `PRODPLAN_AUTH_MODE=insight`).
+
+> **Ringkasan manajemen.** Planner dan kepala gudang PB bisa memakai modul Produksi **dengan login Insight biasa**,
+> tanpa login ESB, dalam **mode pratinjau**: rencana, kebutuhan bahan, MOQ, saran repack, dan forecast pesanan toko ke
+> CK 4 / CKWH 38 tampil dan bisa disimpan, tetapi **tidak ada satu pun dokumen yang dikirim ke ESB**. Data ESB dibaca
+> dengan satu akun baca per brand. Biaya ±2,5–3 minggu-engineer, Rp0 lisensi. Risiko utama: akun baca ESB sementara
+> masih akun admin (R-S17) sampai klien membuat akun baca khusus.
+
+### 9.1 Keputusan pemilik proyek 7 Des 2026 (dicatat apa adanya)
+| # | Keputusan | Status |
+|---|---|---|
+| 1 | `/produksi*` diakses dengan sesi Insight (`eis3`) + peran PP yang sudah ada (`group_prodplan_planner` / `_warehouse` → `pp_planner` / `pp_warehouse`); **tanpa login ESB per pengguna** di mode ini. prodplan membaca ESB dengan akun service per brand, GET saja. Mode "pratinjau": tidak ada POST ke ESB | **Disetujui** (prinsip) |
+| 2 | Forecast pesanan toko (toko → CK 4 / CKWH 38 / gudang) per toko × produk tampil sebagai saran **dan** bisa diimpor sebagai permintaan rencana | **Disetujui** |
+| 3 | Atribut bahan (ukuran kemasan, umur simpan tertutup/terbuka, suhu, rata-rata pemakaian harian per toko, keputusan repack) diimpor dari CSV analisis lokal (tidak di repo), lalu disunting planner di `/produksi/kemasan`. Logika murni dari analisis itu di-port: saran MOQ per produk pesanan dan saran repack | **Disetujui** |
+| 4 | Lingkup: PB saja; CK 4 + CKWH 38 | **Disetujui** |
+
+### 9.2 Konteks: yang bertentangan
+| Sumber | Bunyi | Pertentangan |
+|---|---|---|
+| §8.1 #2, §8.4 butir 7, `docs/04` §30.17.10 | "Akun service ESB dihapus untuk semua keperluan (baca maupun tulis)" | Mode `insight` menghidupkan lagi akun service, **khusus baca** |
+| §8.4 butir 3, `docs/04` §30.17.2 | "Peran PP di `eis3` tidak lagi dipakai untuk akses `/produksi`" | Mode `insight` memakai lagi `eis3` + `ppAccessDenial` sebagai gerbang |
+| §8.1 #6, `docs/04` §30.17.6 | Sumber transfer = cabang izin ESB pengguna; `PRODPLAN_SOURCE_LOCATIONS` dihapus | Tanpa sesi ESB tidak ada izin cabang → `PRODPLAN_SOURCE_LOCATIONS` kembali (mode `insight` saja) |
+| `docs/04` §30.17.7 | Asersi `ppa2` tanpa klaim identitas | Identitas = sesi Insight → asersi baru `ppa3` berklaim identitas (pola `ppa1` §30.7) |
+| `docs/04` §30.12 | "Tidak ada akses ClickHouse baru" untuk `/produksi` | Forecast pesanan toko dibaca insight-web dari ClickHouse (view baru) |
+
+### 9.3 Opsi yang dipertimbangkan
+| # | Opsi | Kelebihan | Kekurangan | Biaya / waktu (architect) | Keputusan |
+|---|---|---|---|---|---|
+| E | Tetap mode A1 (login ESB per pengguna) | Sudah dibangun; jejak per orang di ESB | Tiap pengguna butuh akun ESB; sesi 1 jam; tidak bisa dipakai pengguna Insight tanpa akun ESB | Rp0 tambahan | Tetap ada sebagai `esb` (default) |
+| **I** | **Mode `insight`: sesi Insight + akun service baca per brand + tanpa tulis** | Satu login (SSO Odoo sudah ada); tidak perlu akun ESB per orang; tidak ada password pengguna yang lewat aplikasi | Password akun service lagi di host (R-S17); tidak ada penyaringan per pengguna di ESB; tidak bisa posting | ±2,5–3 minggu-engineer total G72 (termasuk forecast, MOQ, atribut) | **Dipilih** (keputusan #1) |
+| H | Hibrida: sesi Insight untuk identitas + login ESB hanya saat posting | Posting tetap per orang | Dua login; kompleksitas dua sumber peran (ditolak sebelumnya di §8.3 opsi D) | +±1 minggu di atas I | Ditolak (posting di luar lingkup pratinjau) |
+| O | Langsung di Odoo MRP (G43) | Satu sistem | Cutover PB belum; data stok/BOM masih di ESB | Tidak diestimasi | Ditunda (G43) |
+
+Lokasi forecast: (i) **view ClickHouse dibaca insight-web — dipilih** (data `fact_esb_transfer_request_line` sudah ada,
+nol panggilan ESB, prodplan tetap tanpa akses ClickHouse §30.1; ±1–2 hari); (ii) prodplan menghitung dari list GTR ESB
+(menambah beban ESB R-O10, ±3–4 hari) — ditolak; (iii) tabel materialized di esb-extract — ditunda sampai view terbukti
+lambat.
+
+### 9.4 Keputusan teknis (rinci `docs/04` §30.18)
+1. **`PRODPLAN_AUTH_MODE`** = `esb` (default; §30.17 tidak berubah) | `insight`. Nilai lain → exit 2. insight-web memakai
+   env dengan nama dan nilai yang sama; mode tidak cocok = semua panggilan 401 (gagal tertutup) + `GET /v1/meta` memuat
+   `auth_mode` untuk diagnosis.
+2. **Identitas** di mode `insight` = sesi Insight terverifikasi. insight-web mengirim asersi **`ppa3`** (format `ppa1`
+   §30.7: kunci `prodplan_assert_key` yang sama, HMAC-SHA256 dengan awalan `ppa3.` di pesan, `aud=prodplan`, TTL 60 dtk,
+   `jti`, `bh`, `m`, `p`; klaim `sub` = uid Odoo, `name`, `roles` ⊆ PP_ROLES, `codes` ⊆ ESB_CODES). `ppa2` ditolak di
+   mode `insight`, `ppa3` ditolak di mode `esb`. `/produksi/masuk`, `/api/prodplan/login|logout|expired` → 404.
+3. **Aktor di PG**: `prodplan.actor` ditambah `kind` (`esb`|`odoo`) + `odoo_uid`; aktor Odoo = (`esb_env`, `esb_brand`,
+   `odoo_uid`). Semua kolom `*_sub` tetap = `prodplan.actor.id` → SoD dua orang tidak berubah (dua uid Odoo berbeda).
+   Rencana yang dibuat di mode lain hanya bisa dibaca (409 `plan_auth_mode_mismatch` untuk mutasi) agar satu orang
+   tidak memegang dua identitas di satu rencana.
+4. **Baca ESB** dengan akun service per brand: env `PRODPLAN_ESB_READ_USER_PB`, secret
+   `/run/secrets/prodplan_esb_read_password_pb` (**terpisah** dari `esb_core_password_pb` milik esb-extract walau isinya
+   sementara sama — rotasi/penggantian tidak saling menyentuh). Klien ESB dibangun `allow_write=False` (hanya
+   `POST /auth/login` + allowlist GET). Idealnya user ESB khusus baca; sampai ada, user API yang sama dengan esb-extract
+   boleh dipakai — dicatat sebagai risiko (R-S17, §9.6).
+5. **Tanpa tulis**: proses menolak start bila `insight` dan `PRODPLAN_WRITE_ENABLED=true` (atau
+   `PRODPLAN_ODOO_PROVISION_ENABLED=true`); `POST …/post`, `…/resume-posting`, `POST /v1/outbox/{oid}/resend`, dan
+   `cancel` yang memerlukan DELETE → 403 `preview_mode`; worker outbox **tidak dijalankan**; `post-preview` tetap
+   (menampilkan dokumen yang *akan* dikirim). `PROD_WRITE_UNLOCKED = False` tidak berubah.
+6. **Sumber transfer** dari `PRODPLAN_SOURCE_LOCATIONS` (format lama §30.3 `brand:branch=loc|loc;branch=loc`, parser
+   `parse_location_map` yang sudah ada); cabang yang boleh direncanakan = `PRODPLAN_CK_BRANCHES` (PB: CK 4 + CKWH 38).
+7. **G72 fungsional**: forecast pesanan toko (view ClickHouse), MOQ per produk pesanan (`prodplan.order_moq`), atribut
+   bahan di `prodplan.pack_rule` (kolom baru) + impor CSV lewat CLI, fungsi murni `suggest_moq` dan `repack_advice`,
+   permintaan bersumber `forecast`.
+
+### 9.5 Konsekuensi
+**Positif:** pengguna Insight PB langsung bisa memakai modul tanpa akun ESB; tidak ada password pengguna yang melewati
+aplikasi (R-S24 tidak berlaku di mode ini); tidak ada token pengguna di memori (R-S25 tidak berlaku); tidak ada risiko
+dokumen ESB salah (R-O15 tidak berlaku) karena tidak ada tulis; logika MOQ/repack dari analisis offline masuk aplikasi.
+
+**Negatif / diterima:**
+- Password akun service ESB kembali ada di host (`/run/secrets`), membalik §8.4 butir 7 untuk mode ini (R-S17).
+- Semua pengguna melihat data ESB dengan hak akun service; pembatasan hanya per PT (`codes`) dan daftar cabang env, bukan
+  per pengguna ESB.
+- Tidak ada jejak per orang di ESB (memang tidak ada dokumen dibuat); jejak hanya di `audit_event` prodplan (uid Odoo).
+- Forecast sederhana (rata-rata 4 hari sejenis) — bukan model statistik; hanya saran, wajib ditinjau planner.
+- CKWH 38 di ESB memakai production-order (Q-PP12); pratinjau dokumen untuk 38 berbentuk `simple_manufacturing` hanya
+  ilustrasi (flag `preview_doc_kind_unverified`).
+- Kembali ke mode `esb` (posting) = ganti env + restart; rencana pratinjau terbaca tetapi tidak bisa dilanjutkan
+  (409 `plan_auth_mode_mismatch`) → buat ulang rencana.
+
+**Tetap dilarang:** tulis ke ESB production (terkunci di kode, §8.6); tulis ke ESB staging di mode `insight`; provisioning
+Odoo di mode `insight`; prodplan mengakses ClickHouse/Odoo; menyimpan angka dari CSV analisis di repo.
+
+### 9.6 Risiko
+| ID | Perubahan | Mitigasi |
+|---|---|---|
+| **R-S17** (direvisi) | Di mode `insight`, prodplan memegang password akun API ESB (sementara akun admin yang sama dengan esb-extract). Bocor/bug = akses tulis ke ERP klien | Klien HTTP GET-only (`allow_write=False`, allowlist sebelum socket, test `…/authorize`/POST ditolak); start ditolak bila `PRODPLAN_WRITE_ENABLED=true`; worker outbox tidak jalan; secret terpisah + mount `prodplan` saja; egress subnet sendiri; minta user ESB baca khusus (Q-PPA3-1) |
+| R-S23 | Tulis ke environment salah | Tidak ada tulis di mode `insight`; kunci kode tetap |
+| R-S18 | Kunci asersi bocor → asersi `ppa3` palsu berklaim identitas | Kunci hanya di insight-web + prodplan; TTL 60 dtk + `jti` + `bh`; mTLS antar-sidecar; prodplan tidak terjangkau browser |
+| R-T06 / R-T23 | Forecast/MOQ/atribut dipakai keputusan padahal data salah/basi | `attr_source` per atribut tampil di UI; forecast menampilkan `basis_days` + `spike_days_excluded`; impor CSV tidak menimpa suntingan manual tanpa `--force` |
+
+### 9.7 Pertanyaan terbuka (klien) — nomor sementara, efn-lead menomori ulang saat merge (hindari bentrok A2)
+**Q-PPA3-1** user API ESB khusus baca per brand untuk prodplan (dan izin memakai user esb-extract sampai ada) ·
+**Q-PPA3-2** location ID produksi CKWH 38 dan daftar lokasi sumber (gudang) untuk `PRODPLAN_SOURCE_LOCATIONS` ·
+**Q-PPA3-3** status GTR mana yang dihitung sebagai pesanan toko dan apakah `requestQty` dasar yang benar ·
+**Q-PPA3-4** batas MOQ 50, ambang kemasan curah 5 kg/5 L, dan ukuran pouch standar · **Q-PPA3-5** siapa pemilik data
+atribut bahan dan MOQ (planner vs operasional), dan apakah MOQ diberlakukan ke toko di ESB (di luar lingkup) ·
+**Q-PPA3-6** penerimaan metode forecast (4 hari sejenis, buang lonjakan > 3× median).
+
+### 9.8 Kapan ditinjau ulang
+- User ESB khusus baca tersedia (ganti secret, turunkan skor R-S17).
+- Pemilik proyek meminta posting dari modul berlogin Insight (perlu amandemen baru: identitas per orang di ESB).
+- Akurasi forecast dievaluasi setelah 4 minggu pemakaian (model lebih baik atau tabel materialized).
+- Cutover PB (G43); paling lambat **31 Mar 2027** (sama dengan §7).

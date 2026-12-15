@@ -47,6 +47,12 @@ export const PP_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   reconcile_incomplete: 'Pemeriksaan dokumen di ESB belum tuntas. Coba kirim ulang beberapa saat lagi.',
   esb_unavailable: 'ESB tidak dapat dihubungi. Coba lagi beberapa saat lagi.',
   disabled: 'Modul perencanaan produksi belum aktif.',
+  // G72 (§30.18.9): mode pratinjau, impor forecast, saran MOQ.
+  preview_mode: 'Mode pratinjau: tidak ada dokumen yang dikirim ke ESB, jadi tindakan ini tidak tersedia.',
+  plan_auth_mode_mismatch: 'Rencana ini dibuat dengan cara masuk yang berbeda (login ESB atau pratinjau) dan hanya bisa dibaca. Buat rencana baru untuk mengubahnya.',
+  duplicate_line: 'Ada baris forecast ganda (produk, toko, dan tanggal yang sama). Muat ulang forecast lalu coba lagi.',
+  no_valid_lines: 'Tidak ada baris forecast yang bisa diimpor (produknya tidak punya resep Assembly atau tidak dikenal).',
+  call_budget_exceeded: 'Pemeriksaan melebihi batas panggilan ke ESB. Pilih lebih sedikit produk lalu coba lagi.',
   // Kode lokal insight-web (bukan dari prodplan).
   timeout: 'Layanan perencanaan produksi tidak merespons tepat waktu. Muat ulang halaman untuk memeriksa hasilnya sebelum mengulang.',
   unreachable: 'Layanan perencanaan produksi tidak dapat dihubungi.',

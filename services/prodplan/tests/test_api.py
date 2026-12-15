@@ -315,6 +315,10 @@ def test_route_table_covers_contract():
         "resume_posting",
         "resend",
         "search_boms",
+        "list_order_moq",
+        "put_order_moq",
+        "moq_suggestions",
+        "demand_forecast",
     } == names
 
 

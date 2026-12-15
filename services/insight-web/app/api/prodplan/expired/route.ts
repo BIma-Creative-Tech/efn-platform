@@ -1,3 +1,4 @@
+import { errorResponse } from '@/lib/prodplan-guard';
 import { handleExpired } from '@/lib/prodplan-login';
 import { getConfig, getKey } from '@/lib/runtime';
 
@@ -10,5 +11,6 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(req: Request): Promise<Response> {
   const cfg = getConfig();
+  if (cfg.ppAuthMode === 'insight') return errorResponse(404, 'not_found'); // mode `insight` (§30.18.2): tanpa sesi ESB
   return handleExpired(req, { enabled: cfg.ppEnabled, pp: { baseUrl: cfg.ppEnabled ? cfg.ppUrl : null, key: getKey('ppassert') } });
 }

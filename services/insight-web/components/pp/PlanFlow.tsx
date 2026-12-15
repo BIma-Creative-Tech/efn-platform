@@ -130,8 +130,9 @@ export function PlanHeaderInfo({ plan }: { plan: Plan }): ReactNode {
  * memilih "Lanjutkan posting" (`resume-posting`). Bila dokumen mungkin sudah tercipta oleh pengguna sebelumnya, server hanya
  * mengizinkan pengguna yang sama (403 `resume_requires_original_user` ditampilkan apa adanya).
  */
-export function ResumePosting({ plan, caps }: { plan: Plan; caps: PpCaps }): ReactNode {
-  if (!hasNeedsLogin(plan.outbox)) return null;
+export function ResumePosting({ plan, caps, previewMode = false }: { plan: Plan; caps: PpCaps; previewMode?: boolean }): ReactNode {
+  // Mode pratinjau (§30.18.8): tidak ada posting, jadi tidak ada yang bisa dilanjutkan.
+  if (previewMode || !hasNeedsLogin(plan.outbox)) return null;
   const may = caps.planner || caps.warehouse;
   return (
     <div className="notice" role="note">
@@ -153,7 +154,7 @@ export function ResumePosting({ plan, caps }: { plan: Plan; caps: PpCaps }): Rea
   );
 }
 
-export function WorkflowBar({ plan, caps, sub }: { plan: Plan; caps: PpCaps; sub: number | null }): ReactNode {
+export function WorkflowBar({ plan, caps, sub, previewMode = false }: { plan: Plan; caps: PpCaps; sub: number | null; previewMode?: boolean }): ReactNode {
   const base = { id: plan.id, row_version: plan.row_version };
   const undecided = undecidedTransfers(plan.transfers);
   const sod = sodBlock(plan, sub);
@@ -164,7 +165,7 @@ export function WorkflowBar({ plan, caps, sub }: { plan: Plan; caps: PpCaps; sub
         <p className="muted">
           Rencana dibatalkan{plan.cancelled_at ? ` pada ${fmtWibDateTime(plan.cancelled_at)}` : ''}.{plan.cancel_reason ? ` Alasan: ${plan.cancel_reason}` : ''}
         </p>
-        <ResumePosting plan={plan} caps={caps} />
+        <ResumePosting plan={plan} caps={caps} previewMode={previewMode} />
       </>
     );
   }
@@ -175,7 +176,7 @@ export function WorkflowBar({ plan, caps, sub }: { plan: Plan; caps: PpCaps; sub
       payload={base}
       label="Batalkan rencana"
       fields={[
-        { name: 'reason', label: 'Alasan pembatalan', kind: 'textarea', required: true, maxLength: 500, help: plan.outbox.some((o) => o.status === 'confirmed') ? 'Dokumen ESB yang sudah terkonfirmasi akan dibatalkan (dihapus) di ESB.' : undefined },
+        { name: 'reason', label: 'Alasan pembatalan', kind: 'textarea', required: true, maxLength: 500, help: !previewMode && plan.outbox.some((o) => o.status === 'confirmed') ? 'Dokumen ESB yang sudah terkonfirmasi akan dibatalkan (dihapus) di ESB.' : undefined },
       ]}
       successMessage="Rencana dibatalkan."
     />
@@ -232,7 +233,8 @@ export function WorkflowBar({ plan, caps, sub }: { plan: Plan; caps: PpCaps; sub
         <>
           <p>
             Rencana disetujui. Lanjutkan di tab{' '}
-            <Link href={`/produksi/${encodeURIComponent(plan.id)}?tab=posting`}>Posting</Link> untuk melihat pratinjau dan membuat dokumen di ESB.
+            <Link href={`/produksi/${encodeURIComponent(plan.id)}?tab=posting`}>Posting</Link>{' '}
+            {previewMode ? 'untuk melihat pratinjau dokumen (tidak ada yang dikirim ke ESB).' : 'untuk melihat pratinjau dan membuat dokumen di ESB.'}
           </p>
           {canRefreshStock(plan.status, caps) ? (
             <div>
@@ -249,7 +251,7 @@ export function WorkflowBar({ plan, caps, sub }: { plan: Plan; caps: PpCaps; sub
         </>
       ) : null}
       {plan.status === 'posted' ? <p>Rencana sudah diposting. Pantau dokumen di tab Riwayat.</p> : null}
-      <ResumePosting plan={plan} caps={caps} />
+      <ResumePosting plan={plan} caps={caps} previewMode={previewMode} />
       {cancel}
     </div>
   );
@@ -344,12 +346,15 @@ export function PostingPanel({
   caps,
   phase,
   preview,
+  previewMode = false,
 }: {
   plan: Plan;
   meta: PpMeta | null;
   caps: PpCaps;
   phase: PostPhase;
   preview: PpLoad<PostPreview> | null;
+  /** `meta.preview` (§30.18.8): pratinjau tetap tampil, tombol posting disembunyikan. */
+  previewMode?: boolean;
 }): ReactNode {
   if (plan.status !== 'approved' && plan.status !== 'posted') {
     return <EmptyState title="Posting tersedia setelah rencana disetujui." reason={`Status sekarang: ${PLAN_STATUS[plan.status].label}.`} icon="info" />;
@@ -521,6 +526,11 @@ export function PostingPanel({
           <p className="muted small">
             Digest pratinjau: <code>{preview.data.digest}</code>. Konfirmasi membawa digest ini; bila rencana atau stok berubah sebelum Anda konfirmasi, posting ditolak dan pratinjau harus dimuat ulang.
           </p>
+          {previewMode ? (
+            <div className="notice" role="note">
+              Mode pratinjau: dokumen di atas hanya tampilan. Tidak ada dokumen yang dikirim ke ESB dan posting tidak tersedia.
+            </div>
+          ) : (
           <section className="card pp-confirm" aria-label="Konfirmasi posting">
             <h3 className="card-title">Konfirmasi posting ke {env}</h3>
             {shortage && phase === 'production' ? <p className="pp-msg pp-msg-error">Masih ada kekurangan bahan yang belum tertutup transfer (lihat tab Kebutuhan).</p> : null}
@@ -546,6 +556,7 @@ export function PostingPanel({
               ]}
             />
           </section>
+          )}
         </>
       )}
     </div>
@@ -558,7 +569,7 @@ export function initialPhase(plan: Plan, requested: PostPhase | null): PostPhase
 
 // ---------------------------------------------------------------- riwayat
 
-export function HistoryPanel({ plan, caps }: { plan: Plan; caps: PpCaps }): ReactNode {
+export function HistoryPanel({ plan, caps, previewMode = false }: { plan: Plan; caps: PpCaps; previewMode?: boolean }): ReactNode {
   const events: { who: string | null | undefined; label: string; at: string | null | undefined }[] = [
     { who: plan.created_by_name, label: 'Dibuat', at: plan.created_at },
     { who: plan.submitted_by_name, label: 'Diajukan', at: plan.submitted_at },
@@ -585,7 +596,7 @@ export function HistoryPanel({ plan, caps }: { plan: Plan; caps: PpCaps }): Reac
       <h3 className="card-title">
         Dokumen ESB (outbox) <Term id="outbox" />
       </h3>
-      <OutboxTable items={plan.outbox} caps={caps} showResend />
+      <OutboxTable items={plan.outbox} caps={caps} showResend={!previewMode} />
       <p className="muted small">
         Status &quot;Hasil belum pasti&quot; berarti ESB tidak menjawab setelah dokumen terkirim; sistem mencocokkan ulang ke ESB dan tidak mengirim ulang otomatis. Kirim ulang manual hanya tersedia (untuk Planner CK) bagi dokumen gagal yang belum
         punya nomor ESB dan kegagalannya aman diulang.

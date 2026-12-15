@@ -27,7 +27,7 @@ export async function GET(req: Request): Promise<Response> {
   const sp = new URL(req.url).searchParams;
   const parsed = parseBomQuery(sp.get('brand'), sp.get('q'));
   if (!parsed) return errorResponse(422, 'bad_input', {}, { fields: ['q'] });
-  const res = await loadBoms(g.sid, parsed.brand, parsed.q);
+  const res = await loadBoms(g.caller, parsed.brand, parsed.q);
   if (!res.ok) return failResponse({ status: STATUS_BY_CODE[res.error.code] ?? 502, error: res.error });
   return jsonResponse(200, { ok: true, data: { items: res.data } });
 }

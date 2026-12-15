@@ -19,6 +19,20 @@
   `PRODPLAN_ESB_ROLE_WAREHOUSE`, `PRODPLAN_ESB_DOC_ACCESS`, `PRODPLAN_ODOO_*`. Dihapus: `PRODPLAN_ESB_USER_<BRAND>`,
   `PRODPLAN_ESB_PASSWORD_<BRAND>_FILE`, `PRODPLAN_SOURCE_LOCATIONS`.
 
+## Mode pratinjau (A3, G72)
+`PRODPLAN_AUTH_MODE=insight` (default `esb` = perilaku di atas): identitas dari sesi Insight lewat asersi `ppa3` (uid
+Odoo + peran PP), ESB dibaca dengan akun service per brand (`PRODPLAN_ESB_READ_USER_PB` +
+`/run/secrets/prodplan_esb_read_password_pb`, klien `allow_write=False`), tanpa tulis apa pun ke ESB (posting 403
+`preview_mode`, worker outbox tidak jalan, start ditolak bila `PRODPLAN_WRITE_ENABLED=true`). G72 menambah MOQ per produk
+pesanan, atribut bahan + saran repack, permintaan dari forecast pesanan toko, dan CLI `import-attributes`. Kontrak:
+`docs/04` §30.18; ADR-051 §9 (Proposed); skema `infra/postgres/init/30-prodplan-g72.sql`. **Dibangun G72 (prodplan, insight-web, view
+ClickHouse §30.18.5, overlay + gerbang enkripsi); teruji di container, belum di ESB nyata.**
+- Env mode `insight`: `PRODPLAN_AUTH_MODE`, `PRODPLAN_ESB_READ_USER_PB` (wajib),
+  `PRODPLAN_ESB_READ_PASSWORD_PB_FILE` (default `/run/secrets/prodplan_esb_read_password_pb`),
+  `PRODPLAN_SOURCE_LOCATIONS` (opsional, format §30.3). Mode `esb` mengabaikan ketiganya (log `ignored_preview_env`).
+- Cek start: `preview_write_conflict`, `preview_provision_conflict`, `preview_brand_not_allowed` (hanya `pb`), `secret_*`.
+- CLI: `python -m efn_prodplan import-attributes --brand pb [--force] [--dry-run] <csv|->` (stdout hitungan saja).
+
 ## Tujuan
 Planner CK PB menyusun rencana produksi: permintaan (impor PR + manual) → ledakan BOM multi-level → kebutuhan bahan
 (kemasan utuh + usulan batch tambahan) → usulan transfer → persetujuan kepala gudang (SoD) → posting dokumen transfer
@@ -37,7 +51,10 @@ dan produksi ke ESB lewat outbox. Rencana disimpan di PostgreSQL `efn_prodplan` 
 | `config.py` | env §30.3 fail-closed; `PROD_WRITE_UNLOCKED = False` (L-250) |
 | `esb.py` | klien ESB: allowlist §30.4 sebelum socket, dua base URL, TLS certifi, tanpa redirect/proxy, token bucket, tulis tanpa retry (`EsbNotSent` vs `EsbSentUnknown`), nomor dokumen di-URL-encode |
 | `calc.py` | perhitungan murni §30.5 (Decimal) |
-| `actor.py` | verifikasi `X-EFN-Actor` `ppa2` §30.17.7 (`ppa1` ditolak) |
+| `actor.py` | verifikasi `X-EFN-Actor` `ppa2` §30.17.7 (`ppa1` ditolak) dan `ppa3` §30.18.2 (mode `insight`) |
+| `moq.py` | murni §30.18.6: `suggest_moq` (lcm pack/kebutuhan per unit), `repack_advice`, paket per permintaan |
+| `service_account.py` | mode `insight`: token akun service per brand (`allow_write=False`, login ulang sekali, jeda 60 dtk), identitas Odoo → aktor |
+| `attributes.py` | parser CSV murni + upsert `pack_rule` untuk CLI `import-attributes` §30.18.8 |
 | `session.py` / `access.py` | sesi memori + login/lockout + pemetaan izin ESB → peran/cabang/akses dokumen |
 | `provision.py` | provisioning identitas ESB ke Odoo (mTLS, antrean memori, flag default mati) |
 | `workflow.py` | mesin status rencana, SoD, gerbang posting, galat API |
@@ -62,3 +79,7 @@ basi: umur snapshot saat submit/posting), R-O10 (beban ESB: token bucket 2 req/d
 - Replika tunggal (cache `jti` + rate limit + sesi ESB di memori; restart = semua pengguna login ulang, L-260).
 - §30.17 belum diuji ke ESB staging: bentuk `/user/access` dan `/branch/list/user` dari uji lead (fixture disamarkan);
   body `/json/2` provisioning Odoo belum terverifikasi; akun ESB kedua untuk uji SoD belum ada (Q-PP17).
+- §30.18 (G72): `ppa3` byte-exact dengan insight-web hanya dicek lewat vektor bersama (test_ppa3.py <-> prodplan-token-v3.test.ts;
+  tidak ada uji lintas-proses HTTP); akun baca ESB khusus
+  belum ada; location CKWH 38 (Q-PPA3-2) belum diketahui — cabang 38 diberi `limitations` `preview_doc_kind_unverified`;
+  test integrasi migrasi 30 hanya jalan dengan `PRODPLAN_TEST_ADMIN_DSN` + `PRODPLAN_TEST_THROWAWAY=1`.

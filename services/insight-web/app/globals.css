@@ -2157,6 +2157,26 @@ body[data-busy] main {
 .pp-field-btn {
   justify-content: flex-end;
 }
+/* G72: kelompok isian atribut bahan, panel MOQ, banner pratinjau. */
+.pp-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.pp-fieldset legend {
+  font-weight: 600;
+  padding: 0 6px;
+}
+.pp-moq-input {
+  width: 6rem;
+}
+.pp-preview-banner {
+  border-width: 2px;
+}
 .pp-check {
   display: grid;
   grid-template-columns: auto 1fr;

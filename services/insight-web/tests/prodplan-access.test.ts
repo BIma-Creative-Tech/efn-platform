@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { proxy } from '@/proxy';
 import { parseRolesV2, parseRolesV3, ppRolesOf, scopeConsistentV3 } from '@/lib/claims';
 import { collectKeyProblems, parseConfig, parsePpUrl } from '@/lib/config';
-import { PP_LOGIN_PATH, ppAccessDenial, ppCaps, ppNavActive, ppNavItems, ppRoleLabel, isProduksiPath } from '@/lib/prodplan-access';
+import { PP_DENIAL_PATH, PP_LOGIN_PATH, ppAccessDenial, ppCaps, ppNavActive, ppNavItems, ppNavItemsFor, ppRoleLabel, isProduksiPath } from '@/lib/prodplan-access';
 import { SESSION_COOKIE, createSessionValue, verifySessionValue } from '@/lib/session';
 import { navGroups } from '@/lib/sm-personas';
 import { verifySsoTokenV3 } from '@/lib/token';
@@ -168,7 +168,7 @@ describe('navigasi "Produksi"', () => {
   it('grup Produksi hanya untuk peran PP bila flag aktif', () => {
     const g = navGroups(sess(PP), false, false, true).find((x) => x.id === 'prod');
     expect(g?.title).toBe('Produksi');
-    expect(g?.items.map((i) => i.href)).toEqual(['/produksi', '/produksi/kemasan']);
+    expect(g?.items.map((i) => i.href)).toEqual(['/produksi', '/produksi/forecast', '/produksi/kemasan']);
     expect(navGroups(sess(PP), false, false, false).some((x) => x.id === 'prod')).toBe(false);
     expect(navGroups(sess(['user']), false, false, true).some((x) => x.id === 'prod')).toBe(false);
     expect(navGroups(sess(['exec', 'user']), false, true, true).some((x) => x.id === 'prod')).toBe(false);
@@ -182,8 +182,16 @@ describe('navigasi "Produksi"', () => {
     expect(ppNavActive('/produksi', '/produksi/kemasan')).toBe(false);
     expect(ppNavActive('/produksi/kemasan', '/produksi/kemasan')).toBe(true);
     expect(ppNavActive('/produksi/kemasan', '/produksi')).toBe(false);
-    expect(ppNavItems({ v: 3, codes: ['PB'], roles: PP }, true)).toHaveLength(2);
+    expect(ppNavItems({ v: 3, codes: ['PB'], roles: PP }, true)).toHaveLength(3);
     expect(ppNavItems({ v: 3, codes: ['PB'], roles: PP }, false)).toHaveLength(0);
+  });
+  it('G72: Forecast aktif hanya di rutenya; menu forecast hanya di mode insight', () => {
+    expect(ppNavActive('/produksi/forecast', '/produksi/forecast')).toBe(true);
+    expect(ppNavActive('/produksi', '/produksi/forecast')).toBe(false);
+    expect(ppNavActive('/produksi/forecast', '/produksi')).toBe(false);
+    expect(ppNavItemsFor('insight').map((i) => i.href)).toEqual(['/produksi', '/produksi/forecast', '/produksi/kemasan']);
+    expect(ppNavItemsFor('esb').map((i) => i.href)).toEqual(['/produksi', '/produksi/kemasan']);
+    expect(PP_DENIAL_PATH['tidak-berwenang']).toBe('/tidak-berwenang');
   });
 });
 

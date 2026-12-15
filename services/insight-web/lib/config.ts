@@ -33,6 +33,13 @@ export interface InsightConfig {
    */
   ppEnabled: boolean;
   /**
+   * PRODPLAN_AUTH_MODE (docs/04 §30.18.1, ADR-051 A3): `esb` (bawaan, login ESB per pengguna, `__Host-epp`) | `insight` (sesi
+   * Insight `eis3` + peran PP, asersi `ppa3`, mode pratinjau tanpa tulis ke ESB). Nilai lain = salah konfigurasi: `ppAuthModeInvalid`
+   * true dan modul dimatikan (fail closed, `ppEnabled` false).
+   */
+  ppAuthMode: 'esb' | 'insight';
+  ppAuthModeInvalid: boolean;
+  /**
    * INSIGHT_G68_ENABLED (docs/04 §32.8, G68): aktif hanya string persis "true"; default false. `false` -> /pnl, /waste, /fill-rate
    * dialihkan (rewrite) ke halaman "Segera" dan item menu disembunyikan. Production tetap false sampai QA + security review lulus.
    */
@@ -114,10 +121,14 @@ export function parseConfig(env: Env): InsightConfig {
   }
 
   const ppUrl = parsePpUrl(env.PRODPLAN_URL);
+  const modeRaw = (env.PRODPLAN_AUTH_MODE ?? '').trim();
+  const ppAuthModeInvalid = modeRaw !== '' && modeRaw !== 'esb' && modeRaw !== 'insight';
 
   return {
     enabled: env.INSIGHT_ENABLED === 'true',
-    ppEnabled: env.INSIGHT_PRODPLAN_ENABLED === 'true' && ppUrl !== null,
+    ppEnabled: env.INSIGHT_PRODPLAN_ENABLED === 'true' && ppUrl !== null && !ppAuthModeInvalid,
+    ppAuthMode: modeRaw === 'insight' ? 'insight' : 'esb',
+    ppAuthModeInvalid,
     ppUrl,
     g68Enabled: env.INSIGHT_G68_ENABLED === 'true',
     g70Enabled: env.INSIGHT_G70_ENABLED === 'true',

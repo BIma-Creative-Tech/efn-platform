@@ -6,6 +6,9 @@ satu transaksi bila rencana masih `draft` dan `row_version` tidak berubah sejak 
 §30.17.9: job memakai token sesi hidup milik `job.requested_by_sub` (tanpa sesi / token ditolak -> `failed`
 `needs_login`; GET saja, aman diulang setelah login). Sumber transfer = semua lokasi cabang sesi PEMICU (maks 20 cabang,
 kecuali lokasi produksi); cache katalog BOM dikunci per aktor (`cache_scope`).
+
+§30.18.3 (mode `insight`): pemilik job = `service_account.ServiceOwner` (klien akun service GET-only, tidak pernah
+`needs_login`); sumber transfer = `PRODPLAN_SOURCE_LOCATIONS` (kosong -> tanpa usulan transfer).
 """
 
 import logging
@@ -556,11 +559,13 @@ class JobRunner:
             if owned is None:
                 raise JobAbort("needs_login")  # tanpa panggilan ESB
             session, client = owned
-            scope = cache_scope(session.actor_id, plan["esb_brand"])
+            # §30.18.3: pemilik mode `insight` (`ServiceOwner`) membawa scope cache brand + sumber transfer dari env.
+            scope = getattr(session, "scope", "") or cache_scope(session.actor_id, plan["esb_brand"])
             if kind == "pr_import":
                 result = self._pr_import(job, plan, client, scope)
             else:
-                result = self._calculate(job, plan, client, scope, session.branch_ids)
+                fixed = getattr(session, "fixed_sources", None)
+                result = self._calculate(job, plan, client, scope, session.branch_ids, fixed)
             self._jobs.finish_job(job["id"], "done", result, None, client.calls)
             status = "done"
         except Exception as exc:  # noqa: BLE001 - job gagal tercatat, worker tetap hidup
@@ -679,7 +684,13 @@ class JobRunner:
         return source_locations(locations, prod_branch, prod_loc), dropped
 
     def _calculate(
-        self, job: Mapping[str, Any], plan: Mapping[str, Any], client: Any, scope: str, branch_ids: Iterable[int]
+        self,
+        job: Mapping[str, Any],
+        plan: Mapping[str, Any],
+        client: Any,
+        scope: str,
+        branch_ids: Iterable[int],
+        fixed_sources: Mapping[int, Iterable[int]] | None = None,
     ) -> dict[str, Any]:
         settings = self._settings
         brand = settings.brand(plan["esb_brand"])
@@ -722,7 +733,9 @@ class JobRunner:
 
         result = compute()
         short = short_materials(result)
-        if short:
+        if short and fixed_sources is not None:
+            sources = source_locations(fixed_sources, branch_id, loc_id)  # mode insight: PRODPLAN_SOURCE_LOCATIONS
+        elif short:
             sources, dropped = self._source_locations(client, branch_ids, branch_id, loc_id)
         if short and sources:
             covering = boms_covering(short, boms)

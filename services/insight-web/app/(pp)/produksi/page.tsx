@@ -14,9 +14,9 @@ const STATUS_FILTERS = ['draft', 'submitted', 'approved', 'posted', 'cancelled']
 
 /** Daftar rencana produksi (docs/04 §30.12 `/produksi`): filter brand, tanggal produksi, status. Data hanya dari API prodplan. */
 export default async function PlansPage({ searchParams }: { searchParams: SearchParams }) {
-  const { sid, caps } = await requirePpSession();
+  const { caller, caps } = await requirePpSession();
   const raw = await searchParams;
-  const metaRes = await loadMeta(sid);
+  const metaRes = await loadMeta(caller);
   redirectIfExpired(metaRes);
   const brands = metaRes.ok ? metaRes.data.brands : [];
 
@@ -32,7 +32,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Search
   const offset = Number.isSafeInteger(offsetN) && offsetN >= 0 && offsetN <= 100_000 ? offsetN : 0;
   const rangeBad = Boolean((fromP && !from) || (toP && !to) || (from && to && from > to));
 
-  const plans = brand && !rangeBad ? await loadPlans(sid, { brand, from, to, status, limit: PAGE, offset }) : null;
+  const plans = brand && !rangeBad ? await loadPlans(caller, { brand, from, to, status, limit: PAGE, offset }) : null;
   if (plans) redirectIfExpired(plans);
 
   const qs = (extra: Record<string, string | number>): string => {

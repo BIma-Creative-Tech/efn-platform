@@ -206,6 +206,31 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     read: 'Dilakukan dua fase (transfer, lalu produksi). Dokumen produksi langsung mengubah stok ESB, karena itu butuh pratinjau dan konfirmasi eksplisit.',
     match: '\\bposting\\b',
   },
+  // G72 (pratinjau MOQ, forecast pesanan toko, repack; docs/04 §30.18).
+  {
+    id: 'moq',
+    term: 'MOQ',
+    full: 'Minimum Order Quantity (kelipatan pesanan)',
+    def: 'Jumlah paket terkecil yang dipesan toko ke CK atau gudang untuk satu produk; pesanan dibulatkan ke atas ke kelipatan MOQ.',
+    read: 'MOQ 20 berarti pesanan 45 unit dibulatkan jadi 60 unit (3 paket). Saran MOQ dihitung dari isi kemasan bahan agar tidak ada sisa kemasan terbuka; maksimum 50 untuk saran otomatis.',
+    match: '\\bMOQ\\b',
+    caseSensitive: true,
+  },
+  {
+    id: 'paket-moq',
+    term: 'Paket (MOQ)',
+    def: 'Jumlah kelipatan MOQ dalam satu pesanan: jumlah dibagi MOQ. Pesanan yang bukan kelipatan MOQ persis ditandai.',
+    read: 'Pesanan 60 unit dengan MOQ 20 = 3 paket. Angka paket pecahan (mis. 2,5) berarti pesanan belum kelipatan MOQ.',
+    match: '\\bPaket\\b',
+    caseSensitive: true,
+  },
+  {
+    id: 'repack',
+    term: 'Repack',
+    def: 'Membagi kemasan besar ke kantong kecil di gudang atau CK supaya bahan yang sudah dibuka habis terpakai sebelum umur setelah dibukanya berakhir.',
+    read: 'Saran "Repack" muncul bila kemasan curah (mulai 5 kg atau 5 L) atau pemakaian harian toko tidak menghabiskannya dalam umur setelah dibuka. Ukuran kantong disarankan dibulatkan ke bawah ke ukuran standar.',
+    match: '\\brepack\\b',
+  },
   // G68 (Laba Rugi Outlet, Waste & Pemakaian Internal, Fill Rate Outlet ke CK; docs/04 §32.10).
   {
     id: 'laba-kotor',

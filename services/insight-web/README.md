@@ -22,7 +22,7 @@ Mati secara default: `INSIGHT_ENABLED` harus tepat `true`. Bila tidak, semua hal
 | `POST /sso` | login (rate limit 10/menit/IP -> 429; 404 bila nonaktif; 401 halaman generik) |
 | `POST /logout` | hapus cookie -> 303 `/keluar` |
 | `GET /api/health` | `{"status":"ok"}` tanpa detail, tidak menyentuh ClickHouse |
-| `GET /api/export/<tabel>?<filter>` | CSV (BOM, escape formula C3). Tabel: `branch-rank flow-outliers flow-products top-menu menu-mix-branch pay-methods pay-branches dist-matrix dist-gap mov-category dq-freshness dq-alias dq-no-sales dq-non-ea dq-last-run`. Cakupan = sesi, data = pemuat yang sama dengan halaman. 401/503/500 tanpa badan. |
+| `GET /api/export/<tabel>?<filter>` | CSV (BOM, escape formula C3). Tabel: `branch-rank flow-outliers flow-products flow-products-nonprod flow-products-unsold top-menu menu-mix-branch pay-methods pay-branches dist-matrix dist-gap mov-category dq-freshness dq-alias dq-no-sales dq-non-ea dq-last-run`. Cakupan = sesi, data = pemuat yang sama dengan halaman. 401/503/500 tanpa badan. |
 | `/`, `/flow`, `/sales`, `/payments`, `/yoy`, `/distribution`, `/data-quality`, `/forecast`, `/glosarium` | halaman F&B/gabungan (Forecast: ESB belum ada, SMD sudah). Path mengikuti §26.8; `/glosarium` = daftar istilah. |
 | `/exec`, `/store`, `/dc`, `/category`, `/marketing` | halaman Supermarket per persona |
 | `/visitors` | Pengunjung lintas PT (V-01): SMD + PT F&B sesi |
@@ -169,14 +169,18 @@ nonaktif); saat aktif juga URL https, password terbaca, CA internal terbaca, `EF
 - Pembatas konkurensi ClickHouse: `lib/semaphore.ts` (`INSIGHT_CH_MAX_CONCURRENCY`), antrean maks 200, tunggu maks 20 dtk -> kartu galat "timeout" per blok.
 
 ## Katalog query tambahan (di luar daftar kanonik §26.8)
-`exec_pt_share`, `exec_sell_through`, `exec_attention` (dicadangkan; Ringkasan memakai `flow_by_branch`/`dq_*`), `flow_daily_trend`, `flow_product_daily`,
+`exec_pt_share`, `exec_sell_through`, `exec_attention` (dicadangkan; Ringkasan memakai `flow_by_branch`/`dq_*`), `flow_match_trend`, `flow_product_daily`,
 `sales_kpi`, `sales_weekday_heatmap`, `pay_kpi`, `pay_by_branch`, `dist_kpi`, `dist_transfer_top_products`, `dist_ck_gap_by_product`.
 Review 21 Nov 2026 (belum dijalankan terhadap ClickHouse; verifikasi lead): `product_categories` (kategori ESB per produk), `esb_coverage` (`v_esb_coverage`: banner
 cakupan data + perbandingan periode lalu "n/a" bila periode tidak tercakup), `mov_by_group`, `mov_by_category`, `mov_ck_product` (`v_esb_movement_daily`: kiriman CK semua
 kelompok barang, qty selalu per `uom`; `mov_ck_product` = produksi vs kiriman FIN per CK asal untuk kolom Keterangan "kirim melebihi produksi"). Cabang non-penjualan
 (`is_store = 0 AND is_ck = 0`: HEAD OFFICE, gudang, KACS Damage/Expired, Temporary Variance, ...) dikeluarkan dari `list_branches`, `exec_branch_rank`,
 `flow_by_branch`, `flow_outliers`, `pay_by_branch` (branch_id 0 pembayaran tetap tampil); `dist_transfer` menggabungkannya menjadi baris "Non-toko (HO/gudang/damage)" per PT.
-KPI agregat (`flow_summary`, `exec_sell_through`, `dist_kpi`) sengaja tidak difilter. Kolom `Keterangan` (alasan status dengan angka) dari fungsi murni `lib/status-reasons.ts`
+KPI agregat (`exec_sell_through`, `dist_kpi`) sengaja tidak difilter.
+`/flow` per produk (G73, L-292): perbandingan HANYA pada kode produk ESB yang sama, tanpa total campuran semua item. Param `basis` (diisi server dari filter Cabang): 1 = produksi
+CK + toko (mode brand), 0 = pasokan (mode cabang). `flow_match_summary` (KPI), `flow_match_trend` (hanya produk yang punya dasar DAN penjualan), `flow_by_product` (kelompok `matched` /
+`non_production` / `unsold` -> tabel "Produk dibandingkan", "Item non-produksi", "Diproduksi/Dipasok tanpa penjualan"; CSV `flow-products`, `flow-products-nonprod`, `flow-products-unsold`),
+`flow_by_branch` (hanya pasangan cabang x produk dengan pasokan > 0; `sold_no_supply` dipisah), `flow_outliers` (+ `category`). Kolom `Keterangan` (alasan status dengan angka) dari fungsi murni `lib/status-reasons.ts`
 (+ `lib/flow-notes.ts`, `lib/sm-shelf.ts shelfReason`) dan ikut CSV.
 `dq_status_board` dari katalog data-engineer **tidak dipakai** (papan status dihitung dari tabel temuan); `pay_mdr` digabung ke `pay_by_method`; `sales_menu_daily` belum dibuat.
 Ke-36 query dijalankan terhadap ClickHouse 24.8 oleh lead (18 Nov 2026, uji row policy + katalog).

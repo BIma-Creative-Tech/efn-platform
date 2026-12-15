@@ -5,6 +5,60 @@ ADR terkait (semua `Proposed`): ADR-003, ADR-006, ADR-007, ADR-008, ADR-010, ADR
 
 **Tidak ada yang dijalankan.** Mesin penulis tidak punya Python; semua kode, test, dan SQL belum pernah dieksekusi. Validasi pertama terjadi di CI / oleh QA.
 
+## G72 7 Des 2026 — prakiraan order toko -> pemasok (pratinjau MOQ, docs/04 §30.18, ADR-051 A3 Proposed)
+
+Branch `feat/g72-moq-preview` (worktree `efn-platform-g72`). **Tidak ada yang dijalankan**: sesi agent ini tanpa shell
+(tidak bisa `docker`/pytest); harness + test statis ditulis, wajib dijalankan lead.
+
+### File
+- `infra/clickhouse/init/30-g72-store-order-forecast.sql` (baru): `efn_dwh.v_esb_store_order_forecast` (view saja).
+- `infra/clickhouse/access/insight-access.sql`: grant definer + wrapper `efn_insight.v_esb_store_order_forecast`.
+- `infra/clickhouse/access/insight-esb-policy.sh` (+1 baris kelas PT), `infra/clickhouse/clickhouse-init.sh`
+  (`ESB_POLICY_EXPECTED` 38 -> 39).
+- Test: `services/esb-extract/tests/test_g72_ddl.py` (baru); hitungan 38 -> 39 / PT 21 -> 22 di `test_insight_access.py`
+  (+`DDL30`), `test_insight_fnb_access.py`, `test_g68_ddl.py`, `test_g70.py`, `test_margin.py`, `test_oms.py`.
+- Harness perilaku: `services/esb-extract/tests/clickhouse/g72_store_order_forecast_harness.sh` (cara jalan di header).
+
+### Asumsi skema / keputusan
+- Tanggal = `transfer_date` (satu-satunya tanggal di `fact_esb_transfer_request_line`; tidak ada "tanggal dibutuhkan").
+- qty = `request_qty`; status dihitung `(3, 6, 8)` (GTR_COUNTED_STATUS G68 [B]); `bypass_gd` tidak disaring.
+- Kolom `company_code` (PT peminta) DITAMBAHKAN di luar daftar kolom permintaan: wajib untuk row policy efn_insight.
+- Aturan nol: baris hanya untuk hari-dalam-minggu yang pernah dipesan di jendela 56 hari; tanggal tanpa order = 0.
+- Hari tanpa checkpoint (slice gagal/belum ditarik) terbaca sebagai 0 (tidak dibedakan dari "tidak pesan").
+
+### Belum diverifikasi
+- Harness ClickHouse 24.8 belum pernah dijalankan (lambda + `mapFromArrays` + `quantileExactInclusive` di view).
+- pytest belum dijalankan. Arti `request_qty` vs `qty` dan daftar status ESB [B].
+
+## G72 7 Des 2026 — prodplan mode pratinjau `insight`, MOQ, atribut bahan, migrasi 30 (docs/04 §30.18, ADR-051 §9 A3 Proposed)
+
+Branch `feat/g72-moq-preview` (worktree `efn-platform-g72`), tidak di-commit. **Tidak ada yang dijalankan** (sesi tanpa
+shell): pytest, ruff, migrasi PG semuanya belum dieksekusi.
+
+### File
+- Baru: `services/prodplan/efn_prodplan/{moq,service_account,attributes}.py`, `infra/postgres/init/30-prodplan-g72.sql`.
+- Diubah: `efn_prodplan/{config,actor,api,service,jobs,store,metrics,workflow,__main__}.py`, `services/prodplan/README.md`,
+  `.github/workflows/ci.yml` (path filter migrasi 30), `docs/04_SERVICE_CONTRACTS.md` §30.18 (status + klarifikasi).
+- Test baru: `tests/test_moq.py`, `test_preview_config.py`, `test_ppa3.py`, `test_service_account.py`,
+  `test_preview_service.py` (+ `preview_fakes.py`), `test_attributes.py`, `test_migration_30.py` (statis + integrasi PG
+  opsional: `PRODPLAN_TEST_ADMIN_DSN` + `PRODPLAN_TEST_THROWAWAY=1` + `psql`, menghapus DB `efn_prodplan` di cluster itu).
+
+### Asumsi skema
+- 23/24 apa adanya: CHECK inline `plan_demand.source` dicari lewat `LIKE '%suggestion%'` (pola 24); `actor` baris lama
+  otomatis `kind='esb'`, `odoo_uid NULL` → lolos `actor_kind_identity_v1`. `pack_rule` lama → `attr_source='manual'`.
+- `order_moq` tanpa sequence (PK natural) → tidak perlu GRANT sequence.
+- Aktor Odoo = baris `actor` `kind='odoo'` (upsert `ON CONFLICT ... WHERE kind='odoo'` pada `ux_actor_odoo`).
+
+### Keputusan / deviasi (dicatat juga di §30.18 "Klarifikasi implementasi")
+- Fungsi murni di `moq.py` (kontrak), bukan `calc.py`. `repack_advice` + `reasons`. PUT pack-rules: kunci absen = tetap,
+  `null` = kosongkan, galat atribut 422. `demand-forecast` mengembalikan `plan`. `demand_forecast_saved` = aksi konten SoD.
+  Cek pratinjau juga di `preflight`. Cabang 38 konstanta sampai Q-PPA3-2. Purge aktor menjaga `order_moq` (deploy bersama).
+
+### Belum diverifikasi
+- Semua test/ruff; migrasi 30 di PG nyata (kosong dan berdata 23+24); byte-exact `ppa3` vs insight-web (belum dibangun);
+  bentuk login/`companyCode` akun baca ESB di staging; `scripts/check-encryption.sh` masih menolak
+  `PRODPLAN_SOURCE_LOCATIONS` dan belum mengenal secret `prodplan_esb_read_password_pb` (tugas devsecops).
+
 ## V-01 23 Nov 2026 — log kunjungan anonim: ClickHouse, ETL, halaman Insight "Pengunjung" (SMD + PB)
 
 Branch `feat/visitor-log` (worktree `efn-platform-visitor`). Keputusan pemilik proyek 23 Nov 2026 (kontrak lead V-01): kunjungan web &

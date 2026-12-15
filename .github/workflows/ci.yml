@@ -88,7 +88,7 @@ jobs:
             segment-worker: ['services/segment-worker/**', 'services/odoo/addons/efn_campaign/**', '.github/workflows/ci.yml']     # G50 (docs/04 §28.7, ADR-047)
             esb-migrate:   ['scripts/migration/**', '.github/workflows/ci.yml']      # G43 (docs/04 §27.2)
             forecast-worker: ['services/forecast-worker/**', 'scripts/check-py-lock.sh', '.github/workflows/ci.yml']   # G44 (docs/04 §28.2, ADR-046); SEC-214 lock
-            prodplan:      ['services/prodplan/**', 'infra/postgres/init/23-prodplan-g66.sql', 'infra/postgres/init/24-prodplan-esb-login.sql', '.github/workflows/ci.yml']   # G66 (docs/04 §30, ADR-051; A1 §30.17)
+            prodplan:      ['services/prodplan/**', 'infra/postgres/init/23-prodplan-g66.sql', 'infra/postgres/init/24-prodplan-esb-login.sql', 'infra/postgres/init/30-prodplan-g72.sql', '.github/workflows/ci.yml']   # G66 (docs/04 §30, ADR-051; A1 §30.17; A3 §30.18)
             infra:  ['infra/**', 'services/**/Dockerfile', '.github/workflows/**', 'scripts/**', 'Makefile']
 
   node:
@@ -752,6 +752,9 @@ jobs:
           P=(--profile core --profile data --profile ai --profile observability --profile ops --profile wa-unofficial)
           for env in dev prod; do
             docker compose -f docker-compose.yml -f "docker-compose.${env}.yml" -f docker-compose.prodplan.yml "${P[@]}" config -q
+            # G72 A3 (docs/04 §30.18.1): mode pratinjau (secret prodplan_esb_read_password_pb sama di kedua mode)
+            PRODPLAN_AUTH_MODE=insight docker compose -f docker-compose.yml -f "docker-compose.${env}.yml" \
+              -f docker-compose.prodplan.yml "${P[@]}" config -q
             # G66 A1 (docs/04 §30.17.11): + overlay provisioning Odoo (network prodplan-rpc ke odoo-rpc-gateway)
             docker compose -f docker-compose.yml -f "docker-compose.${env}.yml" -f docker-compose.prodplan.yml \
               -f docker-compose.prodplan-odoo.yml "${P[@]}" config -q
@@ -790,6 +793,7 @@ jobs:
           # G66: pg_password_prodplan, prodplan_assert_key, tls_prodplan_*, tls_insight_web_pp_* hanya di overlay
           # docker-compose.prodplan.yml; A1: odoo_api_key_esb_provisioner + tls_prodplan_odoo_* hanya di overlay
           # docker-compose.prodplan-odoo.yml -> keduanya ikut. (esb_prodplan_password_pb dihapus, docs/04 §30.17.10.)
+          # G72 A3: prodplan_esb_read_password_pb (host:disabled) juga hanya di overlay docker-compose.prodplan.yml.
           cfg=$(docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.payment.yml \
             -f docker-compose.pii.yml -f docker-compose.llm.yml -f docker-compose.llm-text2sql.yml \
             -f docker-compose.esb.yml -f docker-compose.migration.yml -f docker-compose.forecast.yml \

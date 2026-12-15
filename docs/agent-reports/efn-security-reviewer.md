@@ -166,3 +166,9 @@ Temuan:
 
 Belum terverifikasi: `git show 9a78f4b` tidak dijalankan (tanpa shell; file dibaca dari tree worktree); test/CI tidak dijalankan;
 performa nyata view di ClickHouse 24.8; isi ekspor CSV /payments.
+
+## G72 — mode pratinjau berlogin Insight, MOQ, forecast (7 Des 2026)
+Laporan: `docs/reviews/SECURITY_REVIEW_2026-12-07_g72-moq-preview.md`. Temuan: SEC-G72-01 High (atribut `_preview`
+menutupi method → posting 500 di kedua mode) — diperbaiki; SEC-G72-02 Medium (moq-suggestions tanpa anggaran panggilan
+di mode esb) — diperbaiki sebagian; SEC-G72-03..04 Low, 05..06 Info — terbuka. Kontrol utama (ppa3, kunci tulis ESB,
+akun service, SoD, row policy CH, grant PG) terverifikasi di kode. Verdict setelah perbaikan: boleh merge.
