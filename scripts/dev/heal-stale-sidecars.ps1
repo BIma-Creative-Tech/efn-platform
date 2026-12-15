@@ -1,50 +1,53 @@
 # Restart sidecars whose shared network namespace went stale (local env only).
 #
 # Sidecar *-tls containers use `network_mode: service:<app>`. When Docker Desktop
-# boots, it starts every `unless-stopped` container without honouring compose
+# (re)starts, it starts every `unless-stopped` container without honouring compose
 # `depends_on`; the parent app (e.g. odoo) may crash-restart after its sidecar is
-# up, leaving the sidecar attached to a dead namespace (503 -> Traefik "Bad
-# Gateway"). This script waits for Docker, then for a few minutes restarts any
-# running sidecar whose parent started later than the sidecar itself.
+# up, leaving the sidecar attached to a dead namespace (connection refused ->
+# 503 -> Traefik "Bad Gateway").
+#
+# One pass per run; the scheduled task (install-heal-stale-sidecars.ps1) runs it at
+# logon and every 2 minutes, so a Docker restart mid-session is healed too.
+#   - running sidecar, parent started later  -> docker restart <sidecar>
+#   - sidecar whose parent container is gone (parent recreated alone; Exited 255
+#     "No such container") -> logged only: needs `compose up -d --no-deps
+#     --force-recreate <sidecar>`, which this script does not guess.
 # Runbook: docs/runbooks/multi-env-local.md section 5.2.
-param(
-    [int]$WatchMinutes = 10,
-    [int]$DockerWaitMinutes = 15
-)
 
 $logDir = Join-Path $env:LOCALAPPDATA 'efn'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $log = Join-Path $logDir 'heal-stale-sidecars.log'
 function Write-Log($msg) { "$(Get-Date -Format s) $msg" | Add-Content -Path $log }
 
-$deadline = (Get-Date).AddMinutes($DockerWaitMinutes)
-while ($true) {
-    docker info *> $null
-    if ($LASTEXITCODE -eq 0) { break }
-    if ((Get-Date) -gt $deadline) { Write-Log 'docker not ready, giving up'; exit 1 }
-    Start-Sleep -Seconds 10
-}
-Write-Log 'docker ready, watching sidecars'
+docker info *> $null
+if ($LASTEXITCODE -ne 0) { exit 0 }   # Docker not up yet; the next run retries.
 
-$end = (Get-Date).AddMinutes($WatchMinutes)
-do {
-    $ids = @(docker ps -q)
-    if ($ids.Count -gt 0) {
-        $rows = docker inspect --format '{{.Name}}|{{.HostConfig.NetworkMode}}|{{.State.StartedAt}}' $ids
-        foreach ($row in $rows) {
-            $name, $mode, $started = $row.Split('|')
-            if ($mode -notlike 'container:*') { continue }
-            $parent = $mode.Substring('container:'.Length)
-            $parentStarted = docker inspect --format '{{.State.StartedAt}}' $parent 2>$null
-            if ($LASTEXITCODE -ne 0 -or -not $parentStarted) { continue }
-            # RFC3339 timestamps; compare at second precision (fraction length varies).
-            if ($parentStarted.Substring(0, 19) -gt $started.Substring(0, 19)) {
-                $n = $name.TrimStart('/')
-                docker restart $n *> $null
-                Write-Log "restarted stale sidecar $n (exit $LASTEXITCODE)"
+$ids = @(docker ps -aq --filter 'label=com.docker.compose.project')
+if ($ids.Count -eq 0) { exit 0 }
+
+$rows = docker inspect --format '{{.Name}}|{{.HostConfig.NetworkMode}}|{{.State.Status}}|{{.State.StartedAt}}|{{.HostConfig.RestartPolicy.Name}}' $ids
+foreach ($row in $rows) {
+    $name, $mode, $status, $started, $policy = $row.Split('|')
+    if ($mode -notlike 'container:*') { continue }
+    $n = $name.TrimStart('/')
+    $parent = $mode.Substring('container:'.Length)
+    $parentInfo = docker inspect --format '{{.State.Status}}|{{.State.StartedAt}}' $parent 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $parentInfo) {
+        # Only warn for sidecars that are meant to run (skip ones stopped on purpose / old stacks).
+        if ($policy -ne 'no' -and $status -ne 'running') {
+            $flag = Join-Path $logDir "orphan-$n.flag"
+            if (-not (Test-Path $flag)) {
+                Write-Log "ORPHAN sidecar $n (parent gone); fix: compose up -d --no-deps --force-recreate <sidecar>"
+                New-Item -ItemType File -Path $flag | Out-Null
             }
         }
+        continue
     }
-    if ((Get-Date) -lt $end) { Start-Sleep -Seconds 15 }
-} while ((Get-Date) -lt $end)
-Write-Log 'done'
+    $parentStatus, $parentStarted = $parentInfo.Split('|')
+    if ($status -ne 'running' -or $parentStatus -ne 'running') { continue }
+    # RFC3339 timestamps; compare at second precision (fraction length varies).
+    if ($parentStarted.Substring(0, 19) -gt $started.Substring(0, 19)) {
+        docker restart $n *> $null
+        Write-Log "restarted stale sidecar $n (exit $LASTEXITCODE)"
+    }
+}

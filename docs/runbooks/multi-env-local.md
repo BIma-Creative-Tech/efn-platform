@@ -156,10 +156,15 @@ Pelajaran gladi 20 Nov 2026:
   `docker-socket-proxy`+`docker-socket-proxy-tls`.
 - **Setelah laptop menyala → Bad Gateway.** Docker Desktop menyalakan semua container `unless-stopped` tanpa
   mematuhi `depends_on`; induk (mis. Odoo yang start sebelum Postgres siap) restart setelah sidecar-nya naik →
-  namespace sidecar basi. Penanganan otomatis: Task Scheduler `EFN heal stale sidecars` (saat login, jeda 1 menit)
-  menjalankan `scripts/dev/heal-stale-sidecars.ps1`, yang selama 10 menit me-restart sidecar `container:*` yang
-  induknya start lebih baru. Pasang/hapus: `powershell -File scripts/dev/install-heal-stale-sidecars.ps1
-  [-Uninstall]`. Log: `%LOCALAPPDATA%\efn\heal-stale-sidecars.log`. Manual: jalankan skrip yang sama.
+  namespace sidecar basi (gejala: sidecar `Up (unhealthy)`, log `dial tcp 127.0.0.1:8069: connection refused`,
+  `odoo-rpc-gateway` 503). Pemicu tersering: Postgres crash recovery setelah shutdown tidak bersih (>30 dtk) melewati
+  `ODOO_DB_WAIT_TIMEOUT`; default compose kini 180 dtk (15 Des 2026) sehingga Odoo menunggu, bukan exit.
+  Penanganan otomatis: Task Scheduler `EFN heal stale sidecars` (saat login lalu tiap 2 menit) menjalankan salinan
+  `%LOCALAPPDATA%\efn\heal-stale-sidecars.ps1`: me-restart sidecar `container:*` yang induknya start lebih baru dan
+  mencatat (tanpa memperbaiki) sidecar yatim yang induknya sudah hilang. Salinan lokal dipakai agar task tetap jalan
+  saat folder repo pindah branch (instalasi 7 Des gagal diam-diam karena itu). Pasang/perbarui/hapus: `powershell
+  -File scripts/dev/install-heal-stale-sidecars.ps1 [-Uninstall]` (ulangi setelah skrip berubah). Log:
+  `%LOCALAPPDATA%\efn\heal-stale-sidecars.log`. Manual: jalankan skrip yang sama.
 - **Sidecar `Exited (255)` "No such container" → Bad Gateway.** Induk di-recreate (`up --no-deps <app>`) tanpa
   sidecar-nya; sidecar menunjuk ID container lama dan gagal start saat boot berikutnya. Skrip heal tidak menolong
   (hanya `docker restart`). Selalu sertakan sidecar saat recreate induk, mis. `up -d --no-deps insight-web
