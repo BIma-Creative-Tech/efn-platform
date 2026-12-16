@@ -969,6 +969,9 @@ services:
       PASSWORD_FILE: /run/secrets/pg_password_odoo
       ODOO_ADMIN_PASSWORD_FILE: /run/secrets/odoo_admin_password
       ODOO_HTTP_INTERFACE: 127.0.0.1
+      # Postgres crash recovery setelah shutdown tidak bersih bisa >30 dtk; Docker Desktop menyalakan Odoo bersamaan
+      # (depends_on diabaikan) -> entrypoint menyerah, Odoo restart, sidecar *-tls basi -> Bad Gateway (15 Des 2026).
+      ODOO_DB_WAIT_TIMEOUT: ${ODOO_DB_WAIT_TIMEOUT:-180}
       PGSSLROOTCERT: /run/secrets/efn_ca_crt
       EFN_CA_FILE: /run/secrets/efn_ca_crt
       EFN_BFF_URL: https://api-gateway:3000
