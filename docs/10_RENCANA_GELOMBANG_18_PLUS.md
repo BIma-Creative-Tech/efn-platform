@@ -233,6 +233,21 @@ Masih terbuka: markup TP & opini pajak (Finance), parameter QC nyata per komodit
 | **G62** | Halaman masuk staf `services/login-gateway` (ADR-050) + wiring compose/Traefik/PKI/probe | dibangun |
 | **G63** | Review gap implementasi Odoo — `docs/fit-gap/ODOO_IMPLEMENTATION_GAP_REVIEW.md` | selesai |
 
+### A.14 Pembaruan 16 Des 2026 — G74–G77 EFN Reserve v2 + EFN Guest 360 (keputusan pemilik proyek 16 Des)
+Dasar: ADR-053 (Guest 360) dan ADR-054 (Reserve v2), keduanya Proposed; kontrak `docs/04` §36–§37 (L-308..L-324).
+Keputusan: dua aplikasi terpisah di URL (`reserve.`, `guest.`) dengan backend bersama; pilot **OK, PB, BCF**; deposit
+opsional per outlet (default OFF, Q-BK1 terjawab); riwayat belanja ESB + Odoo; diet hanya preferensi. Nomor G64–G73
+sudah terpakai (G64 = PR #188), G74 adalah nomor bebas pertama.
+
+| Gelombang | Isi | Agent | Estimasi kasar (minggu-engineer) | Prasyarat / status 16 Des |
+|---|---|---|---|---|
+| **G74** | ADR-053, ADR-054, kontrak §36–§37, PDP v24, risiko R-B18/R-T25/R-L15/R-L16/R-S28/R-O17, consent `personalization` (draf), DPIA §14 (draf) | architect | — | selesai (dokumen) |
+| **G75** | Reserve v2 inti + OK: tenant `reserve` di `superapp-web`, `efn_table_booking` 19.0.2.0.0 (outlet booking lepas kanal katalog, reschedule, waitlist + antrean walk-in, check-in QR, layar Host, occasion/preferensi), pengingat WA resmi, bonus poin (nilai 0), checklist OK (user/secret/overlay/CHECK) | functional → odoo + bff + FE + devsecops + QA | 9–11 | fit-gap efn-odoo-functional dulu; data outlet/denah OK & BCF (Q-BK8); template WA Meta (Q-BK7) |
+| **G76** | Guest 360 v1: `guest360-web` (`guest.`, WG-only) + SSO `efn_guest360`, skema `efn_platform.guest`, consent `personalization`, klaim struk ESB, mart `dim_guest`/`fact_guest_txn`/`agg_guest_profile_daily`, kartu tamu di layar Host, Insight `/reservasi` | functional → odoo + bff + data + FE + devsecops + QA | 11–14 | DPO Q-GU1..Q-GU4 sebelum production (dev/stg boleh); kosakata Q-GU8 |
+| **G77** | Personalisasi (ultah, win-back, rekomendasi menu lewat alur ADR-047), deposit, survei/NPS, booking grup/private room, acara bertiket (`event`/`pos_event` CE) | functional → odoo + bff + data + FE + QA | 11–15 | Finance Q-BK10..Q-BK12, Q-GU12; vendor payment (ADR-016); fit-gap `event_slot` |
+
+Total ±31–40 minggu-engineer, Rp0 lisensi. Semua flag default OFF. Distribusi Google/Grab = fase berikut (Q-BK22).
+
 ---
 
 ## Ringkasan manajemen (10 Okt 2026)

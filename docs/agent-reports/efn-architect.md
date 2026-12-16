@@ -1748,3 +1748,66 @@ forecast). Rincian teknis A3 = Proposed.
   diambil dari `docs/04` §30.3/§30.7 dan `config.py` saat ini.
 - Location ID CKWH 38, lokasi gudang, arti `status_id` GTR, apakah ESB bisa memberi user baca tanpa hak tulis, performa
   view forecast di data PB penuh.
+
+# G74 — EFN Guest 360 (ADR-053) + EFN Reserve v2 (ADR-054), kontrak §36–§37 v21.11, PDP v24 (2026-12-16)
+
+## Ringkasan (untuk manajemen)
+Keputusan pemilik proyek 16 Des dicatat: dua aplikasi dengan alamat web sendiri (`reserve.` untuk pelanggan, `guest.`
+untuk marketing/kepala toko) di atas backend yang sama; pilot OK, PB, BCF. Reserve v2 inti ±9–11 minggu-engineer (G75),
+Guest 360 v1 ±11–14 (G76), personalisasi + deposit + acara ±11–15 (G77); Rp0 lisensi. Semua fitur mati default.
+Penghambat utama: data outlet/denah OK di Odoo, persetujuan DPO untuk profiling, dan keputusan Finance soal deposit.
+
+## File dibuat / diubah (dokumen saja, branch `feat/guest360-reserve-adr`)
+- Baru: `docs/decisions/ADR-053-guest-360-customer-behaviour.md`, `docs/decisions/ADR-054-reserve-v2-booking-platform.md`
+- `docs/04_SERVICE_CONTRACTS.md`: baris versi v21.11 di kepala, catatan silang di awal §15, §36 (Reserve v2) dan §37
+  (Guest 360) baru (L-308..L-324)
+- `docs/decisions/README.md`: pembaruan 16 Des + baris indeks 053/054
+- `docs/compliance/PDP_DATA_INVENTORY.md`: v24 (§2.8.17 + baris retensi §3 bertanda (v24))
+- Tidak disentuh: `infra/compose/docker-compose.yml`, `data/`, `infra/clickhouse/config.d/thread-limits.xml`, kode.
+
+## Keputusan rancangan utama
+- Guest 360 = app sendiri `guest360-web` (`guest.`, WG-only) dengan SSO Odoo pola ADR-041 tetapi token/kunci/cookie/user
+  ClickHouse sendiri (`egt1`/`egs1`/`g3a1`/`efn_guest360`); **bukan** halaman Insight (Insight dirancang tanpa data
+  pelanggan).
+- PII profil di PG `efn_platform.guest` (BFF); ClickHouse hanya `guest_key` = HMAC(pepper BFF, member_id); consent baru
+  `personalization`.
+- Pencocokan ESB: v1 = **klaim struk oleh member**, dicocokkan ETL ke `fact_esb_oms_bill`, hasil balik lewat
+  `guest.receipt.matched` (publisher `efn-etl`). Redaksi member OMS §33.6 **tidak** diubah; pseudonim `memberCode`
+  hanya lewat amandemen ADR-040 setelah DPO + verifikasi isi `memberCode`. Odoo POS: `loyalty_pos_earn` (+ QR member
+  opsional).
+- Reserve = tenant `reserve` di `superapp-web`; tablet Host = layar Odoo (WG); outlet booking dari `efn.booking.settings`
+  (RPC baru `efn_booking_outlets`) agar OK tidak butuh kanal katalog + gudang palsu.
+
+## Keputusan yang butuh tanda tangan klien
+Q-GU1..Q-GU5 (DPO: dasar profiling, teks consent, istilah terlarang, retensi, data member ESB), Q-GU6 (isi `memberCode`
+ESB), Q-GU7 (WG-only), Q-BK8 (data outlet/denah OK & BCF), Q-BK10/Q-BK11 (akuntansi deposit, pemakaian di kasir ESB),
+Q-BK12 (bonus poin), Q-BK13/Q-BK14 (WA pengingat/survei transaksional vs marketing).
+
+## Untuk lead
+- `docs/01`: usulan R-L15, R-L16, R-S28, R-T25, R-B18, R-O17 belum dimasukkan. `docs/10`: G74–G77 belum dicatat.
+- Penomoran: ADR-052, L-292..L-307, R-S27, v21.10, §28.17 diasumsikan milik PR #188 (dari memori kerja, bukan dari repo).
+  Catatan: `main` sudah memakai L-292/L-293 (§26, §32) — bentrok dengan penomoran PR #188.
+- Belum diubah: `PDP_CONSENT.md` (purpose `personalization`), `DPIA_DRAFT.md` (profiling), runbook
+  `odoo-booking-api-key.md` (baris OK), `docs/design/superapp-concept.md` (tenant reserve).
+- 2FA wajib untuk grup g360 bertentangan dengan efn-prod (2FA OFF sampai SMTP ada) → uji di efn-prod butuh pengecualian.
+
+## Terverifikasi / belum terverifikasi
+- Terverifikasi (sumber primer 16 Des): `odoo/odoo` 19.0 — `event` (LGPL-3, model ticket/slot/registration), `event_sale`,
+  `pos_event`, `survey`, `pos_restaurant` manifest; `appointment` 404 (Enterprise). OCA `partner-contact` 19.0 punya
+  `partner_contact_birthdate`/`_age_range` (referensi saja). Repo: `efn.online.outlet` wajib `channel_id` + `warehouse_id`;
+  validator event BFF hardcode PB/BCF (`booking.model.ts:155`).
+- Belum terverifikasi: isi `memberCode` ESB; master OK (gudang, POS, meja) di DB; konfigurasi POS restoran BCF; perilaku
+  `event_slot` untuk kelas berulang; cakupan enkripsi ADR-036 atas `event.registration`; Cybrosys
+  `table_reservation_on_website` 19.0; repo OCA reservasi restoran 19.0.
+
+## G74 lanjutan (16 Des 2026, permintaan lead "lengkapi")
+- `docs/01`: R-B18, R-T25, R-L15, R-L16, R-S28, R-O17 masuk tabel §4 (tidak bentrok: R-T22..R-T24, R-S22..R-S26,
+  R-O15/R-O16 dipakai usulan ADR-051, R-S27 PR #188); §5.16 baru (Q-GU1..Q-GU14, Q-BK8..Q-BK22, Q-BK1 terjawab).
+- `docs/10` §A.14: G74–G77 (G74 = nomor bebas pertama; G64–G73 terpakai).
+- `PDP_CONSENT.md` §8: purpose `personalization` (draf teks untuk Legal).
+- `DPIA_DRAFT.md` §14: kegiatan P19 (profiling Guest 360) + P20 (Reserve v2), DR-29..DR-33, isian D-18..D-21.
+- Runbook `odoo-booking-api-key.md`: baris `BOOKING-OK` bertanda belum dibangun (G75) + catatan.
+- `docs/design/superapp-concept.md` §3: catatan tenant `reserve`.
+- Path gateway: `infra/odoo-rpc-gateway/haproxy.cfg` bernomor sampai #32 (`efn_campaign_proposal_upsert`); path
+  prodplan tanpa nomor → P-R1..P-R6 diganti **#33..#38** di `docs/04` §36 (nomori ulang bila PR lain mengambil #33+).
+- ADR-053/054 §4.3 dan tabel risiko diselaraskan.
