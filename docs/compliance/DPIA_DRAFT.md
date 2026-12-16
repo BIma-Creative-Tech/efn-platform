@@ -278,3 +278,67 @@ Lihat DR-23..DR-26 di §5. Residu tertinggi kegiatan ini: **DR-23 (6)**, dengan 
 
 ### 13.6 Kapan bagian ini ditinjau ulang
 Sebelum `LOYALTY_EXPIRY_ENABLED=true` atau `LOYALTY_INACTIVE_ANONYMIZE=true` di production; saat Meta mengubah kategori template; saat N bulan diubah; setelah run nyata pertama (dry-run) di staging; bila terbit PP pelaksana UU PDP tentang retensi/keputusan otomatis.
+
+## 14. Tambahan 16 Des 2026 (G74) — profiling EFN Guest 360 (P19) dan booking EFN Reserve v2 (P20)
+
+> **Ringkasan manajemen.** Guest 360 membuat profil pelanggan (kebiasaan belanja, menu favorit, ulang tahun, preferensi)
+> dan skor "risiko berhenti datang" untuk personalisasi. Ini **profiling** dan penggabungan data lintas brand, sehingga
+> masuk DPIA. Pengamannya: hanya untuk member yang mencentang persetujuan **personalisasi**, tanpa label medis, nama
+> disimpan terenkripsi, gudang data hanya memegang kode samaran, konsol hanya lewat jaringan privat dan setiap akses
+> staf dicatat. Reserve v2 hampir tidak menambah data pribadi (identitas tetap di akun member). Keduanya **mati di
+> produksi** sampai DPO mengisi D-18..D-21. Sumber teknis: ADR-053, ADR-054, `docs/04` §36–§37, inventaris v24 §2.8.17.
+
+### 14.1 Pemicu Pasal 34(2)
+| Huruf | Berlaku? | Catatan |
+|---|---|---|
+| a keputusan otomatis | **Terbatas** | Skor churn/rekomendasi hanya **usulan** ke marketing; tidak menolak layanan/harga. Blokir booking karena no-show (P20) = keputusan otomatis berdampak kecil, default mati (`BOOKING_NO_SHOW_BLOCK_DAYS=0`) |
+| b data spesifik | **Tidak sengaja** | Keputusan pemilik proyek 16 Des: alergi/diet hanya preferensi; kosakata tertutup menolak istilah medis. Risiko inferensi tetap (DR-30) |
+| c skala besar | Ya | Member lintas OK, PB, BCF (pilot), kemudian semua brand |
+| d evaluasi/penskoran | **Ya** | RFM, CLV, churn, rekomendasi menu, auto-tag |
+| e penggabungan | **Ya** | Transaksi Odoo + online + QR + booking + struk ESB yang diklaim, lintas PT |
+| f teknologi baru | Tidak | Skor berbasis aturan; ML = fase berikut (DPIA ditinjau ulang) |
+
+### 14.2 RoPA — P19 profil personalisasi (Guest 360)
+| Unsur | Isi |
+|---|---|
+| Pengendali | Usulan: Holding EFN (akun member lintas brand); PT = penerima metrik PT-nya — ⚠ D-20 / Q-GU10 |
+| Pemroses | Internal (BFF, ETL, ClickHouse, `guest360-web`, Odoo `efn_guest360`). Meta hanya bila pesan dikirim (consent `marketing`) |
+| Tujuan | Rekomendasi menu, pelayanan personal di outlet (kartu tamu), ucapan + voucher hari spesial, win-back |
+| Dasar (usulan) | Pasal 20(2) **a** — consent terpisah `personalization` (`PDP_CONSENT.md` §8) — ⚠ D-18 / Q-GU1 |
+| Subjek | Member yang memberi consent `personalization` |
+| Data | Nama panggilan (terenkripsi), rentang umur, ulang tahun bulan + hari, outlet daftar, preferensi (kode), tanggal spesial, tag staf (kode), riwayat transaksi pseudonim, skor; log akses staf |
+| Sumber | Member sendiri; staf (tag/preferensi terstruktur); Odoo POS (via `loyalty_pos_earn`), online, QR meja, booking, struk ESB yang **diklaim** member. **Data member ESB tidak dipakai** (tetap dibuang, D-21) |
+| Penerima | Staf marketing (PT dalam cakupan), kepala toko (tamu ber-booking di cabangnya); tidak ada pihak ketiga |
+| Retensi | Inventaris v24 §2.8.17 / `docs/04` §37.11 — ⚠ Q-GU4 |
+| Keamanan | AES-GCM nama, `guest_key` HMAC (pepper hanya BFF), row policy ClickHouse bertanda tangan, konsol WG-only + SSO Odoo 2FA, tanpa ekspor PII, rate limit + `guest.access_log` |
+| Hak subjek | Akses/ekspor (`GET /v1/me/data` termasuk `guest.*`), koreksi (`PUT /v1/me/profile`), tarik consent (hapus profil + mart), keberatan atas skor |
+
+### 14.3 RoPA — P20 booking Reserve v2
+| Unsur | Isi |
+|---|---|
+| Pengendali | PT pemilik outlet (booking, deposit); Holding (akun member) |
+| Dasar (usulan) | Pasal 20(2) **b** perjanjian (booking, pengingat utilitas, deposit) — ⚠ Q-BK13; survei = **a** consent `marketing` bila DPO menggolongkannya promosi (Q-BK14) |
+| Data | Tanggal/jam, jumlah orang, occasion (enum), kode preferensi, panggilan tamu, status, no-show 90 h, deposit (payment intent), waitlist tanpa HP bila tanpa login |
+| Penerima | Staf outlet (layar Host), Meta (pengingat), vendor payment (deposit; DPA Indonesia, Q-P20) |
+| Minimisasi | Odoo tanpa HP/email/partner (L-86); kartu tamu tidak disimpan Odoo; token QR tanpa PII |
+
+### 14.4 Risiko terhadap subjek (lanjutan §5)
+| ID | Risiko | Keg. | Inheren K×D | Kontrol (✓ ada / ◷ dijadwalkan) | Residu K×D | Pemilik |
+|---|---|---|---|---|---|---|
+| DR-29 | Profiling tanpa dasar sah / melebihi tujuan yang diberitahukan (gabungan lintas brand) | P19 | 3×4=12 | ◷ consent `personalization` terpisah, pemberitahuan privasi grup, PT hanya melihat metrik PT-nya | 2×3=6 | Legal + BFF |
+| DR-30 | Preferensi diet ditafsirkan sebagai data kesehatan; staf menambah label sensitif | P19, P20 | 3×4=12 | ◷ kosakata tertutup + constraint istilah medis, tanpa teks bebas, kosakata ditinjau DPO (Q-GU3, Q-GU8) | 2×3=6 | DPO + Marketing |
+| DR-31 | Staf menyalahgunakan konsol (salin daftar VIP, mengintip profil kenalan) | P19 | 3×4=12 | ◷ WG-only, 2FA, persona sempit, tanpa ekspor PII, rate limit + alert, `guest.access_log` ditinjau bulanan | 2×3=6 | Security + DPO |
+| DR-32 | Klaim struk ESB milik orang lain (nomor struk diketahui) → riwayat salah tertaut | P19 | 2×2=4 | ◷ kecocokan persis + total, satu struk satu member (`conflict`), 10/hari, jendela 90 h, tanpa poin dari klaim (Q-GU14) | 1×2=2 | BFF + data |
+| DR-33 | Blokir booking otomatis karena no-show tanpa penjelasan | P20 | 2×2=4 | ✓ default mati; ◷ teks kebijakan Legal, pemberitahuan alasan, jalur keberatan CS | 1×2=2 | Ops + Legal |
+
+### 14.5 Isian DPO baru
+| ID | Keputusan |
+|---|---|
+| D-18 | Dasar P19: consent terpisah (rekomendasi) vs bagian syarat program (Q-GU1) |
+| D-19 | Daftar istilah terlarang & kosakata awal preferensi/tag (Q-GU3, Q-GU8) |
+| D-20 | Pengendali profil lintas PT (Q-GU10, sama dengan Q-DPIA-1) |
+| D-21 | Pemrosesan identitas member ESB (pseudonim) — tetap tidak (rekomendasi) atau boleh dengan amandemen ADR-040 (Q-GU5) |
+
+### 14.6 Kapan ditinjau ulang
+Sebelum `GUEST360_ENABLED`/`BOOKING_V2_ENABLED` di production; bila skor berpindah ke model ML; bila konsol dibuka ke
+internet; bila D-21 berubah menjadi "boleh".

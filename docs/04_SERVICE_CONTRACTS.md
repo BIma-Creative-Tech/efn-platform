@@ -1,3 +1,5 @@
+# KONTRAK ANTAR-SERVICE (v21.11 — 16 Des 2026, keputusan pemilik proyek 16 Des: dua aplikasi terpisah di URL dengan backend bersama — §36 **EFN Reserve v2** (ADR-054 Proposed: tenant `reserve` di `superapp-web` host `reserve.`, `efn_table_booking` 19.0.2.0.0 dengan outlet booking lepas dari kanal katalog `efn_booking_outlets`, reschedule, waitlist + antrean walk-in, check-in QR `bci1`, layar Host Odoo, booking grup `table_ids`, deposit `payment_intent.purpose='booking_deposit'` default OFF, queue `booking.fulfilled`, pengingat WA Cloud API resmi, OK = `efn_booking_ok` + checklist §36.8, mart `fact_booking`/`agg_table_occupancy_hourly`) dan §37 **EFN Guest 360** (ADR-053 Proposed: app `guest360-web` host `guest.` WG-only, SSO Odoo `efn_guest360` token `egt1`/sesi `egs1`/asersi `g3a1`, consent `personalization`, skema PG `efn_platform.guest`, `guest_key` pseudonim, klaim struk ESB tanpa mengubah redaksi §33.6, queue `guest.receipt.matched`, mart `dim_guest`/`fact_guest_txn(_line)`/`agg_guest_profile_daily`, row policy `efn_guest_scope`), L-308..L-324, Q-BK8..Q-BK22, Q-GU1..Q-GU14, gelombang G74–G77 — kontrak, belum dibangun; v21.10 dipakai PR #188 G64)
+
 # KONTRAK ANTAR-SERVICE (v21.9 — 7 Des 2026, revisi Q-ESB30 / L-275 §32.6: kelas `waste` jurnal item = `WASTE` + `DISPOSAL EXPIRED / DAMAGE`; `PRODUCTION SUPPLIES` pindah ke `internal_use` — view `v_esb_item_journal_line`, Insight `/waste`)
 
 # KONTRAK ANTAR-SERVICE (v21.8 — 23 Nov 2026, dinomori ulang dari v21.4 saat merge #156; keputusan L-286..L-291, semula L-250..L-255) V-01 log kunjungan anonim (keputusan pemilik proyek): `page_view` + `page`, mode anonim `POST /v1/events` (`mode` di respons), `features.visit_log`, flag `BEHAVIOR_ANON_VISIT_ENABLED`, kolom `consented`/`page`, agregat `agg_visitor_page_daily`, view segmen `consented = 1` §28.6–§28.10, L-286..L-291, Q-SM48, ADR-047 §6b — kontrak, belum dibangun; v21.3 — 23 Nov 2026, kanal online SMD (pickup + pre-order, tanpa QR meja/reservasi) + tenant web `supermarket` §12.1/§13.5/§28.8 — dibangun; v21.2 — 23 Nov 2026, G53 §28.16 forecast F&B di insight-web `/forecast`: view `efn_insight.v_esb_forecast_daily` (policy ESB kelas PT, 15 policy), query `fnb_fc_*`, env `INSIGHT_FNB_DC_CODES` — dibangun G53; v21.1 — 22 Nov 2026, G52 §28.15 Insight F&B persona dari data ESB: halaman `/fnb/exec`, `/fnb/store`, `/fnb/marketing` (query `fexec_*`/`fstore_*`/`fmkt_*`), sidebar Ringkasan = Ikhtisar + halaman bersama di grup F&B dan Supermarket, grup persona pindah ke `efn_insight` 19.0.3.0.0 (xmlid tetap), model `efn.insight.esb.branch` + `res.users.efn_insight_esb_branch_ids`, kepala toko F&B dibatasi cabang (klaim `brs` `"<brand>:<id>"`, pencabutan cakupan PT penuh tanpa bergantung flag), token `eit3`/`eis3`, `SQL_efn_brs` + `SQL_efn_sig3`, policy ESB kelas PT/BR (14), 4 view `v_esb_store_*`, flag `INSIGHT_FNB_PERSONA_ENABLED`/`INSIGHT_ACCEPT_EIT2`, L-237..L-249, Q-INS-F1..Q-INS-F4 — kontrak, belum dibangun; v21.0 — 21 Nov 2026, G51 §28.14 SMD end-to-end: SMD sebagai filter halaman F&B Insight untuk persona `exec` (cabang `sm:<id>`, omzet termasuk PPN, basis campuran berlabel), view `v_sm_payment_daily`/`v_sm_product_sales_daily`/`v_sm_forecast_daily`/`v_sm_lot_stock` + `v_sm_product_list.shelf_life_days`, policy SM 33, store hanya bersama exec (SEC-G51-01), rekonstruksi stok `ETL_SM_STOCK_RECONSTRUCT_DAYS` (default 0), histori forecast as-of demo, seed A1–A7 demo saja, deploy `--renew-anon-volumes`, outlet online opsional, L-219..L-236, Q-SM46..Q-SM47 (terjawab 21 Nov) — dibangun G51; v20.5 — 21 Nov 2026, G47 review: L-216 store + marketing/dc, sesi Insight 2 jam L-217, kartu fase 2 L-218; v20.4 — 21 Nov 2026, G47 §28.13: koreksi fit-gap C-1..C-9 diserap dari kode (L-204..L-215), keputusan pemilik proyek 21 Nov: `kpi_admin` tanpa SoD kode, penerimaan outlet SMD dua langkah; v20.3 — 20 Nov 2026, G47 §28.13 Insight supermarket per persona: token `eit2`/`eis2` (`wids`, persona, `cats`), `SQL_efn_sig2`, row policy outlet + persona, mart `fact_replenishment`/`fact_dc_fill_rate`/`fact_dc_purchase_line`/`agg_sm_stock_daily`/`fact_lot_expiry`/`fact_campaign_result`, view `efn_insight.v_sm_*`, pemetaan `outlet_code` (Q-SM37), konfigurasi KPI per PT `efn.insight.sm.kpi` → `dim_sm_kpi_config`, Omzet termasuk PPN, L-186..L-203, Q-SM40..Q-SM45 — kontrak, belum dibangun; v20.2 dipakai PR #117 G50; v20.0 — 18 Nov 2026, Supermarket §28: forecast API worker→Odoo, usulan replenishment DC, assortment, event perilaku `POST /v1/events`, queue `behavior.event`/`promo.campaign.requested`/`notify.restock`/`notify.price_alert`/`notify.email`/`notify.wa_unofficial`, wishlist/notify-me/price alert, flag (ADR-044..048 Proposed, belum dibangun; §27 + L-127..L-143 dicadangkan G43); v18.0 — 18 Nov 2026, G42 §26 Insight web + SSO Odoo (token eit1 HMAC sekali pakai via POST form, cookie eis1, row policy `efn_insight_scope`, ADR-041 Proposed); v17.0 — 17 Nov 2026, G41 §25 ESB Core → datamart ClickHouse (esb-extract GET-only per brand, ADR-040 Proposed); v16.2 — 1 Nov 2026, G39 §24 asisten analisis "Analisis bertahap" (text2sql POST /v1/analyze: rencana ≤3 query → eksekusi per PT → ringkasan AI); v16.1 — 1 Nov 2026, G38 §23 Text-to-SQL "Tanya Data" (Odoo → text2sql → 9router/Ollama → ClickHouse per PT); v16.0 — 1 Nov 2026, G37 §22 gateway LLM 9router + fallback Ollama untuk OCR tahap 2 (K25-01, ADR-037); v15.1 — 31 Okt 2026, G33 §20.11 notifikasi reward MGM + layar referral Super-App; v15.0 — 30 Okt 2026, G32 §21 mart & dashboard waste/yield (K25-08); v14.1 — 30 Okt 2026, G31b §20.10 dasar MGM per baris (`excluded_categ_ids`); v14.0 — 30 Okt 2026, G31 §20 engine MGM: referral, akrual, settle, clawback; v13.0 — 29 Okt 2026, G30 §19 kebijakan MGM per PT (K25-10); v11.0 — 25 Okt 2026, G26 §17 pesanan online wajib lunas: VA, e-wallet, transfer + bukti, kiosk; v10.1 — 24 Okt 2026, G24 §16 entitas WTZ Wetzel's Pretzels; v10.0 — 21 Okt 2026, G23 §15 reservasi meja & pre-order berjadwal; v9.1 — 19 Okt 2026, G22 §14 sinkron r15 K1–K3 + L-82; v9.0 — 19 Okt 2026, G22 §14; v8.0 — G21 §13; v7.0 — G20 §12; v6.0 — G19 §11; v5.1 — 10 Okt 2026, privasi G18 L-21; v5.0 — 9 Okt 2026; §8 v3.x, §9 v4.x Fase 1, §10 v5.0 Fase 3 penjualan online; **§27 G43 v19.1** migrasi ESB → Odoo + arsip histori `efn_legacy_history`, ADR-042 Accepted)
@@ -1446,6 +1448,9 @@ Estimasi **2–2,5 minggu-engineer** (BFF 1–1,5; Odoo 0–0,5; data-ai 0,25; Q
 > dengan jadwal ambil (slot) yang kapasitasnya diatur per gerai. Semua mode pesan (ambil, pre-order, makan di tempat,
 > reservasi, pesan-antar) tampil di web brand, Super-App, dan aplikasi mobile; pesan-antar masih "segera hadir".
 > Semua fitur baru **mati di produksi** (`BOOKING_ENABLED=false`, `ONLINE_SLOTS_ENABLED=false`) sampai syarat aktivasi.
+
+> **Catatan 16 Des 2026:** reservasi diperluas menjadi **EFN Reserve v2** (host `reserve.`, pilot OK/PB/BCF, ADR-054
+> Proposed) di **§36**; butir §15 yang diubah ditunjuk di sana (sumber outlet, state, grup meja, deposit Q-BK1).
 
 Dasar: permintaan user 21 Okt 2026 (booking management + order pickup/delivery/dine-in di web & apps, brand & superapp,
 Odoo sebagai engine; mobile Expo **repo terpisah** `E:\Projects\efn-mobile`, app per brand berdiri sendiri). ADR-013
@@ -8481,3 +8486,362 @@ Data-AI (transform, env, reparse, DDL, 6 view, policy, test) ±4–6 hari; kode 
   eksekutif/Finance semua cabang PT, kepala toko cabangnya (K-G70-3).
 - **Q-OMS7** (IT klien) Perbaikan konfigurasi SC barang retail di ESB. Default: Insight hanya menandai, tidak mengubah ESB.
 - Q-ESB1, Q-OMS2, Q-OMS3 kini mencakup `ok`.
+
+## 36. EFN Reserve v2 — portal booking di URL sendiri, tablet host, OK masuk pilot (ADR-054, Proposed) (v21.11, 16 Des 2026)
+
+> **Ringkasan manajemen.** Pemesanan meja pindah ke alamat sendiri (`reserve.`) untuk Oriental Kopi, Paris Baguette, dan
+> Bacha Coffee. Pelanggan bisa mengubah/membatalkan sendiri, mendapat pengingat WhatsApp, ikut daftar tunggu, dan
+> check-in dengan QR; toko memakai layar Host di Odoo dengan denah meja kasir. Deposit, acara bertiket, dan survei
+> menyusul (G77). Semua mati default. Oriental Kopi baru bisa ikut setelah data outlet, jam, dan denah meja masuk Odoo.
+
+Status: **kontrak, belum dibangun.** Dasar: ADR-054 (Proposed) + keputusan pemilik proyek 16 Des 2026 (ADR-054 §3.0).
+Memperluas §15; yang tidak disebut di sini tetap §15. Penomoran: §36/§37 dipakai cabang `feat/guest360-reserve-adr`;
+PR #188 (G64, ADR-052) memakai §28.17 dan L-292..L-307, sehingga keputusan di sini mulai **L-308**. Path gateway
+`odoo-rpc-gateway` baru = **#33..#38** (nomor terakhir di `infra/odoo-rpc-gateway/haproxy.cfg` per 16 Des 2026 = #32
+`efn_campaign_proposal_upsert`; path prodplan §30.17.11 tidak bernomor). Bila PR lain mengambil #33+ lebih dulu, nomori
+ulang saat merge. Keenamnya hanya untuk CN `api-gateway` (`p_allowed`) dan masuk `RPC_ALLOWLIST` Odoo.
+
+### 36.1 Host & tenant
+| Host | Komponen | Catatan |
+|---|---|---|
+| `reserve.efn.local` (dev/stg/efn-prod lokal, port per env K25-06) · `reserve.<domain>` (prod) | `superapp-web` tenant **`reserve`** (pola tenant `supermarket`) | Cookie sesi host-only; login OTP + ALTCHA sama dengan `app.`; Route Handler `/api/booking/**` (pola §15.7) |
+| `app.`/brand `/reservasi` | redirect 308 → `https://reserve.<domain>/?brand=<kode>` | Bila `RESERVE_WEB_ENABLED=true` |
+| `erp.` (WireGuard) | Layar Host Odoo | ADR-023 |
+
+Halaman tenant: `/` (pilih brand/outlet), `/o/<outlet_code>` (tanggal, orang, slot, occasion, preferensi), `/saya`
+(daftar), `/b/<booking_id>` (detail, reschedule, batal, QR check-in), `/antri/<outlet_code>` (waitlist/antrean walk-in,
+tanpa login), `/survei/<token>` (G77), `/acara` (G77).
+
+### 36.2 Odoo `efn_table_booking` 19.0.2.0.0 (depends + `efn_online_order` menjadi **opsional** lewat modul jembatan `efn_table_booking_online` untuk upsell kue)
+- `efn.booking.settings` + `outlet_code` (pola `^[A-Z0-9][A-Z0-9-]{1,23}$`, unik per company), `public_name`,
+  `company_id` (wajib, bukan lagi related), `outlet_id` (opsional), `timezone` (default `Asia/Jakarta`),
+  `online_capacity_pct` (10..100, default 70), `reschedule_min_minutes` (default 120), `checkin_grace_minutes` (15),
+  `no_show_grace_minutes` (15), `waitlist_enabled` (False), `walkin_queue_enabled` (False), `deposit_mode`
+  (`off`|`per_pax`|`per_booking`, default `off`), `deposit_amount`, `deposit_min_party`, `deposit_timeout_minutes`
+  (30), `refund_cutoff_hours` (24), `group_threshold` (default = `max_party` + 1), `bonus_points_enabled` (False).
+  Migrasi: isi `outlet_code`/`public_name`/`company_id` dari `outlet_id` lama.
+- `efn.table.booking` + `state` baru `awaiting_deposit`, `checked_in`; `table_ids` (Many2many `restaurant.table`,
+  `table_id` lama = meja pertama, tetap stored untuk kompatibilitas), `occasion` (`none|birthday|anniversary|business|date`),
+  `preference_codes` (Char ≤ 120, daftar kode dipisah koma, divalidasi kosakata `efn.guest.vocab` bila `efn_guest360`
+  terpasang, selain itu ditolak bila tidak cocok `^pref\.[a-z0-9_]{2,40}$`), `deposit_state`
+  (`none|pending|paid|applied|refunded|forfeited`), `deposit_amount`, `reschedule_count`, `checked_in_at`, `source`
+  (`online|host|phone|walkin`). Tetap **tanpa** HP/email/partner (L-86).
+- `efn.booking.waitlist` (baru): `company_id`, `settings_id`, `kind` (`slot|walkin`), `party_size`, `desired_start`
+  (slot) / `joined_at` (walk-in), `queue_no` (urut harian per outlet), `state` (`waiting|offered|accepted|seated|
+  expired|cancelled`), `platform_waitlist_ref` (UUID), `offer_expires_at`, `guest_label` (≤ 40, filter SEC-168).
+  Record rule multi-company; ACL POS user lihat, POS manager ubah.
+- `restaurant.table` + `efn_bookable` (Boolean, default True), `efn_area` (Char ≤ 40, mis. "Private room A").
+- Layar **Host** (OWL, backend + tombol di layar lantai POS restoran): daftar hari ini per outlet, denah dengan status
+  booking per meja, assign/pindah meja, check-in (pindai `bci1`), seated, done, no-show, panggil waitlist; kartu tamu
+  §36.6. Grup: `point_of_sale.group_pos_user` lihat, `group_pos_manager` ubah (sama §15.2).
+- Cron 5 menit: `awaiting_deposit` lewat `deposit_timeout_minutes` → `cancelled/expired`; waitlist `offered` lewat
+  `offer_expires_at` → `expired` lalu tawarkan ke berikutnya.
+- Kapasitas online: slot tersedia bila Σ kursi meja `efn_bookable` bebas ≥ party **dan** kursi terpakai booking online
+  ≤ `online_capacity_pct` × kursi outlet pada slot itu.
+
+### 36.3 RPC Odoo baru/berubah (user teknis `efn_booking_<pt>`, pola E-27 `_efn_booking_check_caller`)
+Kode galat bisnis §15.3 + `deposit_required | not_reschedulable | waitlist_full | waitlist_disabled | group_request |
+checkin_invalid`.
+
+| Path | Metode `/json/2/efn.table.booking/…` | Argumen → hasil | Idempotensi |
+|---|---|---|---|
+| #33 | `efn_booking_outlets` | `company_code` → `{ items:[{ outlet_code, public_name, timezone, min_party, max_party, horizon_days, features:{ waitlist, walkin_queue, deposit_mode, occasion, events } }] }` (≤ 200) | baca |
+| 16 (ubah) | `efn_booking_availability` | + hasil `deposit:{ mode, amount_idr, min_party } \| null`, `group_threshold` | baca |
+| 17 (ubah) | `efn_booking_create` | `booking` + `occasion?`, `preference_codes?` (≤ 5), `source` (`online`) → hasil + `deposit_required`, `deposit_amount_idr`, `deposit_expires_at` (state `awaiting_deposit` bila deposit) ; party ≥ `group_threshold` → state `requested` + `group_request=true` | sama §15.3 |
+| #34 | `efn_booking_reschedule` | `outlet_code, platform_booking_ref, new_start_at, idempotency_key` → `{ state, start_at, end_at, table_label, seq }` | `booking:reschedule:<ref>:<new_start_at>` |
+| #35 | `efn_booking_deposit_update` | `outlet_code, platform_booking_ref, deposit_state ∈ {paid, refunded}, payment_ref (opaque ≤ 64), idempotency_key` → `{ state, deposit_state, seq }` | `booking:deposit:<ref>:<deposit_state>` |
+| #36 | `efn_waitlist_join` | `outlet_code, waitlist:{ platform_waitlist_ref, kind, party_size, desired_start?, guest_label? }, idempotency_key` → `{ queue_no, state, ahead_count, est_wait_minutes }` | `waitlist:join:<ref>` |
+| #37 | `efn_waitlist_status` | `outlet_code, platform_waitlist_refs (≤ 50)` → `[{ ref, state, queue_no, ahead_count, offer_expires_at }]` | baca |
+| #38 | `efn_waitlist_respond` | `outlet_code, platform_waitlist_ref, action ∈ {accept, cancel}, idempotency_key` → `{ state }` | `waitlist:<action>:<ref>` |
+
+Check-in QR **tidak** lewat RPC publik: token `bci1` diverifikasi Odoo di layar Host (kunci `booking_checkin_hmac`, di-mount
+ke `odoo` dan `api-gateway`). Format `bci1.<b64url(platform_booking_ref|outlet_code|nbf|exp)>.<b64url(HMAC-SHA256)>`.
+
+Event Odoo → BFF `POST /v1/pos/booking/events` (§15.5) diperluas: `schema_version: 2`, `event` + `awaiting_deposit |
+checked_in | rescheduled | waitlist_offered | waitlist_expired`, opsional `start_at`, `deposit_state`; BFF menerima v1 dan
+v2 selama transisi. `company_code` ∈ {`PB`,`BCF`,`OK`}.
+
+### 36.4 BFF publik (`src/booking/**`, kill switch §36.10)
+Ringkas OpenAPI (semua `application/json`, galat `{ error: { code } }`, rate limit per IP/member):
+
+```yaml
+paths:
+  /v1/booking/outlets:            # publik, cache 60 s; ganti sumber → RPC #33 per PT di BOOKING_COMPANIES
+    get: { parameters: [brand?], responses: { 200: { items: [{ outlet_code, company_code, public_name, timezone, features }] } } }
+  /v1/booking/availability:       # sama §15.5 + deposit/group_threshold
+    get: { parameters: [outlet, date, party] }
+  /v1/booking/reservations:
+    post:                         # Bearer + Idempotency-Key; body ≤ 4 KB
+      requestBody: { outlet_code, start_at, party_size, occasion?, preference_codes?: [≤5], guest_label?, note? }
+      responses:
+        201: { booking_id, status, start_at, end_at, table_label, deposit?: { amount_idr, payment_intent_id, expires_at } }
+        409: [slot_unavailable, outside_hours, too_late, too_far, party_size, booking_blocked_no_show]
+        202: { booking_id, status: requested, group_request: true }
+  /v1/booking/reservations/{id}/reschedule:
+    post: { requestBody: { start_at }, responses: { 200: {...}, 409: [not_reschedulable, slot_unavailable] } }
+  /v1/booking/reservations/{id}/cancel:     # sama §15.5 + hasil refund deposit { refund: none|pending }
+    post: {}
+  /v1/booking/reservations/{id}/checkin-token:   # Bearer, pemilik; token bci1 TTL sampai start+grace
+    get: { responses: { 200: { token, not_before, expires_at } } }
+  /v1/booking/waitlist:           # publik (ALTCHA wajib) atau Bearer; 5/jam/IP
+    post: { requestBody: { outlet_code, kind: slot|walkin, party_size, desired_start?, guest_label? },
+            responses: { 201: { waitlist_id, status_token, queue_no, ahead_count } } }
+  /v1/booking/waitlist/{id}:      # status_token (opaque, 128-bit) di header X-Waitlist-Token bila tanpa login
+    get: {}
+    delete: {}
+  /v1/booking/waitlist/{id}/accept:
+    post: {}
+```
+- `platform.table_booking` (migrasi `NN-platform-g75.sql`): CHECK `company_code IN ('PB','BCF','OK')`, status +
+  `awaiting_deposit`, `checked_in`; kolom `occasion`, `group_request bool`, `deposit_intent_id uuid NULL`,
+  `reschedule_count`, `reminder_d1_sent_at`, `reminder_2h_sent_at`, `survey_sent_at`. `preference_codes` **tidak**
+  disimpan BFF (hanya di Odoo + `guest.preference` bila member ber-consent). Retensi tetap 400 hari.
+- `platform.booking_waitlist`: `id uuid`, `member_id NULL`, `status_token_hash`, `company_code`, `outlet_code`,
+  `kind`, `party_size`, `queue_no`, `status`, `odoo_ref`, `created_at`, `updated_at`. Retensi 30 hari.
+- `platform.member_no_show (member_id, company_code, occurred_at)` untuk ambang blokir; retensi 90 hari (jendela).
+- Deposit: `payment_intent.purpose` + `'booking_deposit'`, `booking_id uuid NULL UNIQUE`; webhook §17 → dalam satu
+  transaksi: intent `paid` → outbox ke Odoo #35 (`paid`) → booking `requested|confirmed`. Refund lewat jalur refund
+  yang ada dengan `refundId` = idempotency key.
+
+### 36.5 Event RabbitMQ (baru; DLQ `<queue>.dlq`, TTL DLQ 7 hari)
+| Queue | Publisher (AMQP `user_id`) | Consumer | Idempotency key | Payload (JSON Schema ringkas) |
+|---|---|---|---|---|
+| `booking.fulfilled` | `efn-bff` (saat event Odoo `done`) | BFF loyalty adapter / `loyalty-service`, survey scheduler | `booking:fulfilled:<booking_id>` | `{ schema_version:1 (const), idempotency_key:string≤128, booking_id:uuid, company_code:enum[PB,BCF,OK], outlet_code:string, member_hash:hex64\|null, party_size:int 1..50, occasion:enum, done_at:date-time }` (`additionalProperties:false`) |
+| `loyalty.earn.requested` (ada) | `efn-bff` | loyalty | `booking_bonus:<booking_id>` | §4 v2 dengan `source:"table_booking"`, `source_ref:<booking_id>`; consumer memverifikasi booking `done`, member masih tertaut, `bonus_points_enabled`, nilai ≤ batas kebijakan PT |
+| `notify.push` (ada) | `efn-bff` | BFF notification | `notify:booking:<booking_id>:<kind>` | `source:"table_booking"`, template ∈ `booking_reminder_d1, booking_reminder_2h, booking_rescheduled, booking_deposit_request, waitlist_ready, booking_survey`; penerima di-resolve dari `table_booking.member_id` |
+
+### 36.6 Kartu tamu (Odoo → BFF, butuh §37)
+`POST /v1/pos/guest/card` (header `X-EFN-Service-Key` + HMAC body `odoo_booking_event_hmac`, replay 300 s):
+request `{ schema_version:1, company_code, outlet_code, platform_booking_ref }` → `200 { card: null }` bila tanpa consent
+`personalization` / flag mati, atau `{ card:{ greeting (≤ 40, nama panggilan atau guest_label), tier, visits_bucket:
+"first"|"2-5"|"6-20"|"21+", occasion_today, preference_codes:[≤5], staff_tags:[≤5], favorite_items:[≤3 nama menu],
+last_visit_month:"YYYY-MM", no_show_flag:bool, data_coverage:"odoo"|"partial_esb" } }`. Hanya booking berstatus aktif
+hari ini (zona outlet) di outlet pemanggil; selain itu `404 not_found` seragam. Dicatat `guest.access_log` (aktor =
+`outlet_code` + uid Odoo di header `X-EFN-Actor-Uid`, alasan `booking_today`).
+
+### 36.7 ETL & Insight
+- ETL (replica `efn_platform` + Odoo) → `efn_dwh.fact_booking` (`booking_id, company_code, outlet_code, created_ts,
+  start_ts, lead_time_min, party_size, state, source, occasion, group_request, deposit_state, reschedule_count,
+  checked_in UInt8, guest_key Nullable(FixedString(64))`) dan `efn_dwh.agg_table_occupancy_hourly` (`date, company_code,
+  outlet_code, hour, seats_total, seats_booked, seats_walkin, bookings, no_shows`); `ReplacingMergeTree`, partisi bulan,
+  `storage_policy='encrypted'`; `guest_key` hanya bila member ber-consent (§37).
+- Insight `/reservasi` (persona store: cabangnya; exec: PT): tingkat no-show, okupansi per jam, lead time, sumber,
+  occasion; view `efn_insight.v_booking_*` dengan row policy `efn_insight_scope` (kelas PT/BR). Tanpa `guest_key` di
+  view Insight.
+
+### 36.8 Penambahan OK (`OK`)
+Checklist (ADR-054 §3.2): master Odoo per outlet (kalender, `pos.config` restoran denah-saja, lantai, meja, settings),
+user `efn_booking_ok`, secret `odoo_api_key_booking_ok` (`host:disabled`), env `ODOO_API_KEY_BOOKING_OK_FILE`, overlay
+`docker-compose.online-booking-ok.yml`, kode rotasi `BOOKING-OK`, `BOOKING_COMPANIES` nilai diizinkan + validator event,
+migrasi CHECK, `check-encryption.sh`, `deploy-validate`, `scripts/migration/tests/test_company_codes_layers.py`, runbook.
+`BOOKING_COMPANIES` default tetap `PB,BCF`.
+
+### 36.9 Keamanan & PDP
+- `guest_label`/`note` tetap filter SEC-168; `preference_codes` hanya kosakata (tanpa teks bebas); `occasion` enum.
+- Waitlist tanpa login: ALTCHA, `status_token` 128-bit (hash di DB), tanpa HP; nomor antre bukan data pribadi.
+- Token `bci1` tidak memuat PII; QR check-in tidak berisi `member_id`.
+- Secret baru: `odoo_api_key_booking_ok`, `booking_checkin_hmac`.
+- Pengingat hanya lewat WhatsApp Cloud API resmi (ADR-011); `wa-unofficial` dilarang menerima `source=table_booking`
+  (ditegakkan consumer `notify.wa_unofficial`: allowlist source).
+
+### 36.10 Flag (default OFF)
+| Env | Default | Arti |
+|---|---|---|
+| `RESERVE_WEB_ENABLED` | `false` | Tenant host `reserve.` + redirect `/reservasi` |
+| `BOOKING_V2_ENABLED` | `false` | Reschedule, occasion/preferensi, check-in, event v2 |
+| `BOOKING_REMINDER_ENABLED` | `false` | Scheduler pengingat H-1/2 jam |
+| `BOOKING_WAITLIST_ENABLED` | `false` | Waitlist + antrean walk-in (per outlet tetap `waitlist_enabled`/`walkin_queue_enabled`) |
+| `BOOKING_BONUS_POINTS_ENABLED` | `false` | Bonus poin booking `done` |
+| `BOOKING_DEPOSIT_ENABLED` | `false` | Deposit (per outlet `deposit_mode`) |
+| `BOOKING_SURVEY_ENABLED` | `false` | Survei pasca-kunjungan |
+| `BOOKING_EVENTS_ENABLED` | `false` | Acara bertiket |
+| `BOOKING_GUEST_CARD_ENABLED` | `false` | Kartu tamu (butuh `GUEST360_ENABLED`) |
+| `BOOKING_NO_SHOW_BLOCK_DAYS` | `0` | 0 = blokir mati |
+
+### 36.11 Keputusan (L-308..L-316)
+| # | Keputusan |
+|---|---|
+| L-308 | Keputusan pemilik proyek 16 Des 2026: dua aplikasi terpisah di URL (EFN Reserve, EFN Guest 360), backend bersama; pilot OK, PB, BCF; deposit opsional per outlet default OFF; riwayat belanja ESB + Odoo; diet hanya preferensi. |
+| L-309 | Portal Reserve = tenant `reserve` di `superapp-web` pada host `reserve.` (bukan app baru). |
+| L-310 | Booking grup/private room: `table_ids` Many2many + area meja; party ≥ `group_threshold` selalu `requested` (staf). Meralat L-85 sebagian. |
+| L-311 | Daftar outlet booking dari `efn.booking.settings` (RPC #33), tidak lagi dari kanal katalog; `outlet_id` online opsional. |
+| L-312 | OK masuk lewat checklist §36.8; default `BOOKING_COMPANIES` tidak berubah sampai data master OK lengkap. |
+| L-313 | State baru `awaiting_deposit`, `checked_in`; reschedule = ubah slot di bawah kunci yang sama, bukan batal + buat. |
+| L-314 | Deposit = `payment_intent.purpose='booking_deposit'` jalur §17; dipakai/refund/hangus sesuai kebijakan outlet. |
+| L-315 | Pengingat & survei lewat `notify.push` → WhatsApp Cloud API resmi; tidak pernah lewat `wa-unofficial`. |
+| L-316 | Bonus poin booking = `loyalty.earn.requested` `source=table_booking`, nilai per PT dari Finance (default 0). |
+
+### 36.12 Retensi (usulan, DPO — Q-GU4)
+`platform.table_booking` 400 h (tetap), `member_id` NULL setelah 180 h (tetap); `booking_waitlist` 30 h;
+`member_no_show` 90 h; Odoo `efn.booking.waitlist` 30 h (autovacuum); token `bci1`/`status_token` tidak disimpan
+mentah; `fact_booking` 10 th baris, `guest_key` dianonimkan 5 th (aturan mart Q-P7) atau segera saat erasure.
+
+### 36.13 Pertanyaan klien
+Q-BK8..Q-BK22 di ADR-054 §6 (Q-BK1 dijawab 16 Des). Q-BK2..Q-BK7 tetap.
+
+### 36.14 Rencana gelombang & estimasi
+| Gelombang | Isi | Estimasi (minggu-engineer) |
+|---|---|---|
+| **G74** | ADR-053, ADR-054, kontrak §36–§37, PDP v24 (dokumen ini) | selesai (dokumen) |
+| **G75** | Reserve v2 inti + OK: §36.1–§36.5, §36.8 (tanpa deposit/acara/survei); fit-gap efn-odoo-functional dulu | Odoo 3–4, BFF 2–2,5, frontend 2–2,5, devsecops 0,5–1, QA 1 → **±9–11** |
+| **G76** | Guest 360 v1 (§37) + kartu tamu §36.6 + Insight `/reservasi` §36.7 | **±11–14** (rincian §37.13) |
+| **G77** | Personalisasi (ultah, win-back, NBO), deposit §36.4, survei, grup/private room, acara bertiket | **±11–15** |
+
+Rp0 lisensi; urutan G75 → G76 → G77, G76 boleh paralel dengan akhir G75 bila ada engineer kedua.
+
+## 37. EFN Guest 360 — profil & perilaku pelanggan (ADR-053, Proposed) (v21.11, 16 Des 2026)
+
+> **Ringkasan manajemen.** Konsol web terpisah (`guest.`) untuk marketing dan kepala toko yang menampilkan profil
+> pelanggan yang **menyetujui personalisasi**: nama panggilan, rentang umur, ulang tahun, nilai belanja, menu favorit,
+> kebiasaan kunjungan, preferensi, tier/poin, dan skor risiko berhenti datang. Identitas tetap di akun member EFN; angka
+> dihitung gudang data dari transaksi Odoo, online, booking, dan struk ESB yang diklaim pelanggan. Mati default;
+> production menunggu DPO.
+
+Status: **kontrak, belum dibangun.** Dasar: ADR-053 (Proposed) + keputusan pemilik proyek 16 Des 2026.
+
+### 37.1 Host & SSO
+| Butir | Kontrak |
+|---|---|
+| Host | `guest.efn.local` (port per env) · prod `guest.<domain>` **hanya lewat WireGuard** (Q-GU7) |
+| App | `services/guest360-web` (Next.js 15, pola `insight-web`), user ClickHouse `efn_guest360`, client cert mTLS `guest360-web` |
+| Penerbit | Odoo `efn_guest360` 19.0.1.0.0 (depends `efn_core`, `efn_audit`; LGPL-3), menu "Guest 360" → POST form ke `https://guest.<host>/sso` |
+| Token `egt1` | `egt1.<b64url(JSON)>.<b64url(HMAC-SHA256(guest360_sso_hmac))>`; JSON `{ v:1, uid, cids:[int], codes:[≤12 kode PT], brs:["<brand>:<branch>"] , roles:[g360_marketing\|g360_store\|g360_admin], jti:uuid, iat, exp (≤ iat+60) }`; `jti` sekali pakai (Redis guest360) |
+| Sesi `egs1` | Cookie host-only `Secure; HttpOnly; SameSite=Strict; Path=/`, 2 jam absolut, kunci `guest360_session_key` |
+| Persona | Grup Odoo `efn_guest360.group_g360_marketing`, `group_g360_store`, `group_g360_admin` — sensitif, 2FA wajib (`auth_totp` aktif untuk anggota; diperiksa saat terbit token, gagal → tolak) |
+| Asersi ke BFF | `g3a1.<b64url({ uid, roles, codes, brs, sid, iat, exp≤60s })>.<HMAC(guest360_actor_hmac)>` di header `X-EFN-G360-Actor`, lewat mTLS ke `/internal/v1/guest360/*` |
+
+### 37.2 Consent
+Purpose baru `personalization` di `platform.consent` (append-only, versi teks + `text_sha256`), default tidak
+diberikan. Diberikan → BFF membuat `guest.subject`; dicabut → hapus `guest.profile/preference/special_date/staff_tag/
+subject`, publikasi erasure (§37.8). Endpoint consent yang ada menerima purpose baru; teks final Legal (Q-GU2).
+
+### 37.3 Skema PG `efn_platform.guest` (pemilik role NOLOGIN `efn_platform_owner`; DML aplikasi minimum, pola SEC-39)
+| Tabel | Kolom | Catatan |
+|---|---|---|
+| `guest.subject` | `member_id uuid PK → member`, `guest_key char(64) UNIQUE`, `enrolled_at`, `consent_version` | `guest_key = HMAC-SHA256(guest_subject_pepper, member_id)` hex |
+| `guest.profile` | `member_id PK`, `display_name_enc bytea NULL` (AES-GCM key ring BFF, ≤ 40 char plaintext, filter SEC-168), `age_range text NULL CHECK IN ('17-24','25-34','35-44','45-54','55+')`, `birth_month smallint NULL CHECK 1..12`, `birth_day smallint NULL CHECK 1..31`, `home_company_code`, `home_outlet_code`, `updated_at`, `updated_by` (`self`\|`staff:<uid>`) | Tanpa tahun lahir |
+| `guest.preference` | `id`, `member_id`, `kind CHECK IN ('diet','sweetness','milk','seating','payment','menu_custom')`, `code` (kosakata), `source CHECK IN ('self','staff')`, `created_at`; `UNIQUE(member_id, kind, code)` | Maks 20 per member |
+| `guest.special_date` | `id`, `member_id`, `kind CHECK IN ('anniversary','other')`, `month`, `day`, `label_code` | Ultah ada di `profile`; maks 5 |
+| `guest.staff_tag` | `id`, `member_id`, `company_code`, `tag_code`, `created_by_uid`, `created_at`, `expires_at` (default +365 h) | Kosakata PT |
+| `guest.receipt_claim` | `id uuid`, `member_id`, `brand`, `company_code`, `branch_code`, `sales_date`, `sales_num` (≤ 40), `grand_total numeric(18,2)`, `status CHECK IN ('pending','matched','not_found','conflict','expired')`, `idempotency_key`, `created_at`, `resolved_at`; `UNIQUE(brand, branch_code, sales_date, sales_num) WHERE status='matched'` | 10/hari/member; hanya `sales_date` ≤ 90 hari |
+| `guest.feedback` | `id`, `member_id NULL`, `booking_id NULL`, `company_code`, `outlet_code`, `nps smallint 0..10`, `reason_codes text[] (≤3)`, `created_at` | Tanpa teks bebas di v1 |
+| `guest.vocab` | `code PK`, `kind`, `company_code NULL` (NULL = global), `label_id`, `active`, `rev` | **Cermin** kosakata Odoo (event bertanda tangan, pola `loyalty_policy`) |
+| `guest.access_log` | `id`, `actor_uid`, `actor_roles`, `actor_kind` (`g360`\|`pos_host`), `guest_key`, `reason`, `company_code`, `outlet_code NULL`, `at` | Append-only |
+| `guest.subject_erasure` | `guest_key PK`, `requested_at`, `completed_at NULL` | Dibaca ETL untuk hapus mart; retensi ≥ 100 h setelah selesai (pola `behavior.subject_erasure`) |
+
+### 37.4 BFF publik (member) — `src/guest/**`
+```yaml
+paths:
+  /v1/me/profile:                  # Bearer
+    get:  { responses: { 200: { display_name?, age_range?, birthday?: "MM-DD", home_outlet_code?, preferences:[{kind,code}], special_dates:[...], personalization: bool } } }
+    put:  { requestBody: { display_name?, age_range?, birthday?: "MM-DD", home_outlet_code? } }    # 403 personalization_required
+  /v1/me/preferences:
+    put:  { requestBody: { items: [{ kind, code }] (≤20) } }   # 422 invalid_code
+  /v1/me/receipt-claims:           # flag GUEST360_RECEIPT_CLAIM_ENABLED
+    post: { requestBody: { brand, branch_code, sales_date, sales_num, grand_total }, headers: [Idempotency-Key],
+            responses: { 202: { claim_id, status: pending }, 429: rate_limited } }
+    get:  { responses: { 200: { items: [{ claim_id, status, sales_date, brand }] } } }
+  /v1/me/member-qr:                # flag GUEST360_MEMBER_QR_ENABLED; token mqr1 TTL 60 s, purpose member_identify
+    get:  { responses: { 200: { token, expires_at } } }
+  /v1/feedback/{token}:            # tautan survei sekali pakai (ADR-054 §3.8)
+    post: { requestBody: { nps, reason_codes } }
+```
+`GET /v1/me/data` (DSAR) menyertakan semua tabel `guest.*` milik member + daftar metrik ClickHouse (ringkasan, bukan
+mentah).
+
+### 37.5 BFF internal (hanya `guest360-web`, mTLS + `g3a1`; `GUEST360_ENABLED`)
+| Endpoint | Persona | Hasil |
+|---|---|---|
+| `GET /internal/v1/guest360/guests/{guest_key}` | marketing (PT di `codes`); store hanya bila member punya booking di outlet `brs` dengan `start_at` dalam [hari ini − 1, hari ini + 7] (dicek BFF dari `platform.table_booking`) — lihat catatan | `{ display_name, age_range, birthday, home_outlet_code, preferences, special_dates, staff_tags, consents:{ marketing, personalization } }` |
+| `POST /internal/v1/guest360/search` | marketing | body `{ phone }` (E.164 lengkap) → `{ guest_key } \| 404` seragam; rate 30/jam/aktor |
+| `POST /internal/v1/guest360/guests/{guest_key}/tags` | marketing, store | `{ tag_code }` (kosakata PT) |
+| `DELETE /internal/v1/guest360/guests/{guest_key}/tags/{id}` | marketing, store (tag buatannya) | — |
+
+Kampanye (ultah, win-back, NBO; G77) **tidak** lewat API ini: `segment-worker` (`efn-data`, ADR-047 §3.4) membaca mart
+§37.6, mengirim anggota segmen (`guest_key`) ke BFF `POST /internal/v1/segments/{run_id}/members` dan usulan ke Odoo
+`efn_campaign_proposal_upsert` (path 32) tanpa data member; marketing menyetujui di Odoo; BFF me-resolve penerima dan
+memeriksa consent `marketing`. Konsol hanya menampilkan ukuran segmen (k ≥ 10).
+
+Catatan cakupan store: BFF **tidak** membaca ClickHouse. Kartu ber-PII untuk persona store dibatasi pada tamu ber-booking
+di cabangnya (bisa diverifikasi BFF dari PG). Daftar "pelanggan cabang 90 hari" untuk persona store diambil
+guest360-web dari ClickHouse (`v_guest_store_list`, row policy cabang) **tanpa** nama/ultah: hanya `guest_key` pendek
+(8 karakter tampilan), tier, dan metrik. Bila Ops meminta nama di daftar itu, butuh mekanisme bukti cakupan bertanda
+tangan (keputusan G76, Q-GU11).
+
+### 37.6 Mart ClickHouse (ETL, `ETL_ENABLE_GUEST360`; DDL `infra/clickhouse/init/NN-g76-guest360.sql`, `storage_policy='encrypted'`)
+| Tabel | Kolom | Grain / engine |
+|---|---|---|
+| `efn_dwh.dim_guest` | `guest_key FixedString(64)`, `age_range`, `birth_month UInt8`, `home_company_code`, `home_outlet_code`, `tier`, `enrolled_date`, `_version` | 1 per member; `ReplacingMergeTree` |
+| `efn_dwh.fact_guest_txn` | `guest_key`, `company_code`, `brand`, `outlet_code`, `source` (`odoo_pos`\|`online`\|`qr_table`\|`esb_claim`), `doc_ref` (ID dokumen), `txn_ts DateTime('Asia/Jakarta')`, `daypart` (`morning`\|`lunch`\|`afternoon`\|`dinner`\|`late`), `channel` (`dine_in`\|`takeaway`\|`online`\|`qr`\|`delivery`), `pax UInt16`, `net_amount Decimal(18,2)`, `payment_type`, `promo_used UInt8`, `_version` | 1 per transaksi; partisi bulan |
+| `efn_dwh.fact_guest_txn_line` | `guest_key`, `company_code`, `doc_ref`, `line_no`, `product_key`, `product_name`, `qty`, `net_amount`, `modifiers Array(String)` (kode atribut, bukan teks bebas) | 1 per baris |
+| `efn_dwh.agg_guest_profile_daily` | `snapshot_date`, `guest_key`, `scope_code` (kode PT atau `*` lintas PT), `recency_days`, `freq_90d`, `freq_365d`, `monetary_90d`, `monetary_365d`, `avg_ticket`, `clv_12m_est`, `r_score/f_score/m_score UInt8 (1..5)`, `rfm_segment`, `churn_risk` (`low`\|`medium`\|`high`), `fav_outlet`, `fav_daypart`, `fav_channel`, `avg_party`, `top_products Array(Tuple(String, Decimal(18,2)))` (≤ 5), `brands_count`, `brand_codes Array(String)`, `no_show_rate Float32`, `bookings_365d`, `nps_last Nullable(UInt8)`, `promo_response_rate Float32`, `mgm_referrals UInt16`, `auto_tags Array(String)`, `nbo_products Array(String)` (≤ 3), `data_coverage` | `ReplacingMergeTree(snapshot_date)`, TTL 400 h |
+
+- Sumber: `loyalty_pos_earn` ⋈ POS Odoo (order_ref), `online_order`, `fnb_table_session`, `table_booking`,
+  `guest.receipt_claim` (matched) ⋈ `fact_esb_oms_bill`/`_line` (struk final), `guest.feedback`, MGM (§20). Hanya
+  member dengan baris `guest.subject`.
+- Pencocokan klaim: `(brand, branch_code, sales_date, sales_num)` persis + `abs(grand_total − klaim) ≤ 1` + struk
+  `is_final=1`; struk sudah `matched` milik member lain → `conflict`. Hasil → RabbitMQ `guest.receipt.matched`.
+- View `efn_guest.v_guest_card`, `v_guest_list` (marketing), `v_guest_store_list` (store, tanpa PII),
+  `v_guest_segment_size` (agregat, k ≥ 10) dengan row policy **`efn_guest_scope`** (setting bertanda tangan
+  `SQL_efn_g360_sig` atas `codes|brs|roles`, kunci `efn_guest_scope_key`, pola §26/§28.15). Tidak ada grant ke
+  Metabase, text2sql, forecast, `efn_insight`. `segment-worker` (G77) mendapat `SELECT` hanya pada
+  `agg_guest_profile_daily` + `dim_guest` (tanpa `fact_guest_txn_line`).
+
+### 37.7 Event RabbitMQ (baru; DLQ `<queue>.dlq` TTL 7 hari)
+| Queue | Publisher (`user_id`) | Consumer | Idempotency key | Payload |
+|---|---|---|---|---|
+| `guest.receipt.matched` | `efn-etl` | BFF | `guest:receipt:<claim_id>:<status>` | `{ schema_version:1, idempotency_key, claim_id:uuid, status:enum[matched,not_found,conflict,expired], doc_ref:string≤64\|null, resolved_at:date-time }` (`additionalProperties:false`; tanpa member/nominal) |
+| `guest.vocab.published` | Odoo `efn_guest360` lewat outbox → BFF HTTP `POST /v1/pos/guest/vocab` (bukan RabbitMQ; pola kebijakan poin bertanda tangan) | BFF | `guest:vocab:<rev>` | `{ schema_version:1, rev:int, items:[{ code, kind, company_code\|null, active }] }` |
+| `privacy.erasure.completed` (ada) | `efn-etl` | BFF | `erasure:<request_id>:clickhouse` | Tidak berubah; job erasure ETL kini juga menghapus baris `guest_key` (dari `guest.subject_erasure`) |
+
+### 37.8 Erasure & cabut consent
+Cabut `personalization` atau `DELETE /v1/me`: BFF menulis `guest.subject_erasure (guest_key, requested_at)` lalu
+menghapus baris `guest.*`; ETL siklus berikutnya `ALTER TABLE … DELETE WHERE guest_key IN (…)` pada semua mart §37.6 +
+`fact_booking.guest_key = NULL`; selesai → `privacy.erasure.completed`. `guest.access_log` dipertahankan (bukti
+akuntabilitas) dengan `guest_key` di-hash ulang (`sha256(guest_key)`) — Q-GU4.
+
+### 37.9 Kosakata (Odoo `efn_guest360`)
+Model `efn.guest.vocab` (`code`, `kind` ∈ diet/sweetness/milk/seating/payment/menu_custom/staff_tag/reason/occasion,
+`company_id` opsional, `name` terjemahan, `active`); constraint menolak kode/nama yang memuat istilah medis (daftar
+`efn_guest360.medical_terms`, configurable, default `alergi, allergy, medis, diabet, hipertensi, kolesterol, hamil,
+penyakit`); grup `g360_admin`. Perubahan → outbox bertanda tangan ke BFF (`guest.vocab`).
+
+### 37.10 Flag
+| Env | Default | Arti |
+|---|---|---|
+| `GUEST360_ENABLED` | `false` | Endpoint `/v1/me/profile|preferences`, internal API, kartu tamu |
+| `GUEST360_WEB_ENABLED` | `false` | App `guest360-web` menerima SSO |
+| `GUEST360_COMPANIES` | `PB,BCF,OK` | PT pilot (subset kode PT terdaftar) |
+| `ETL_ENABLE_GUEST360` | `false` | Mart §37.6 |
+| `GUEST360_RECEIPT_CLAIM_ENABLED` | `false` | Klaim struk ESB |
+| `GUEST360_MEMBER_QR_ENABLED` | `false` | QR member di kasir (Q-GU9) |
+| `GUEST360_CAMPAIGN_ENABLED` | `false` | Ultah/win-back lewat alur ADR-047 |
+| `GUEST360_NBO_ENABLED` | `false` | Rekomendasi menu |
+| `ESB_OMS_MEMBER_PSEUDONYM_ENABLED` | `false` | **Tidak dibangun** di G76; production terkunci di kode bila kelak dibangun (ADR-053 §3.4) |
+
+### 37.11 Retensi (usulan — Q-GU4)
+`guest.profile/preference/special_date` selama consent `personalization` aktif + ikut anonimisasi member tidak aktif 12
+bulan (18-14); `guest.staff_tag` 365 h; `guest.receipt_claim` 400 h (status final), `pending` → `expired` setelah 7 h;
+`guest.feedback` 730 h (member_id NULL setelah 180 h); `guest.access_log` 400 h; `fact_guest_txn(_line)` 10 th baris,
+`guest_key` dianonimkan 5 th (aturan mart Q-P7) atau segera saat erasure; `agg_guest_profile_daily` TTL 400 h;
+`dim_guest` selama subjek ada; token `egt1`/`g3a1`/`mqr1` tidak disimpan (hanya `jti` di Redis ≤ 2 menit).
+
+### 37.12 Keputusan (L-317..L-324) & pertanyaan
+| # | Keputusan |
+|---|---|
+| L-317 | Guest 360 = app sendiri `guest360-web` di `guest.`; SSO Odoo pola ADR-041 dengan token/kunci/cookie/user ClickHouse sendiri (`egt1`/`egs1`/`efn_guest360`); bukan bagian `insight-web`. |
+| L-318 | Atribut ber-PII di PG `efn_platform.guest` (BFF/loyalty); ClickHouse hanya `guest_key` pseudonim. Tidak ada DB profil baru. |
+| L-319 | Purpose consent baru `personalization`; kirim pesan tetap butuh `marketing`. |
+| L-320 | Riwayat ESB pra-cutover v1 = klaim struk oleh member; redaksi member OMS (§33.6) **tidak berubah**; pseudonim member ESB hanya lewat amandemen ADR-040 terpisah setelah DPO. |
+| L-321 | Skor v1 berbasis aturan (RFM kuintil per PT, churn relatif interval pribadi, NBO dari segmen); model ML fase berikut. |
+| L-322 | Preferensi & tag staf = kosakata tertutup dikelola Odoo, tanpa teks bebas dan tanpa istilah medis. |
+| L-323 | Kartu tamu di tablet host hanya untuk booking aktif hari ini di outlet pemanggil, minimal, tidak disimpan Odoo. |
+| L-324 | Gelombang: G74 dokumen, G75 Reserve inti + OK, G76 Guest 360 v1 + kartu tamu + Insight reservasi, G77 personalisasi + deposit + acara. |
+
+Pertanyaan: Q-GU1..Q-GU14 (ADR-053 §6).
+
+### 37.13 Estimasi G76
+BFF (`guest.*`, consent, internal API, kartu tamu, klaim) ±2,5–3; ETL + DDL + view + policy ±2–3; `guest360-web` ±3–4;
+Odoo `efn_guest360` (SSO, persona, kosakata, outbox) ±1,5–2; devsecops (app, secret, mTLS, user CH) ±1; QA ±1 →
+**±11–14 minggu-engineer**, Rp0 lisensi. Prasyarat: fit-gap efn-odoo-functional untuk `efn_guest360`; review security
+sebelum merge.

@@ -60,6 +60,15 @@ aset atau kode.
 Pesan-antar sengaja **tidak** dinyalakan di G23: Odoo menolak `delivery_enabled` (Q-ON3), zona/ongkir/slot kurir dan
 alamat terenkripsi (E-38b) belum ada. UI menampilkan mode ini nonaktif dengan teks jujur, bukan tombol palsu.
 
+> **Catatan 16 Des 2026 — tenant `reserve` (EFN Reserve v2, ADR-054 Proposed, `docs/04` §36; belum dibangun, G75).**
+> Reservasi meja pindah ke host sendiri `reserve.<domain>` (lokal `reserve.efn.local`) sebagai **tenant `reserve`**
+> di `superapp-web` (pola tenant `supermarket`), pilot **OK, PB, BCF**. Login OTP, ALTCHA, dan Route Handler
+> `/api/booking/**` dipakai ulang; cookie sesi host-only per host. Bila `RESERVE_WEB_ENABLED=true`, `/reservasi` di
+> `app.` dan web brand dialihkan (308) ke `reserve.` dengan `?brand=`. Halaman tenant: pilih brand/outlet, slot +
+> occasion/preferensi, `/saya`, detail booking (reschedule, batal, QR check-in), `/antri/<outlet>` (waitlist tanpa
+> login), lalu survei & acara di G77. Tampilan mengikuti pedoman §5–§6; tema per brand dari `?brand=`, beranda
+> tanpa brand memakai identitas EFN. Mobile: layar reservasi app memanggil endpoint BFF yang sama (tidak berubah).
+
 ## 4. Fitur Super-App lain (usulan, sesuai konsep awal)
 
 | Fitur | Nilai | Engine | Gelombang usulan |

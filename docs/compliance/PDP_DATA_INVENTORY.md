@@ -1,6 +1,7 @@
 # Inventaris Data Pribadi / RoPA (UU PDP No. 27/2022) — EFN Platform
 
 - **Status:** Draf teknis — **keputusan retensi & DPO ditetapkan pemilik proyek 10 Okt 2026** (v7); dasar pemrosesan & nomor pasal tetap wajib diverifikasi **Legal (DPO sementara)**.
+  - **v24 (2026-12-16, G74 — EFN Guest 360 ADR-053 + EFN Reserve v2 ADR-054, kontrak `docs/04` §36–§37, belum dibangun, OFF di production, MENUNGGU DPO)**: §2.8.17 pemrosesan baru — **profil personalisasi** (nama panggilan terenkripsi, rentang umur, ulang tahun tanpa tahun, preferensi dari kosakata tertutup tanpa istilah medis, tag staf terstruktur) berdasarkan consent baru `personalization`; **profil perilaku pseudonim** (`guest_key`) di ClickHouse; **klaim struk ESB** oleh member; **survei/NPS**; **log akses staf ke profil**; Reserve v2: occasion & kode preferensi booking (Odoo, tanpa identitas), waitlist tanpa login, riwayat no-show, deposit (payment intent). Data member ESB **tetap dibuang** (§2.8.16 tidak berubah). Baris retensi §3 bertanda **(v24)**; pertanyaan Q-GU1..Q-GU5, Q-GU10, Q-BK13, Q-BK14 (ADR-053 §6, ADR-054 §6).
   - **v23 (2026-11-23, V-01; dinomori ulang dari v20 saat merge #156 log kunjungan anonim — kontrak, belum dibangun, OFF di production, MENUNGGU DPO)**: keputusan pemilik proyek "kunjungan visitor tidak masuk PDP": event kunjungan tanpa consent dicatat dengan **pengenal perangkat pseudonim anonim** (`consented=false`, tidak tertaut ke akun, tidak dipakai segmen); entri baru di §2.8.12a dan baris retensi §3 (penanda **(v23)**). Arsitek tetap mencatatnya di inventaris karena regulator dapat menganggap pengenal perangkat persisten sebagai data pribadi (R-L13, ADR-047 §6b, Q-SM48).
   - **v21 (2026-11-25, G66 amandemen A1 — login per pengguna ESB, ADR-051 §8, MENUNGGU DPO)**: §2.8.15a kredensial ESB sesaat (password tidak disimpan), token ESB di memori ≤ 1 jam, tabel `prodplan.actor` (username + nama), shadow user Odoo diarsipkan (`efn.esb.identity`); retensi `docs/04` §30.17.13; pertanyaan Q-ESBU4.
 
@@ -653,6 +654,36 @@ Menggantikan kalimat "hanya uid Odoo + nama tampilan staf" di §2.8.15: aktor ki
   Akses: `esb_writer` (tulis), `efn_insight` (view dengan row policy PT/cabang); tanpa Metabase/text2sql.
 - **Prasyarat `ESB_OMS_ENABLED=true` di production:** entri ini disetujui DPO; Q-ESB1, Q-OMS2, Q-OMS3.
 
+#### 2.8.17 (v24) EFN Guest 360 + EFN Reserve v2 — G74 kontrak (docs/04 §36–§37, ADR-053/054 Proposed) — status: **rencana, belum dibangun, MENUNGGU DPO**
+> **Ringkasan manajemen.** Guest 360 membuat **profil personalisasi** pelanggan (nama panggilan, rentang umur, ulang
+> tahun tanpa tahun, preferensi seperti "less sugar", menu favorit, kebiasaan kunjungan) **hanya untuk member yang
+> menyetujui "personalisasi"**. Tidak ada data kesehatan/alergi sebagai label medis. Nama disimpan terenkripsi di
+> platform; gudang data hanya memegang kode samaran. Setiap kali staf membuka profil, aksesnya dicatat. Reserve v2
+> menambah jenis acara booking (ulang tahun, bisnis), daftar tunggu tanpa login, dan catatan tidak datang (no-show).
+> DPO perlu memutuskan dasar pemrosesan profiling, teks persetujuan, daftar istilah terlarang, dan masa simpan.
+
+| Data | Lokasi | Kategori / dasar (usulan) | Enkripsi / akses | Retensi (usulan) |
+|---|---|---|---|---|
+| `guest.subject` (`member_id` ↔ `guest_key`) | PG `efn_platform` | Pseudonim; consent `personalization` | Disk LUKS + TLS; BFF + ETL (baca replica) | Selama consent; hapus saat cabut/erasure |
+| `guest.profile.display_name_enc` | PG | Data umum (nama panggilan); consent | AES-GCM key ring BFF (ADR-022) | Selama consent; anonimisasi 12 bln tidak aktif (18-14) |
+| `guest.profile.age_range`, `birth_month`, `birth_day`, `home_outlet_code` | PG; ClickHouse hanya `age_range`, `birth_month`, outlet | Data umum (tanpa tahun lahir) | PG: LUKS; CH: disk terenkripsi | Sama di atas; CH ikut erasure |
+| `guest.preference` (kode diet/rasa/susu/duduk/bayar/kustomisasi) | PG; kode booking di Odoo `efn.table.booking.preference_codes` | **Preferensi, bukan data kesehatan** (keputusan 16 Des butir 5); risiko inferensi R-L15 | Kosakata tertutup, istilah medis ditolak | Selama consent; Odoo ikut booking |
+| `guest.special_date`, `guest.staff_tag` | PG | Data umum; tag staf = penilaian terstruktur (kosakata ditinjau DPO) | Akses persona g360 + audit | Selama consent / 365 h |
+| `guest.receipt_claim` (struk ESB yang diklaim) | PG + hasil cocok di ClickHouse `fact_guest_txn` (`source='esb_claim'`) | Riwayat transaksi; consent | Tanpa data member ESB | 400 h; CH 10 th, pseudonim 5 th |
+| `guest.feedback` (NPS + kode alasan) | PG | Opini pelanggan; consent `marketing` bila survei = marketing (Q-BK14) | Tanpa teks bebas | 730 h; `member_id` NULL 180 h |
+| `guest.access_log` (aktor staf × `guest_key`) | PG | Akuntabilitas (kepentingan sah) | Append-only | 400 h; `guest_key` di-hash ulang saat erasure |
+| `dim_guest`, `fact_guest_txn(_line)`, `agg_guest_profile_daily` | ClickHouse `efn_dwh` | Profiling pseudonim untuk personalisasi | Row policy `efn_guest_scope`; user `efn_guest360` | Baris 10 th / pseudonim 5 th / snapshot 400 h; erasure by `guest_key` |
+| `fact_booking.guest_key`, `agg_table_occupancy_hourly` | ClickHouse | Pseudonim (hanya bila consent) / agregat | Insight tanpa `guest_key` | 10 th / pseudonim 5 th |
+| Booking v2: `occasion`, `group_request`, `deposit_state` (Odoo + BFF), `platform.member_no_show` | Odoo `efn_odoo`; PG | Data transaksi tanpa identitas di Odoo (L-86) | Record rule PT | Booking 400 h (BFF); no-show 90 h |
+| Waitlist (`platform.booking_waitlist`, Odoo `efn.booking.waitlist`) | PG + Odoo | `guest_label` panggilan opsional; tanpa HP bila tanpa login | `status_token` hanya hash | 30 h |
+| Deposit (`payment_intent.purpose='booking_deposit'`) | PG + vendor payment | Transaksi keuangan; vendor wajib DPA Indonesia (Q-P20) | Tanpa PAN | 10 th (keuangan) |
+| Kartu tamu tablet host | Memori layar Odoo (tidak disimpan) | Minimal; hanya booking hari ini, consent `personalization` | Tidak di-log isinya | Tidak disimpan |
+
+Transfer pihak ketiga: WhatsApp Cloud API (Meta) untuk pengingat/ucapan — sama dengan §2.7 (Q-T1). Tidak ada transfer
+baru ke ESB (klaim struk hanya membaca mart lokal). **Prasyarat flag production:** Q-GU1..Q-GU5, Q-GU10, Q-BK13,
+Q-BK14 dijawab; DPIA bagian profiling ditambahkan (belum ditulis); `PDP_CONSENT.md` memuat purpose `personalization`
+(belum ditulis).
+
 ## 3. Matriks retensi ringkas (default → ditetapkan DPO)
 | Data | Default | Mekanisme (pemilik) | Status |
 |---|---|---|---|
@@ -727,6 +758,15 @@ Menggantikan kalimat "hanya uid Odoo + nama tampilan staf" di §2.8.15: aktor ki
 | **(v19)** `behavior.purchase_emitted` | 30 h | Job BFF `behavior-jobs` | — |
 | **(v19)** `behavior.subject_erasure` / `erased_subject` | ≥ 100 h | Job BFF | — |
 | **(v19)** `member_inbox` / `member_voucher` (kode) | 30 h setelah kampanye berakhir / 90 h | Job BFF | PLACEHOLDER, **Q-SM17** |
+| **(v24)** `guest.subject` / `guest.profile` / `guest.preference` / `guest.special_date` | Selama consent `personalization`; anonimisasi 12 bln tidak aktif | Hapus saat cabut consent / erasure (BFF) | Rencana G76; **Q-GU4** |
+| **(v24)** `guest.staff_tag` | 365 h (`expires_at`) | Job BFF | Rencana; Q-GU8 |
+| **(v24)** `guest.receipt_claim` | `pending` 7 h → `expired`; final 400 h | Job BFF | Rencana; Q-GU4 |
+| **(v24)** `guest.feedback` | 730 h; `member_id` NULL 180 h | Job BFF | Rencana; Q-BK14 |
+| **(v24)** `guest.access_log` | 400 h; `guest_key` di-hash ulang saat erasure | Job BFF | Rencana; Q-GU4 |
+| **(v24)** ClickHouse `fact_guest_txn(_line)` / `agg_guest_profile_daily` / `dim_guest` | 10 th baris, pseudonim 5 th / TTL 400 h / selama subjek | `TTL` + erasure by `guest_key` (ETL) | Rencana G76; Q-GU4 |
+| **(v24)** `platform.booking_waitlist` / Odoo `efn.booking.waitlist` | 30 h | Job BFF / autovacuum Odoo | Rencana G75 |
+| **(v24)** `platform.member_no_show` | 90 h | Job BFF | Rencana G75; Q-BK9 |
+| **(v24)** ClickHouse `fact_booking` (`guest_key` opsional) | 10 th baris, pseudonim 5 th; erasure → NULL | `TTL` + ETL | Rencana G76 |
 
 ## 4. Pertanyaan untuk Legal/DPO — **(v7) semua Q-P1..Q-P21 dijawab pemilik proyek 10 Okt 2026, lihat §0a**
 Daftar asli dipertahankan sebagai jejak. Yang **masih terbuka** setelah v7: (1) nomor pasal UU PDP untuk setiap dasar pemrosesan (Legal); (2) dasar hukum menyimpan nama/NPWP pembeli di faktur setelah erasure (Q-P21, Legal); (3) DPIA (Q-T6) sebelum go-live publik; (4) penafsiran Q-P7 vs Q-6 (§0a); (5) syarat hangus poin saat anonimisasi (Q-P11, Finance); (6) teks pelanggan untuk penundaan hapus akun ≤ 14 hari (Q-P18); (7) pertanyaan portal Q-PT1..Q-PT6 (ADR-035).

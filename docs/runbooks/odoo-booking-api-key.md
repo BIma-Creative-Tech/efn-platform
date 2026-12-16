@@ -16,6 +16,11 @@ dan QR meja ([odoo-qr-api-key.md](odoo-qr-api-key.md)). Audiens: on-call IT EFN 
 |---|---|---|---|---|---|
 | `BOOKING-PB` | PT Paris Baguette | `efn_booking_pb` | `odoo_api_key_booking_pb` | `ODOO_API_KEY_BOOKING_PB_FILE` | `docker-compose.online-booking-pb.yml` |
 | `BOOKING-BCF` | PT Bacha Coffee F&B | `efn_booking_bcf` | `odoo_api_key_booking_bcf` | `ODOO_API_KEY_BOOKING_BCF_FILE` | `docker-compose.online-booking-bcf.yml` |
+| `BOOKING-OK` — **belum dibangun (G75)** | PT Oriental Kopi | `efn_booking_ok` | `odoo_api_key_booking_ok` | `ODOO_API_KEY_BOOKING_OK_FILE` | `docker-compose.online-booking-ok.yml` |
+
+> **Catatan 16 Des 2026 (ADR-054, `docs/04` §36.8):** baris `BOOKING-OK` adalah rencana. Skrip rotasi,
+> `check-encryption.sh`, overlay, secret, dan validasi `BOOKING_COMPANIES` belum menerima `OK`; jangan menjalankan
+> langkah di bawah untuk OK sebelum PR G75 masuk dan data outlet/denah OK ada di Odoo (Q-BK8).
 
 - User teknis: **Internal User** + grup `efn_table_booking.group_booking_bff` saja, **satu company** (company dengan
   `efn_brand_code` = kode PT), tanpa grup POS, tanpa `base.group_system`/`base.group_erp_manager`, dan **bukan** user
