@@ -60,7 +60,7 @@ x-common: &common
 # Sidecar TLS (docs/04 §7.1). Non-root, read-only, tanpa capability. Status ghostunnel hanya di loopback.
 x-ghostunnel: &ghostunnel
   <<: *common
-  image: ghostunnel/ghostunnel:v1.11.5-alpine@sha256:65c4e34ec0ee0f30ea1f72b7411ec70a91c32fc50f067a8466ad2adb1e7420f2
+  image: ghostunnel/ghostunnel:v1.12.0-alpine@sha256:c9d3a309429765bf6259ea292049065987ed25d65de7b2fcad31580ce5b5e6dd
   user: "65534:65534"
   read_only: true
   cap_drop: [ALL]
@@ -416,7 +416,7 @@ services:
   traefik:
     <<: *common
     # >= v3.6.1 wajib: Docker Engine 29 menolak API < 1.44 (Traefik v3.2 gagal "Error response from daemon", gel. 7)
-    image: traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17
+    image: traefik:v3.8.1@sha256:e7db1d52872c35deece0a5094549bd49ff8f63f940b88b92b9fc6a48a80c729a
     profiles: ["core"]
     depends_on:
       docker-socket-proxy-tls:
@@ -511,7 +511,7 @@ services:
   # Runbook: docs/runbooks/acme-dns-token.md. Volume acme-dns-data (kunci akun ACME) hanya di sini.
   acme-dns-init:
     <<: *common
-    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
+    image: goacme/lego:v5.10.2@sha256:d8c8e7e1aa065077f9f8dedbf205219c637d29b727de25baf907eb2d112040f4
     profiles: ["core"]
     restart: "no"
     user: "0:0"
@@ -533,7 +533,7 @@ services:
 
   acme-dns:
     <<: *common
-    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
+    image: goacme/lego:v5.10.2@sha256:d8c8e7e1aa065077f9f8dedbf205219c637d29b727de25baf907eb2d112040f4
     profiles: ["core"]
     depends_on:
       acme-dns-init:
@@ -579,7 +579,7 @@ services:
   # -> idle sehat.
   acme-publish:
     <<: *common
-    image: goacme/lego:v5.8.1@sha256:accb133902c2ae89f28a7e953458f0291a1a09e87538b071174be5d43411d50b
+    image: goacme/lego:v5.10.2@sha256:d8c8e7e1aa065077f9f8dedbf205219c637d29b727de25baf907eb2d112040f4
     profiles: ["core"]
     depends_on:
       acme-dns-init:
@@ -2178,7 +2178,7 @@ services:
   # Network `egress` hanya untuk `ollama pull` model. Tidak read_only: runner diekstrak ke direktori tmp besar.
   ollama:
     <<: *common
-    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    image: ollama/ollama:0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
     profiles: ["ai"]
     # Ollama yang bind ke loopback menolak (403) Host selain localhost/os.Hostname()/*.local|.internal (proteksi DNS
     # rebinding). Klien datang lewat sidecar ollama-tls dengan `Host: ollama:11434`; tanpa hostname eksplisit
@@ -2784,7 +2784,7 @@ services:
   # 127.0.0.1:9122 (pola E1) dan sidecar redis-exporter-tls (:9121) hanya menerima mTLS CN prometheus.
   redis-exporter:
     <<: *common
-    image: oliver006/redis_exporter:v1.99.0-alpine@sha256:7c3fbd30b73ffa151654f092713ff7b39a98dcbf35266439c4e8f08ad93b005e
+    image: oliver006/redis_exporter:v1.100.0-alpine@sha256:a6fbd5a676ba44e02261aec7796a8e3a8ac53868204133cbaf6d475bac73be77
     profiles: ["ops"]
     entrypoint: ["/bin/sh", "-c", "export REDIS_PASSWORD=\"$$(cat /run/secrets/redis_password_exporter)\"; exec /redis_exporter"]
     environment:
@@ -2832,7 +2832,7 @@ services:
   # Probe health (HTTPS internal), handshake TLS semua listener internal, dan HTTPS publik (sertifikat ACME).
   blackbox-exporter:
     <<: *common
-    image: prom/blackbox-exporter:v0.29.1@sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
     profiles: ["ops"]
     command:
       - --config.file=/etc/blackbox/blackbox.yml
