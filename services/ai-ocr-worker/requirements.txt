@@ -1,13 +1,13 @@
 # Runtime OCR worker (Python 3.12). Versi di-pin; diaudit pip-audit di CI.
-pika==1.4.4
-psycopg[binary]==3.3.9
+pika==1.5.1
+psycopg[binary]==3.3.10
 minio==7.2.20
 requests==2.34.2
 # Dipakai langsung untuk http_client MinIO (TLS + CA internal); kompatibel minio 7.2 & requests 2.34 (pip-audit 2026-10: urllib3 < 2.8 rentan).
 urllib3==2.8.0
 Pillow==13.0.0
 ImageHash==4.3.2
-rapidfuzz==3.14.6
+rapidfuzz==3.14.7
 pytesseract==0.3.13
 # >= 0.17.0 wajib: start_http_server(certfile=, keyfile=) untuk endpoint metrik HTTPS.
 prometheus-client==0.26.0
